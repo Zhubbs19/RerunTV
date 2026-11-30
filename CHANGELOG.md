@@ -4,6 +4,14 @@ What changed in RerunTV, newest first. This is the list the app shows under HELP
 It is generated from `renderer/js/setup/help.js` by `node scripts/release-notes.js --changelog`, so edit it there.
 Each GitHub release lists the entries that are new since the release before it.
 
+## 2026-12-01
+
+- Channel Setup works with a remote. The phone remote, a game controller, and in TV mode a keyboard-style remote (a USB IR receiver that turns a TV remote’s buttons into key presses) all move through setup: the arrows move around the sidebar, the page and the buttons, ◀ ▶ change lists, sliders and numbers, OK presses and switches, MENU opens a row’s ⋯ menu, CH ▲▼ page through long pages, and Back steps out one level at a time. A thick outline shows where you are, and a line in the status bar says what the buttons do there.
+- With a remote, a long drop-down list opens as a list to pick from, colours open as swatches, and dates and times step by day, hour and minute. Lists you reorder by dragging get a Move menu instead (MENU on a row).
+- A new file and folder picker for the couch. It looks like the TV menu: one column, starting with your recent folders, your channels’ folders, this PC and your drives. Inside a folder, what you came to do is the top row (Use this folder, Add 3 videos, Save here); ◀ or Back goes up a folder, and MENU has a typed path, a new folder, sorting, a filter and the Windows dialog. At a desk it opens as a window you use with the mouse and keyboard.
+- SYSTEM › THIS DEVICE › File and folder picker chooses when the new picker opens: whenever you’re using a remote (the default), always, or never (the Windows dialog, as before). Its other settings choose where it starts, its sort order, previews and hidden files.
+- Exporting your settings no longer names the file with .json twice.
+
 ## 2026-11-30
 
 - Photos can now be channel content. In Channel Setup, + ADD PHOTOS (or a channel’s ⋯ menu › Add photo slideshow…) adds a folder of photos to a channel as one slideshow program: one entry in the guide, a few seconds per photo (set it on the slideshow’s row under CONTENT › FOLDERS), and tuning in, breaks and the time machine land on the right photo like any other show. Pick a folder with photos and no videos and RerunTV offers to make it a slideshow; drop one on the channel list and it becomes a photo channel. RESCAN PHOTOS picks up photos added to the folder later. Ordinary folder scans still only pick up videos, so poster and cover images in your TV folders never air.

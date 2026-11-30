@@ -11,6 +11,7 @@ import { currentUiMode } from '../cable-guide/mode.js';
 import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
 
 export const HIGHLIGHTS = [
+  { id: 'couch-setup', title: 'Set up from the couch', text: 'Channel Setup and a new file and folder picker work with your phone remote, a game controller or a TV remote through a USB IR receiver. Choose when the new picker opens here.', tab: 'audio', subtab: 'device', setting: 'file-picker', since: '0.2.0-beta.44' },
   { id: 'title-details', title: 'Set where the credits start', text: 'Each title’s DETAILS button on CONTENT › TITLES holds its description, rating, warnings and badges, and where its end credits start, typed as a time like 21:35.', tab: 'channels', since: '0.2.0-beta.42' },
   { id: 'photo-slideshows', title: 'Photo slideshows, with music', text: 'Add a folder of photos to any channel with + ADD PHOTOS: it airs as one slideshow program, with background music you can shuffle and set the volume of.', tab: 'channels', since: '0.2.0-beta.40' },
   { id: 'pause-for-breaks', title: 'Shows pause for their breaks', text: 'A show stops for its commercials and picks up where it left off, so the guide, tuning in and the time machine all agree. Press \\ in the time machine to jump to the end of a break.', tab: 'programming', subtab: 'presets', setting: 'commercials-pause-for-breaks', since: '0.2.0-beta.27' },
