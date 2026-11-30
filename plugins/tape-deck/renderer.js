@@ -87,7 +87,7 @@ function breakLabel(brk) {
  * @param {number} startMs Range start, in milliseconds.
  * @param {number} endMs Range end, in milliseconds.
  * @param {boolean} [includeBreaks=true] False to record the programs only, skipping break windows.
- * @returns {Array<object>} Segments as `{ kind, path, source, inSeconds, outSeconds, label }`; slates have no path.
+ * @returns {Array<object>} Segments as `{ kind, path, source, inSeconds, outSeconds, label }`; slates have no path, and a photo slideshow becomes a slate marked `slideshow: true`.
  */
 function planSegments(ctx, channel, startMs, endMs, includeBreaks = true) {
   const segments = [];
@@ -152,6 +152,17 @@ function planSegments(ctx, channel, startMs, endMs, includeBreaks = true) {
       const segStart = Math.max(row.start, t);
       const segEnd = Math.min(row.end, contentEnd);
       if (!(segEnd > segStart)) return;
+      // A photo slideshow's path is its photo FOLDER, which ffmpeg cannot
+      // cut. Taping photos and music is a feature of its own; until then
+      // the slot is held black under the program's title, so the tape's
+      // clock still matches the guide and the rest of the range records.
+      if (row.file.kind === 'slideshow' && Array.isArray(row.file.photos)) {
+        segments.push({
+          kind: 'slate', inSeconds: 0, outSeconds: (segEnd - segStart) / 1000,
+          label: ctx.channels.getDisplayTitle(row.file) || 'SLIDESHOW', slideshow: true,
+        });
+        return;
+      }
       // Row offsets are air time, breaks included; the cut is in video time (ctx v12).
       const toVideo = ctx.channels.videoSecondsAt || ((file, s) => s);
       const inSeconds = toVideo(row.file, (segStart - row.start) / 1000);
@@ -498,7 +509,9 @@ async function startRecording(ctx, opts) {
   });
   if (result && result.error) { flashToast(result.error.toUpperCase(), 'bad'); return result; }
   const over = result && result.generation ? ` · OVER GEN ${result.generation}` : '';
-  flashToast(`TAPING ${formatDuration((opts.endMs - opts.startMs) / 1000)} FROM CH ${channel.number} · ${info.label}${over}`);
+  // Said up front, so a black stretch on the tape is not a surprise later.
+  const photos = segments.some((seg) => seg.slideshow) ? ' · SLIDESHOWS TAPE AS BLACK' : '';
+  flashToast(`TAPING ${formatDuration((opts.endMs - opts.startMs) / 1000)} FROM CH ${channel.number} · ${info.label}${over}${photos}`);
   return result;
 }
 

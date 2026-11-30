@@ -14,6 +14,10 @@
 // on a standard scheme, and the media route sends no CORS header, so drawing
 // a frame to a canvas taints it. The element itself is what gets shown.
 //
+// A channel airing a photo slideshow is the exception: its schedule row's
+// path is the photo folder, so its tile is an <img> of the photo due now
+// (slideshowPhotoAt), which costs no decoder at all.
+//
 // Schedule resolution stays in core (ctx.getChannelSchedule). This plugin
 // owns only the presentation and its paging/refresh lifecycle.
 const CHANNEL_NUMBER = 100;
@@ -82,15 +86,37 @@ function mosaicChannels(ctx) {
   ));
 }
 
+// The same clamp core uses for seconds-per-photo (core/slideshow.js), kept
+// inline because a plugin cannot import core modules.
+const SLIDESHOW_PHOTO_SECONDS = { min: 2, max: 600, fallback: 8 };
+
+/**
+ * Which photo a slideshow entry shows at a point in its program time, the
+ * same answer core's `slideshowFrameAt` gives. A slideshow's `path` is its
+ * photo FOLDER, so a tile must show this photo rather than load the path.
+ * @param {?object} file A channel file entry.
+ * @param {number} offsetS Seconds into the program (video time, from `videoSecondsAt`).
+ * @returns {?string} The photo's path, or null when the entry is not a slideshow or has no photos.
+ */
+export function slideshowPhotoAt(file, offsetS) {
+  if (!file || file.kind !== 'slideshow' || !Array.isArray(file.photos) || !file.photos.length) return null;
+  const raw = Math.round(Number(file.photoSeconds));
+  const seconds = Number.isFinite(raw)
+    ? Math.min(SLIDESHOW_PHOTO_SECONDS.max, Math.max(SLIDESHOW_PHOTO_SECONDS.min, raw))
+    : SLIDESHOW_PHOTO_SECONDS.fallback;
+  const t = Math.max(0, Number(offsetS) || 0);
+  return file.photos[Math.min(file.photos.length - 1, Math.floor(t / seconds))] || null;
+}
+
 /**
  * What is airing on one channel at this instant, plus how far into that file
  * the schedule currently is — the offset is what each tile seeks to, so a
  * mosaic page genuinely shows the moment those channels are at.
  * @param {object} ctx The plugin context.
  * @param {object} channel The channel config.
- * @returns {?object} `{ entry, offset }` with `offset` in seconds, or null when nothing playable is airing.
+ * @returns {?object} `{ entry, offset, photo }` with `offset` in seconds and `photo` the slideshow photo due now (null for a video), or null when nothing playable is airing.
  */
-function liveEntry(ctx, channel) {
+export function liveEntry(ctx, channel) {
   const now = ctx.viewNow();
   const schedule = ctx.channels.getChannelSchedule(channel, now, now + 60000);
   const entry = schedule.find((row) => row.start <= now && row.end > now);
@@ -98,7 +124,12 @@ function liveEntry(ctx, channel) {
   // The row spans the program's air time, breaks included (ctx v12).
   const airS = Math.max(0, (now - entry.start) / 1000);
   const toVideo = ctx.channels.videoSecondsAt;
-  return { entry, offset: toVideo ? toVideo(entry.file, airS) : airS };
+  const offset = toVideo ? toVideo(entry.file, airS) : airS;
+  const isSlideshow = entry.file.kind === 'slideshow' && Array.isArray(entry.file.photos);
+  const photo = isSlideshow ? slideshowPhotoAt(entry.file, offset) : null;
+  // A slideshow with no photos has nothing to show; its path is a folder.
+  if (isSlideshow && !photo) return null;
+  return { entry, offset, photo };
 }
 
 // Tiles load one after another rather than all at once. Nine simultaneous
@@ -162,6 +193,11 @@ function buildTile(ctx, channel, opts) {
   pending.textContent = 'TUNING';
   frame.appendChild(pending);
 
+  if (live.photo) {
+    frame.appendChild(buildPhotoStill(live.photo, frame, pending, opts.loadDelayMs));
+    return tile;
+  }
+
   const video = document.createElement('video');
   video.className = 'mosaic-video';
   video.muted = true;
@@ -202,6 +238,41 @@ function buildTile(ctx, channel, opts) {
   }, opts.loadDelayMs || 0);
 
   return tile;
+}
+
+/**
+ * A slideshow tile's picture: the photo due now as an `<img>`. No decoder to
+ * release, so it is not tracked in `liveTiles`; it refreshes with the page.
+ * @param {string} photoPath The photo's local path.
+ * @param {HTMLElement} frame The tile's frame, to check it is still on screen.
+ * @param {HTMLElement} pending The TUNING placeholder to clear or relabel.
+ * @param {number} [loadDelayMs] Delay before the image source is set, in milliseconds.
+ * @returns {HTMLImageElement} The image element.
+ */
+function buildPhotoStill(photoPath, frame, pending, loadDelayMs) {
+  const img = document.createElement('img');
+  img.className = 'mosaic-video mosaic-photo';
+  img.alt = '';
+  img.decoding = 'async';
+  img.setAttribute('aria-hidden', 'true');
+  const fail = () => {
+    if (!frame.isConnected) return;
+    img.classList.add('mosaic-video-failed');
+    pending.textContent = 'NO PICTURE';
+    pending.classList.remove('mosaic-pending');
+  };
+  img.addEventListener('load', () => {
+    img.classList.add('mosaic-video-ready');
+    pending.remove();
+  }, { once: true });
+  img.addEventListener('error', fail, { once: true });
+  setTimeout(() => {
+    if (!frame.isConnected) return;
+    Promise.resolve(window.api.toFileUrl(photoPath))
+      .then((url) => { if (frame.isConnected) img.src = url; })
+      .catch(fail);
+  }, loadDelayMs || 0);
+  return img;
 }
 
 /**

@@ -801,6 +801,15 @@ a channel's entire broadcast rather than just its programme listing:
   when shows pause for breaks (the default) or a channel is fitted to time
   slots, that span includes the program's own breaks, so `(atMs - row.start)
   / 1000` is not a seek position. Pass it through this first.
+- **Photo slideshows.** A row's `file` can be a slideshow rather than a
+  video: `{ kind: 'slideshow', path: <photo folder>, photos: [<photo
+  paths>], photoSeconds, duration, music? }`. Its `path` is a FOLDER, so
+  never load it as media. Check `file.kind === 'slideshow' &&
+  Array.isArray(file.photos)`; the photo on screen at program offset `s`
+  (from `videoSecondsAt`) is `photos[min(photos.length - 1, floor(s /
+  photoSeconds))]`, an ordinary image file (`window.api.toFileUrl`).
+  `plugins/mosaic` shows that photo; `plugins/tape-deck` holds the slot
+  as a slate.
 
 Both are pure functions of `(channel, timestamp)`, exactly like
 `getChannelSchedule`, so a whole range resolves without playing any of it.
