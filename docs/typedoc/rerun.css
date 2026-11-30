@@ -227,7 +227,8 @@ code, pre, .tsd-signature, .tsd-signatures .tsd-signature { font-family: var(--r
 .tsd-typography h2 { border-bottom: 1px solid var(--rtv-rule); padding-bottom: 6px; }
 .tsd-typography h3 { color: var(--rtv-yellow); }
 .tsd-typography li::marker { color: var(--rtv-cyan); }
-.tsd-typography code, .tsd-comment code {
+/* .tsd-description code: a Returns line's text sits outside .tsd-comment, and fell back to TypeDoc's light default. */
+.tsd-typography code, .tsd-comment code, .tsd-description code {
   background: rgba(255, 255, 255, .08);
   padding: .05em .35em;
   border-radius: 4px;
