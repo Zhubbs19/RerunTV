@@ -123,7 +123,9 @@ export function pushRemoteState() {
 }
 
 /**
- * Sets the player's volume from the master level, the channel's override, the content/ad multiplier, the leveler and any tune or sleep fade.
+ * Sets the player's volume from the master level, the channel's override, the content/ad multiplier, a photo
+ * slideshow's own music volume (`S.slideshowMusicGain`, while its music is on the player), the leveler and any
+ * tune or sleep fade.
  * Also sets the credits-squeeze promo and overlay audio sources.
  */
 export function applyVolume() {

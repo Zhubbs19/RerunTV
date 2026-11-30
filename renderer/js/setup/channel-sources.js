@@ -1,6 +1,8 @@
 // Adding and removing a channel's media sources (folders, individual files, plugin
-// providers) and the folder rescan. The provider list itself lives in
-// media-sources.js. Split out of channels.js.
+// providers, photo slideshows and their background music) and the folder
+// rescan. The provider list itself lives in media-sources.js; the slideshow
+// entry's shape and its pure photo/music lookups live in core/slideshow.js.
+// Split out of channels.js.
 import {
   buildProviderSelect, ensureMediaSourceProvidersLoaded, getMediaSourceProviders, pickFolderRefForProvider,
   providerLabel,
@@ -157,6 +159,7 @@ export async function addPluginSourceToChannel(ch, providerId) {
  * see addPluginSourceToChannel above for the plugin-provided-source
  * counterpart CHOOSE SOURCE offers once at least one provider is active.
  * `folderPath` skips the folder picker (a folder dropped onto the channel).
+ * A folder with no videos but photos is offered as a photo slideshow instead.
  * @param {object} ch The channel config (mutated in place, then committed as one undo step).
  * @param {?string} [folderPath=null] A folder to add without showing the picker.
  * @returns {Promise<void>}
@@ -289,7 +292,8 @@ export function removeFileFromChannel(ch, file) {
 
 /**
  * A folder dropped on the lineup (setup-dragdrop.js) becomes a new channel
- * named after it, with its videos, as one undo step.
+ * named after it, with its videos, as one undo step. A folder with no videos
+ * but photos becomes a photo channel airing one slideshow, commercials off.
  * @param {string} folderPath Local folder path.
  * @returns {Promise<?number>} The new channel's number, or null when nothing could be added.
  */

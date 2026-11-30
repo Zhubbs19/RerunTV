@@ -95,6 +95,8 @@ export function mediaPathFromUrl(url) {
 /**
  * Every local file the lineup can play: channel and block files plus the
  * bumper/commercial pool (the same set the channel health check walks).
+ * Photo slideshows are left out: their path is a folder of stills, with
+ * nothing for ffmpeg to measure.
  * @param {object} config The whole config (`S.config`).
  * @returns {Array<object>} Unique `{ path, duration }` entries, duration in seconds.
  */

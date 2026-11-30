@@ -72,6 +72,22 @@ Rules that follow from it:
 - Q on a planned break (`skipPlannedBreak`, `playback/breaks.js`) moves the view to the break's end
   (`S.timeOffsetMs`), the way a DVR skips ads.
 
+**Photo slideshows** (`core/slideshow.js`, `playback/slideshow.js`) are channel files too: a folder of
+photos is ONE entry, `{ kind: 'slideshow', path: <folder>, photos, photoSeconds, duration, music? }`, so the
+schedule, break plan, fit and guide treat it as a single program. Rules that follow from it:
+- **The photo and the song are pure functions of the seek offset** (`slideshowFrameAt`, `slideshowMusicAt`,
+  given `seekOffsetOf(pos)`), like everything else in this layer. Shuffled music reorders per pass from a
+  seed, so it stays one division plus a lookup. Don't add playback state the schedule can't re-derive.
+- **A slideshow's `path` is a folder.** Anything that loads, probes, measures or transcodes a channel file
+  must check `isSlideshowFile(file)` first (FIX PLAYBACK, `lineupMediaItems`, the time-machine preview and
+  the drift watchdog already do). Its photos and music tracks are ordinary local files.
+- **Playback** (`playChannelLive`'s slideshow branch, `playback/core.js`) shows the photo as `#player`'s
+  `poster`, so every picture layout applies, and plays the music through `#player` itself, so volume,
+  mute, fades and the leveler apply; `S.slideshowMusicGain` is folded into `applyVolume`. **Anything that
+  puts other media on `#player` calls `clearSlideshow()` first**, or the photo shows through while it loads.
+- **Photo and audio scans are opt-in** (`fs:scanFolder` with `{ kind: 'photo' | 'audio' }`). The default
+  scan stays video-only so poster and cover images in TV folders never air.
+
 ## Config mutation — read before caching anything
 
 Config objects (channels, interstitial flows, blocks) are mutated **in place** throughout

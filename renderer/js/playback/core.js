@@ -320,6 +320,8 @@ async function waitForMediaSourceReady(ch, file) {
 /**
  * Starts real content on a tuned channel at its live schedule position, with the
  * unplayable-file recovery ladder (provider caching, one plain retry, transcode).
+ * A photo slideshow takes its own branch (playSlideshowLive): the photo on the
+ * player's poster, its music on the player, both from the schedule position.
  * Returns early if the channel is no longer tuned or a newer tune has started.
  * @param {object} ch The channel config (must already be `S.currentNumber`).
  * @param {object} [opts] Playback options.

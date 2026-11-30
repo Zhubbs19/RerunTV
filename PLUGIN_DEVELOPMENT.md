@@ -802,6 +802,18 @@ a channel's entire broadcast rather than just its programme listing:
   slots, that span includes the program's own breaks, so `(atMs - row.start)
   / 1000` is not a seek position. Pass it through this first.
 
+**Not every row is a video.** A photo slideshow airs as one program whose
+`file` has `kind: 'slideshow'`: its `path` is the photo *folder* (useful as an
+identity and a title, not as something to load into a `<video>`), with
+`photos` (paths in airing order), `photoSeconds`, and optionally `music`
+(`{ kind, ref, tracks: [{ path, duration }], shuffle?, volume? }`). The
+seconds `videoSecondsAt` returns are program time into the slideshow; photo
+`Math.floor(seconds / photoSeconds)` is the one on screen. A plugin that plays,
+measures or records media should check for `kind === 'slideshow'` and either
+show the photo (the photo paths are ordinary local image files) or skip the
+row. See `renderer/js/core/slideshow.js` for the shape and the pure
+photo/music lookups core uses.
+
 Both are pure functions of `(channel, timestamp)`, exactly like
 `getChannelSchedule`, so a whole range resolves without playing any of it.
 `plugins/tape-deck/renderer.js`'s `planSegments` is a worked example: it

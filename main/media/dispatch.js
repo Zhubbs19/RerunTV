@@ -22,6 +22,11 @@
 // bug; this layer does not silently fall back to local behavior for a
 // missing verb, it surfaces the call failure.
 //
+// fs:scanFolder also takes `{ kind: 'photo' | 'audio' }` to list a local
+// folder's photos or music for a photo slideshow (renderer/js/core/slideshow.js)
+// instead of its videos. A provider has no verb for those, so a non-local
+// source answers them with an empty list.
+//
 // Flagged, not silently resolved: outbound network calls a provider makes
 // to actually fetch media aren't gated by anything today — the existing
 // `net` capability only covers a plugin's own inbound listen port, and

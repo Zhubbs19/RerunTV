@@ -1,4 +1,5 @@
-// Per-channel edit-tab panels: FOLDERS and channel identity live here; TITLES,
+// Per-channel edit-tab panels: FOLDERS (with each photo slideshow's seconds per
+// photo, rescan and background-music line) and channel identity live here; TITLES,
 // ADS/commercials and the LOGO/overlay panels live in titles-panel.js,
 // ad-panels.js and overlay-panels.js and are re-exported below so importers
 // keep using this module. SCHEDULE + CALENDAR live in schedule.js; channel-list/
@@ -21,7 +22,8 @@ export { buildChannelAdsPanel, buildCommercialsPanel } from './ad-panels.js';
 export { buildLogoBugPanel, buildCreditsSpeedupPanel, buildDynamicOverlaysPanel, buildTickerLayoutPanel } from './overlay-panels.js';
 
 /**
- * Builds a channel's FOLDERS panel: the folders and single files it airs, with add and remove controls.
+ * Builds a channel's FOLDERS panel: the folders, single files and photo slideshows it airs, with add and remove controls.
+ * A slideshow's row also carries its seconds per photo and RESCAN PHOTOS, with its music line beneath.
  * @param {object} ch The channel config (edited in place).
  * @param {HTMLElement} panelEl The panel to draw into (emptied first).
  */

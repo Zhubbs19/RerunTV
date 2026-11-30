@@ -22,6 +22,12 @@ export default function LiveTvPage() {
       </section>
 
       <section>
+        <h2>Photo slideshows</h2>
+        <p>A channel can air your photos too. <span className="menu-path">+ Add photos</span> turns a folder of pictures into one slideshow program: one entry in the guide, a few seconds per photo, and a turn in the channel&apos;s loop like any show. Tune in partway through and you land on the photo that would be up right now; the time machine and commercial breaks treat it the same way.</p>
+        <p>Give a slideshow background music from a folder of songs or a single track. It loops for as long as the slideshow airs, picks up mid-song where it would really be, can shuffle to a new order on every pass, and has its own volume under the box&apos;s. Drop a folder of photos onto the channel list and it becomes a photo channel of its own.</p>
+      </section>
+
+      <section>
         <h2>Changing channel</h2>
         <ul>
           <li><kbd>↑</kbd> <kbd>↓</kbd> step through the lineup, or type a number and it tunes after a moment.</li>

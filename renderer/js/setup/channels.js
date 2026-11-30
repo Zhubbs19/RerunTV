@@ -90,6 +90,7 @@ function probePlayback(url, timeoutMs) {
 
 /**
  * FIX PLAYBACK: probes every file a channel can air (its own, its blocks' and its bumper reels) and transcodes the ones that fail to decode.
+ * Photo slideshows are skipped: they are stills, not video.
  * Runs one channel at a time; pressing the button again sets `S.batchFixCancel` to stop between files.
  * @param {object} ch The channel config.
  * @param {HTMLButtonElement} btn The FIX PLAYBACK button, relabelled while the run is active.
