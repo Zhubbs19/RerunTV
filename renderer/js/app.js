@@ -69,6 +69,8 @@ import {
 } from './personal/state.js';
 import { initDvrScheduler } from './personal/dvr-scheduler.js';
 import { exitPromptOpen, gamepadInput, installTvInput, routeKeydown } from './tv/input.js';
+import { REMOTE_NAV_CLASS, focusSetupEntry } from './tv/setup-nav.js';
+import { installFilePicker } from './picker/file-picker.js';
 import { closeBannerHub } from './tv/banner-hub.js';
 import { answerCompanionQuery, pressCompanionRemote } from './remote/companion-control.js';
 
@@ -548,6 +550,8 @@ window.addEventListener('keydown', (e) => {
   handleKey(remapKeyboardEvent(e));
 });
 installTvInput({ handleKey });
+// The RerunTV file picker answers main's open/save requests (docs/design/15 §5).
+installFilePicker();
 // Never switches on its own — it only offers (docs/design/01 §4).
 installTvSuggestion(() => document.documentElement.dataset.mode || 'desktop');
 // Phase E platforms (docs/design/01): game controllers anywhere, and a
@@ -1032,6 +1036,10 @@ export async function showSetupScreen() {
   renderPreemptionWindowsEditor();
   renderStandbyPanel();
   renderSettingsPanels();
+  // Opened with a remote (TV mode, or a remote has been driving setup): start on
+  // the open section's sidebar button, so the first press has somewhere to go
+  // (docs/design/15 §2). After the menu that opened setup has closed.
+  if (isTvMode() || document.documentElement.classList.contains(REMOTE_NAV_CLASS)) setTimeout(focusSetupEntry, 0);
 }
 
 /**

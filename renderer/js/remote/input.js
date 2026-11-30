@@ -165,6 +165,10 @@ const DETAILS = {
 const DIALOG = {
   left: 'focus.left', up: 'focus.up', right: 'focus.right', down: 'focus.down',
   ok: 'focus.activate', back: 'dialog.cancel', exit: 'dialog.cancel',
+  // A dialog with more options than fit on it (the file picker) opens them on MENU.
+  menu: 'dialog.menu', settings: 'dialog.menu',
+  // CH ▲▼ (LB/RB on a controller) page a long list in a dialog.
+  chUp: 'dialog.pageUp', chDown: 'dialog.pageDown',
 };
 
 const TEXT = { back: 'key:Escape', exit: 'key:Escape' };

@@ -2,7 +2,7 @@
 // migration, the pre-update safety copy, the read cache, rotating backups and labels, the
 // config host instance, and the config/backups IPC handlers.
 
-const { app, dialog } = require('electron');
+const { app } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -11,6 +11,7 @@ const { migrateRenamedPlugins } = require('./renamed-plugins');
 const crypto = require('crypto');
 const { createChangeAnnouncer, createConfigHost, REMOTE_DENIED_SETTINGS } = require('./host');
 const { getMainWindow } = require('./window-ref');
+const { showOpenDialog, showSaveDialog } = require('../ui/pickers');
 const { atomicWriteFileSync } = require('../util/atomic-write');
 const { DB_FILE, DB_FILES, snapshotDb } = require('../util/db');
 
@@ -1008,9 +1009,10 @@ function registerConfigIpc(ipcMain) {
 
   ipcMain.handle('config:export', async (event, config, suggestedName) => {
     const safeName = typeof suggestedName === 'string' && suggestedName.trim()
-      ? suggestedName.replace(/[\\/:*?"<>|]/g, '_').trim()
+      // A name that already ends in .json (the settings export passes one) must not become .json.json.
+      ? suggestedName.replace(/[\\/:*?"<>|]/g, '_').trim().replace(/\.json$/i, '')
       : `reruntv-config-${new Date().toISOString().slice(0, 10)}`;
-    const result = await dialog.showSaveDialog(getMainWindow(), {
+    const result = await showSaveDialog({
       defaultPath: `${safeName}.json`,
       filters: [{ name: 'JSON', extensions: ['json'] }],
     });
@@ -1020,7 +1022,7 @@ function registerConfigIpc(ipcMain) {
   });
 
   ipcMain.handle('config:import', async () => {
-    const result = await dialog.showOpenDialog(getMainWindow(), {
+    const result = await showOpenDialog({
       properties: ['openFile'],
       filters: [{ name: 'JSON', extensions: ['json'] }],
     });

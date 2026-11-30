@@ -134,7 +134,7 @@
            data-tab values and ids, so every listener, plugin and test that
            drives them is unchanged. -->
       <div class="setup-panel setup-shell">
-        <aside class="setup-sidebar" aria-label="Control center">
+        <aside class="setup-sidebar" aria-label="Control center" data-nav-zone="sidebar">
           <div class="setup-brand">
             <span class="setup-brand-name">RERUNTV</span>
             <span class="setup-eyebrow">CONTROL CENTER</span>
@@ -161,7 +161,7 @@
           </div>
         </aside>
         <div class="setup-main">
-        <div class="setup-nav">
+        <div class="setup-nav" data-nav-zone="header">
           <div class="setup-header">
             <h1 id="setup-page-title" class="setup-title">CHANNEL LINEUP</h1>
             <div id="setup-breadcrumb" class="setup-breadcrumb"></div>
@@ -174,7 +174,7 @@
             <div id="setup-search-empty" class="titles-empty hidden">NO SETTINGS MATCH THAT SEARCH.</div>
           </div>
         </div>
-        <div id="setup-content" class="setup-content">
+        <div id="setup-content" class="setup-content" data-nav-zone="content">
 
         <div class="setup-tab-panel" data-tab-panel="channels">
           <div class="channel-filter-row">
@@ -1816,6 +1816,52 @@
             </div>
           </div>
         </div>
+        <div class="panel">
+          <div class="panel-toggle">FILE PICKER</div>
+          <div class="panel-body setting-rows">
+            <div class="setting-row" data-setting="file-picker" data-synonyms="file dialog browse folder picker open save explorer remote couch windows">
+              <label class="setting-row-label" for="file-picker">File and folder picker</label>
+              <div class="setting-row-control"><select id="file-picker">
+                <option value="auto">AUTO: RERUNTV PICKER WITH A REMOTE</option>
+                <option value="rerun">ALWAYS THE RERUNTV PICKER</option>
+                <option value="windows">ALWAYS THE WINDOWS DIALOG</option>
+              </select></div>
+              <p class="setting-row-help">What opens when you choose a folder or a file. The RerunTV picker works with a remote; AUTO uses it whenever a remote is in use and the Windows dialog with a mouse.</p>
+            </div>
+            <div class="setting-row" data-setting="file-picker-start" data-synonyms="file picker start folder recent last places">
+              <label class="setting-row-label" for="file-picker-start">Picker opens at</label>
+              <div class="setting-row-control"><select id="file-picker-start">
+                <option value="last">THE LAST FOLDER USED FOR THAT KIND OF FILE</option>
+                <option value="places">THE LIST OF PLACES</option>
+              </select></div>
+              <p class="setting-row-help">Where the RerunTV picker starts when nothing names a folder for it.</p>
+            </div>
+            <div class="setting-row" data-setting="file-picker-previews" data-synonyms="file picker thumbnail preview length duration">
+              <label class="setting-row-label" for="file-picker-previews">Picker previews</label>
+              <div class="setting-row-control"><input type="checkbox" id="file-picker-previews"></div>
+              <p class="setting-row-help">Show picture thumbnails and video lengths in the RerunTV picker.</p>
+            </div>
+            <div class="setting-row" data-setting="file-picker-hidden" data-synonyms="file picker hidden system dot files">
+              <label class="setting-row-label" for="file-picker-hidden">Show hidden and system files</label>
+              <div class="setting-row-control"><input type="checkbox" id="file-picker-hidden"></div>
+              <p class="setting-row-help">List dot files and Windows system folders in the RerunTV picker.</p>
+            </div>
+            <div class="setting-row" data-setting="file-picker-sort" data-synonyms="file picker sort order name date size">
+              <label class="setting-row-label" for="file-picker-sort">Sort files by</label>
+              <div class="setting-row-control"><select id="file-picker-sort">
+                <option value="name">NAME</option>
+                <option value="date">NEWEST FIRST</option>
+                <option value="size">LARGEST FIRST</option>
+              </select></div>
+              <p class="setting-row-help">The RerunTV picker’s order. Its SORT button changes this too.</p>
+            </div>
+            <div class="setting-row" data-setting="file-picker-clear-recent" data-synonyms="file picker recent folders history clear forget network">
+              <label class="setting-row-label" for="file-picker-clear-recent-btn">Recent folders</label>
+              <div class="setting-row-control"><button type="button" class="btn" id="file-picker-clear-recent-btn">CLEAR</button></div>
+              <p class="setting-row-help">Forget the recent and network folders the RerunTV picker lists.</p>
+            </div>
+          </div>
+        </div>
         </div>
         </div>
 
@@ -2262,7 +2308,7 @@
         </div>
         </div>
 
-        <div class="setup-footer setup-status-bar" role="toolbar" aria-label="Save state and actions">
+        <div class="setup-footer setup-status-bar" role="toolbar" aria-label="Save state and actions" data-nav-zone="status">
           <span id="setup-save-state" class="setup-save-state" data-state="saved">SAVED</span>
           <span id="setup-task-status" class="setup-task-status" role="status" aria-live="polite" hidden><span class="setup-task-spinner" aria-hidden="true"></span><span class="setup-task-text"></span></span>
           <span class="undo-redo-group">
@@ -2271,6 +2317,8 @@
           </span>
           <button id="setup-command-palette-btn" class="btn" title="Search settings, channels, programs and actions (Ctrl+K)">&#8981; SEARCH</button>
           <span class="setup-status-spacer"></span>
+          <!-- What the remote's buttons do on the focused control (tv/setup-nav.js); shown only while a remote drives setup. -->
+          <span id="setup-remote-hint" class="setup-remote-hint" aria-hidden="true"></span>
           <button id="done-btn" class="btn btn-primary" title="Back to live TV (Ctrl+Enter)">START WATCHING &#9654;</button>
         </div>
       </div>

@@ -2223,6 +2223,94 @@ html[data-ui="cable-guide"] .osk-key:focus {
   text-shadow: none;
 }
 html[data-ui="cable-guide"] .osk-key:hover:not(:focus) { box-shadow: inset 0 0 0 2px var(--cg-focus); }
+/* Colour swatches in the remote pickers (ui/tv-pickers.js) keep their colour
+   when focused: the focus shows as a ring, not the key fill. */
+/* The RerunTV file picker (picker/file-picker.js) in the cable-guide look: the
+   dialog box and rim, rows that take the focus fill. */
+html[data-ui="cable-guide"] .file-picker { background: rgba(0, 0, 0, .6); font-family: var(--cg-font); }
+html[data-ui="cable-guide"] .fp-panel {
+  border: 1px solid var(--cg-dialog-rim);
+  border-radius: var(--cg-radius);
+  background: var(--cg-dialog);
+  box-shadow: var(--cg-lift);
+  color: var(--cg-text);
+}
+html[data-ui="cable-guide"] .fp-title { font-family: var(--cg-font); font-weight: var(--cg-weight); letter-spacing: 0; color: var(--cg-hilite); }
+html[data-ui="cable-guide"] .fp-place.is-here { color: var(--cg-hilite); }
+html[data-ui="cable-guide"] .fp-row.is-chosen { background: var(--cg-sheen), var(--cg-cell); border-color: var(--cg-btn-rim); }
+html[data-ui="cable-guide"] :is(.fp-row, .fp-place, .fp-crumb):focus {
+  outline: none;
+  background: var(--cg-focus-sheen), var(--cg-focus);
+  color: var(--cg-focus-text);
+  text-shadow: none;
+}
+html[data-ui="cable-guide"] :is(.fp-row, .fp-place, .fp-crumb):hover:not(:focus) { border-color: var(--cg-focus); }
+/* The couch picker (picker/file-picker-tv.js) as a cable-guide page: the guide
+   header, then one column of the skin's buttons, as the TV menu's rows. */
+html[data-ui="cable-guide"] .file-picker.fp-couch { position: fixed; inset: 0; z-index: 1150; background: var(--cg-page); }
+html[data-ui="cable-guide"] .fp-couch .fp-c-frame { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+html[data-ui="cable-guide"] .fp-couch .fp-c-list {
+  position: absolute;
+  left: 3.1em;
+  right: 3.1em;
+  top: 13.9em;
+  bottom: 4.4em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--btn-gap);
+  overflow-y: auto;
+  padding: .2em;
+}
+html[data-ui="cable-guide"] .fp-couch .fp-c-row {
+  flex: 0 0 2.2em;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 0 .8em;
+  text-align: left;
+}
+html[data-ui="cable-guide"] .fp-couch .fp-c-row:focus {
+  background: var(--cg-focus-sheen), var(--cg-focus);
+  box-shadow: var(--cg-focus-glow);
+  color: var(--cg-focus-text);
+  text-shadow: none;
+  outline: none;
+}
+html[data-ui="cable-guide"] .fp-couch .fp-c-row.is-primary:not(:focus) { color: var(--cg-hilite); }
+html[data-ui="cable-guide"] .fp-couch .fp-c-row.is-ticked:not(:focus) { box-shadow: inset 0 0 0 .12em var(--cg-hilite), var(--cg-lift); }
+html[data-ui="cable-guide"] .fp-couch .fp-c-value { opacity: .85; }
+/* A group label is a row-sized line (it carries .cg-menu-btn for the font and
+   height, without the button look), so the list keeps an even pitch and the
+   whole-rows fit stays exact. */
+html[data-ui="cable-guide"] .fp-couch .fp-c-group {
+  flex: 0 0 2.2em;
+  display: flex;
+  align-items: flex-end;
+  margin: 0;
+  padding: 0 .2em .25em;
+  background: none;
+  box-shadow: none;
+  color: var(--cg-text-dim);
+  letter-spacing: .04em;
+  text-transform: none;
+  opacity: 1;
+}
+html[data-ui="cable-guide"] .fp-couch .fp-c-group:hover { box-shadow: none; }
+/* No live picture behind the header here: no empty picture frame either. */
+html[data-ui="cable-guide"] .fp-couch .cg-picture { display: none; }
+html[data-ui="cable-guide"] .fp-couch .fp-c-hint {
+  position: absolute;
+  left: 3.1em;
+  right: 3.1em;
+  bottom: 1.4em;
+  color: var(--cg-text-dim);
+  font-size: .9em;
+  letter-spacing: .04em;
+  opacity: 1;
+}
+html[data-ui="cable-guide"] .tv-pick-swatch,
+html[data-ui="cable-guide"] .tv-pick-swatch:focus { background: var(--swatch); }
+html[data-ui="cable-guide"] .tv-pick-swatch:focus { box-shadow: 0 0 0 4px var(--cg-focus), 0 0 0 8px rgba(0, 0, 0, .6); }
+html[data-ui="cable-guide"] .tv-pick-row.is-current:not(:focus) { color: var(--cg-hilite); }
 
 /* A count on a selected pill (Plug-Ins › Needs Attention 3) reads in the
    focus text colour, not white on the focus fill. */

@@ -1,6 +1,7 @@
 // Bounded, redacted diagnostics shared by the plugin developer console and
 // support-bundle export. No Electron dependency, so redaction is testable.
 const os = require('os');
+const { showSaveDialog } = require('../ui/pickers');
 
 const MAX_LOGS = 250;
 // Ring of captured log entries, oldest first, capped at `MAX_LOGS`.
@@ -107,7 +108,7 @@ function getMainLogs() { return logs.slice(); }
 
 /**
  * diagnostics:get/export are the one place this otherwise Electron-free
- * module needs Electron (app.getVersion/getPath, dialog.showSaveDialog) and
+ * module needs Electron (app.getVersion/getPath, and a save dialog through ui/pickers.js) and
  * several boot-populated `let`s that live in main.js — rather than require()
  * electron/main-plugins/main-config here (which would break this file's own
  * "no Electron dependency, so redaction is testable" header promise), every
@@ -122,7 +123,7 @@ function getMainLogs() { return logs.slice(); }
  */
 function registerDiagnosticsIpc(ipcMain, deps) {
   const {
-    app, dialog, fs, getMainWindow, discoverPlugins, loadConfig,
+    app, fs, discoverPlugins, loadConfig,
     getPluginDisabledAtBoot, getPluginMainLoadErrors, getPluginsNeedingApproval,
     getPluginsNeedingIntegrityApproval, getActivatedMediaSourceProviders, getPluginServicesRef,
   } = deps;
@@ -164,7 +165,7 @@ function registerDiagnosticsIpc(ipcMain, deps) {
   }));
 
   ipcMain.handle('diagnostics:export', async (event, rendererSnapshot) => {
-    const result = await dialog.showSaveDialog(getMainWindow(), {
+    const result = await showSaveDialog({
       title: 'Export redacted support bundle',
       defaultPath: `reruntv-support-${new Date().toISOString().slice(0, 10)}.json`,
       filters: [{ name: 'JSON', extensions: ['json'] }],

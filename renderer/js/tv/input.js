@@ -16,7 +16,7 @@
 //   CH± pages the guide a screenful while ▲▼ move one row;
 //   a held channel key changes one channel per CHANNEL_REPEAT_MS.
 import {
-  detailsOverlayEl, guideGrid, guideRowsEl, pluginChannelContainerEl, setupScreen, shortcutsOverlayEl, tvScreen,
+  detailsOverlayEl, guideGrid, guideRowsEl, pluginChannelContainerEl, shortcutsOverlayEl, tvScreen,
 } from '../core/dom.js';
 import { getChannel } from '../core/channels.js';
 import { showDetailsForCurrentChannel } from './details.js';
@@ -39,6 +39,7 @@ import { isTvMode, onUsageModeChange } from './usage-mode.js';
 import { isVirtualChannel, triggerVirtualChannelAction, virtualChannelHandlesActions } from '../playback/virtual.js';
 import { bannerHubOpen, bannerKey, openBannerHub } from './banner-hub.js';
 import { moveFocusSpatially, registerModal, topModal } from '../ui/focus.js';
+import { REMOTE_NAV_CLASS, installSetupNav, remoteOnSetup, reportPickerContext, setupShowing } from './setup-nav.js';
 import { registerOverlaySurface } from '../display/overlay-signal.js';
 import { currentUiMode } from '../cable-guide/mode.js';
 import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
@@ -335,6 +336,11 @@ const ACTIONS = {
   'focus.left': () => arrowsToControl('ArrowLeft') || moveFocusSpatially(activeDialogEl(), 'left') || moveDialogFocus(-1),
   'focus.right': () => arrowsToControl('ArrowRight') || moveFocusSpatially(activeDialogEl(), 'right') || moveDialogFocus(1),
   'focus.activate': () => { const el = document.activeElement; const dialog = activeDialogEl(); if (dialog && dialog.contains(el) && el.click) el.click(); },
+  // MENU over a dialog: the dialog decides (the file picker opens its options); others ignore it.
+  'dialog.menu': () => { const el = activeDialogEl(); if (el) el.dispatchEvent(new CustomEvent('dialog-menu')); },
+  // CH ▲▼ over a dialog: Page Up/Down to whatever has focus (the file picker pages its list).
+  'dialog.pageUp': () => pageKeyToDialog('PageUp'),
+  'dialog.pageDown': () => pageKeyToDialog('PageDown'),
   'dialog.cancel': () => {
     const modal = !exitPromptOpen() && openModal();
     if (modal) modal.cancel();
@@ -394,6 +400,40 @@ function runAction(action, source) {
 }
 
 // ---------- Keyboard-shaped events ----------
+
+// When a character was last typed on a keyboard (UI gesture timing). While
+// someone is typing, Enter in a text box is theirs, not a remote's OK.
+let lastTypedAt = -Infinity;
+const TYPING_WINDOW_MS = 10000;
+const NOT_TYPED_INPUTS = new Set(['range', 'checkbox', 'radio', 'button', 'submit', 'color', 'number', 'file']);
+
+/**
+ * TV mode on the setup screen: a USB IR receiver, or a keyboard used as a remote, drives
+ * tv/setup-nav.js like every other remote. Runs in the capture phase, ahead of
+ * setup's own keyboard shortcuts (setup/keyboard.js), so Back climbs a step
+ * instead of the setup shortcut blurring focus first. Typing stays typing: ◀▶
+ * and Backspace in a text box, and Enter just after typing, are left alone.
+ * @param {KeyboardEvent} event The keydown event.
+ */
+function setupKeyCapture(event) {
+  // Real key presses only: the navigator itself hands keys to the ⋯ menu and
+  // to kit controls as synthetic events, which must not come back round here.
+  if (!event.isTrusted || !isTvMode() || !setupShowing() || event.defaultPrevented) return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.key && event.key.length === 1) { lastTypedAt = performance.now(); return; }
+  if (openModal() || exitPromptOpen()) return;
+  const raw = { source: 'keyboard', key: event.key, keyCode: event.keyCode, code: event.code, repeat: !!event.repeat, action: 'down' };
+  const remoteKey = resolveRemoteKey(raw, normalizeKey(event));
+  if (!remoteKey) return;
+  const el = document.activeElement;
+  const typing = !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !NOT_TYPED_INPUTS.has(String(el.type).toLowerCase())));
+  if (typing && (remoteKey === 'left' || remoteKey === 'right')) return;
+  if (typing && remoteKey === 'ok' && performance.now() - lastTypedAt < TYPING_WINDOW_MS) return;
+  if (!remoteOnSetupScreen(remoteKey)) return;
+  noteRemoteKey(remoteKey);
+  event.preventDefault();
+  event.stopPropagation();
+}
 
 /**
  * From app.js's keydown listener. true = handled here; the keyboard handler
@@ -568,17 +608,16 @@ function nativeInput(evt) {
 function pressRemoteKey(remoteKey, { repeat = false, longPress: held = false } = {}) {
   const evt = { repeat, longPress: held };
   noteRemoteKey(remoteKey);
-  // Back on the setup screen: close a dialog if one is open, otherwise go
-  // back to live TV — setup is a desk task (doc 01 §6.4), not a place to be
-  // stranded with a remote.
-  if (remoteKey === 'back' && tvScreen && tvScreen.classList.contains('hidden') && !exitPromptOpen()) {
+  // The setup screen: tv/setup-nav.js moves around it, changes its controls,
+  // and Back climbs out a step at a time (docs/design/15). A dialog over it
+  // keeps the dialog context below, where Back cancels it.
+  if (remoteOnSetupScreen(remoteKey, { long: held })) return 'handled';
+  if (remoteKey === 'back' && setupShowing() && !exitPromptOpen()) {
     const modal = openModal();
     if (modal) {
       modal.cancel();
-    } else {
-      window.dispatchEvent(new CustomEvent('reruntv:watch-tv'));
+      return 'handled';
     }
-    return 'handled';
   }
   const context = currentContext();
   if (context === 'none') {
@@ -676,63 +715,25 @@ function editWithKeyboard(el) {
 }
 
 /**
- * Steps a list or slider one place, as its own arrow keys would, and reports the change.
- * @param {HTMLElement} el The focused control.
- * @param {number} direction 1 for the next value, -1 for the previous.
- * @param {boolean} wrap Whether a list goes round from its last choice to its first.
- * @returns {boolean} True when `el` was a list or slider.
+ * Goes from the setup screen back to live TV, as WATCH TV does.
  */
-function stepControl(el, direction, wrap) {
-  const changed = () => {
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-  };
-  if (el.tagName === 'SELECT') {
-    const options = Array.from(el.options);
-    let i = el.selectedIndex;
-    for (let n = 0; n < options.length; n += 1) {
-      i += direction;
-      if (wrap) i = (i + options.length) % options.length;
-      if (i < 0 || i >= options.length) return true;
-      if (!options[i].disabled) break;
-    }
-    if (i !== el.selectedIndex) { el.selectedIndex = i; changed(); }
-    return true;
-  }
-  if (el.tagName === 'INPUT' && el.type === 'range') {
-    const step = Number(el.step) || 1;
-    const next = Math.min(Number(el.max), Math.max(Number(el.min), Number(el.value) + direction * step));
-    if (String(next) !== el.value) { el.value = String(next); changed(); }
-    return true;
-  }
-  return false;
+function leaveSetup() {
+  window.dispatchEvent(new CustomEvent('reruntv:watch-tv'));
 }
 
-const SETUP_DIRECTIONS = new Set(['up', 'down', 'left', 'right']);
-
 /**
- * A controller on the setup screen, which is otherwise a keyboard-and-mouse place: the D-pad or stick moves between its controls by position, ◀▶ change a list or slider, and A presses the focused control. Other buttons (B, the shortcuts) keep what they did.
+ * One remote button on the setup screen, from any remote: the phone, a game
+ * controller, a USB IR receiver in TV mode, the Android client or CEC (docs/design/15).
+ * tv/setup-nav.js moves around the screen; a text box gets the on-screen
+ * keyboard. A dialog or the exit prompt keeps its own handling.
  * @param {string} remoteKey The RemoteKey name.
+ * @param {object} [opts] Options.
+ * @param {boolean} [opts.long=false] A long press.
  * @returns {boolean} True when the press was used here.
  */
-function gamepadOnSetup(remoteKey) {
-  if (!setupScreen || setupScreen.classList.contains('hidden') || openModal() || exitPromptOpen()) return false;
-  const direction = SETUP_DIRECTIONS.has(remoteKey) ? remoteKey : null;
-  if (!direction && remoteKey !== 'ok') return false;
-  // Shows where focus is, which the page only does by itself after a key press.
-  document.documentElement.classList.add('gamepad-nav');
-  const el = document.activeElement;
-  const inSetup = !!el && el !== document.body && setupScreen.contains(el);
-  if (direction) {
-    if (inSetup && (direction === 'left' || direction === 'right') && stepControl(el, direction === 'right' ? 1 : -1, false)) return true;
-    if (!inSetup && el && el.blur) el.blur();
-    moveFocusSpatially(setupScreen, direction);
-    return true;
-  }
-  if (!inSetup) { moveFocusSpatially(setupScreen, 'down'); return true; }
-  if (stepControl(el, 1, true)) return true;
-  if (el.click) el.click();
-  return true;
+export function remoteOnSetupScreen(remoteKey, { long = false } = {}) {
+  if (!setupShowing() || openModal() || exitPromptOpen()) return false;
+  return remoteOnSetup(remoteKey, { long, editText: editWithKeyboard, leave: leaveSetup });
 }
 
 /**
@@ -767,7 +768,7 @@ export function gamepadInput(evt) {
   // A press on a text box opens the on-screen keyboard for it, wherever it is.
   if (remoteKey === 'ok' && !raw.repeat && editWithKeyboard(document.activeElement)) return 'handled';
   // The setup screen: the D-pad moves between its controls and A presses them.
-  if (gamepadOnSetup(remoteKey)) return 'handled';
+  if (remoteOnSetupScreen(remoteKey)) return 'handled';
 
   if (!isTvMode()) {
     // A dialog on top (a confirm, the on-screen keyboard) takes the D-pad, A
@@ -961,6 +962,17 @@ function arrowsToControl(key) {
 }
 
 /**
+ * Hands Page Up / Page Down to the focused control of the open dialog.
+ * @param {string} key `PageUp` or `PageDown`.
+ */
+function pageKeyToDialog(key) {
+  const dialog = activeDialogEl();
+  const el = document.activeElement;
+  const target = dialog && el && dialog.contains(el) ? el : dialog;
+  if (target) target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+}
+
+/**
  * Moves focus to the next or previous button in the active dialog, wrapping around.
  * @param {number} direction 1 for next, -1 for previous.
  */
@@ -999,6 +1011,10 @@ function onPointerMove() {
 export function installTvInput({ handleKey }) {
   keyboardHandler = handleKey;
   window.addEventListener('keyup', routeKeyup);
+  // A IR receiver or keyboard remote on the setup screen in TV mode (docs/design/15).
+  window.addEventListener('keydown', setupKeyCapture, true);
+  installSetupNav();
+  reportPickerContext();
   // A key held down when the window loses focus (or the tab is hidden) never delivers its
   // keyup, so the long-press tracker kept it "down" and the next real press was swallowed as a
   // repeat. Forget every in-flight hold whenever we stop being the foreground page.
@@ -1012,8 +1028,13 @@ export function installTvInput({ handleKey }) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) forgetHolds(); });
   window.addEventListener('mousemove', onPointerMove, { passive: true });
   // The controller's focus outline on the setup screen goes once the mouse takes over.
-  window.addEventListener('mousedown', () => document.documentElement.classList.remove('gamepad-nav'), true);
+  window.addEventListener('mousedown', () => {
+    if (!document.documentElement.classList.contains(REMOTE_NAV_CLASS)) return;
+    document.documentElement.classList.remove(REMOTE_NAV_CLASS);
+    reportPickerContext();
+  }, true);
   onUsageModeChange((mode) => {
+    reportPickerContext();
     longPress.reset();
     holdTimers.forEach((timer) => clearTimeout(timer));
     holdTimers.clear();

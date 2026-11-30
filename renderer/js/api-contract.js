@@ -53,6 +53,10 @@
     'getPostUpdateNotice', 'acknowledgePostUpdateNotice', 'onFullscreenChange', 'onCecKey',
     'setTitleBarHidden', 'reportThemeColors', 'reportInstalledThemes',
     'listScreens', 'setPreferredScreen', 'onScreenChange', 'onScreenPower',
+    // Host-only: the RerunTV file picker browses the host's own disk and answers
+    // the host's own open/save requests (docs/design/15 §5).
+    'browsePlaces', 'browseList', 'browseMakeFolder', 'browseClearRecent',
+    'setPickerContext', 'onPickerOpen', 'pickerAck', 'pickerResult',
     // Host-only: ffmpeg measures files on the host's own disk.
     'getLoudness', 'prefetchLoudness', 'cancelLoudnessPrefetch', 'getLoudnessStatus',
     'getCrop', 'prefetchCrops', 'cancelCropPrefetch', 'getCropStatus',

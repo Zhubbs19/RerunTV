@@ -186,6 +186,14 @@ Otherwise every paired TV will refetch the whole lineup each time it changes.
 - **TV overlays.** A new full-screen TV overlay calls `registerTvModal({ isOpen, element, cancel })`
   (`tv/input.js`) to get D-pad dialog handling (spatial focus, OK presses, Back cancels). Don't add
   another hardcoded check to `currentContext()`.
+- **Setup with a remote** (docs/design/15). Every remote on the setup screen (phone, controller, a USB IR receiver in
+  TV mode, the Android client) goes through `tv/setup-nav.js`'s `remoteOnSetup`. A new setup control must
+  be reachable by position inside its zone (`data-nav-zone`); a control a D-pad can't work in place gets a
+  remote picker (`ui/tv-pickers.js`) the way long selects, colours and date-times do. A physical keyboard in
+  desktop mode never reaches it.
+- **Open and save dialogs.** Call `showOpenDialog`/`showSaveDialog` from `main/ui/pickers.js`, never
+  Electron's `dialog.show*Dialog` (`tests/pickers.test.js` fails). The File and folder picker setting
+  decides whether the RerunTV picker (`renderer/js/picker/`) or the Windows dialog opens.
 - **TV menu.** In TV mode `tv/menu.js` is a one-column hierarchy (`tvRootItems`); desktop keeps the
   flat grid (`actions()`). A setting a remote should reach goes in `tv/setup.js` as a `valueItem`
   (◀▶ steps it).

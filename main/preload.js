@@ -142,6 +142,17 @@ contextBridge.exposeInMainWorld('api', {
   // the window should live on ({ id, label }, or null for the last one used).
   listScreens: () => ipcRenderer.invoke('window:listScreens'),
   setPreferredScreen: (ref) => ipcRenderer.invoke('window:setPreferredScreen', ref),
+  // The RerunTV file picker (docs/design/15 §5, main/ui/pickers.js and browse.js):
+  // main asks the window to show it for an open/save request, the window answers
+  // with the paths; browse* lists the host's own disk for it.
+  browsePlaces: () => ipcRenderer.invoke('browse:places'),
+  browseList: (dir, opts) => ipcRenderer.invoke('browse:list', dir, opts),
+  browseMakeFolder: (dir, name) => ipcRenderer.invoke('browse:mkdir', dir, name),
+  browseClearRecent: () => ipcRenderer.invoke('browse:clearRecent'),
+  setPickerContext: (ctx) => ipcRenderer.send('picker:context', ctx),
+  onPickerOpen: (cb) => ipcRenderer.on('picker:open', (event, request) => cb(request)),
+  pickerAck: (id) => ipcRenderer.send('picker:ack', id),
+  pickerResult: (id, answer) => ipcRenderer.send('picker:result', id, answer),
   // Fires with { id, label } whenever the window ends up on a different
   // screen, for "TV mode on" (usage-mode.js).
   onScreenChange: (cb) => ipcRenderer.on('window:screenChanged', (event, ref) => cb(ref)),

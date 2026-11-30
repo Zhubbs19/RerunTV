@@ -98,6 +98,8 @@ const { startMediaBridge } = require('./media/bridge');
 const { startDiscoveryServer } = require('./lan/discovery-server');
 const { isLanServiceEnabled, createLanAccess } = require('./lan/security');
 const { registerDialogIpc } = require('./ui/dialogs');
+const { registerPickerIpc, showOpenDialog, showSaveDialog } = require('./ui/pickers');
+const { createBrowseService } = require('./ui/browse');
 const { registerFfmpegInstallIpc } = require('./media/ffmpeg-install');
 const { applyWindowUiScale, normalizeUiScalePreference } = require('./ui/scale');
 const { registerStartupServerIpc } = require('./lan/startup-server');
@@ -355,6 +357,14 @@ registerLanIpc(ipcMain, {
   QRCode,
 });
 registerDialogIpc(ipcMain);
+// Every open/save dialog goes through ui/pickers.js: the RerunTV file picker or
+// the Windows dialog, by SYSTEM › This device › File & folder picker
+// (docs/design/15 §5). The browse service opens rerun.db, so it's made on first use.
+let browseService = null;
+registerPickerIpc({
+  getConfig: () => loadConfig(),
+  getBrowse: () => browseService || (browseService = createBrowseService({ userDataDir: app.getPath('userData'), getConfig: () => loadConfig() })),
+});
 registerFfmpegInstallIpc(ipcMain, { getMainWindow });
 // The volume leveler's per-file loudness (media/loudness.js). The ffmpeg-
 // transcode plugin's path once it's active, else whatever core found itself.
@@ -435,11 +445,11 @@ function getSplicerService() {
       fork: (modulePath, args, options) => utilityProcess.fork(modulePath, args, options),
       dialogs: {
         open: async (options) => {
-          const result = await dialog.showOpenDialog(getMainWindow(), options);
+          const result = await showOpenDialog(options);
           return result.canceled ? null : result.filePaths;
         },
         save: async (options) => {
-          const result = await dialog.showSaveDialog(getMainWindow(), options);
+          const result = await showSaveDialog(options);
           return result.canceled ? null : result.filePath;
         },
       },

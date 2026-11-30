@@ -19,7 +19,8 @@
 // what it declared — a genuine boundary, not just a same-process check. Only
 // install plugins you trust regardless of which mode they use; see
 // PLUGIN_DEVELOPMENT.md's "Trust model" section for the full picture.
-const { app, ipcMain, dialog, shell, desktopCapturer } = require('electron');
+const { app, ipcMain, shell, desktopCapturer } = require('electron');
+const { showOpenDialog } = require('../ui/pickers');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -38,7 +39,6 @@ const {
 } = require('./capabilities');
 const { recordDiagnostic } = require('../diagnostics/diagnostics');
 const { configHost } = require('../config/config');
-const { getMainWindow } = require('../config/window-ref');
 const { callMediaService } = require('../media/dispatch');
 
 /**
@@ -1153,7 +1153,7 @@ function registerPluginsIpc(ipcMain, deps) {
       return { success: false, error: 'Choose the plugin zip again with the file picker.' };
     }
     if (!zipPath) {
-      const result = await dialog.showOpenDialog(getMainWindow(), {
+      const result = await showOpenDialog({
         properties: ['openFile'],
         filters: [{ name: 'Plugin (zip)', extensions: ['zip'] }],
       });

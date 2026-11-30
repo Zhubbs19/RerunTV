@@ -6111,8 +6111,16 @@ html[data-theme][data-theme] #setup-screen .channel-row .btn.fix-btn:hover { col
 #setup-screen .gamepad-map-row select { width: 100%; min-width: 0; }
 #setup-screen .gamepad-map-row select.keymap-changed { border-color: var(--accent); color: var(--accent); }
 #setup-screen .gamepad-map-row.gamepad-row-pressed { outline-color: var(--accent); }
-/* A controller moving through setup: always show which control has focus. */
-html.gamepad-nav #setup-screen :focus { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* A remote moving through setup (tv/setup-nav.js): always show which control has
+   focus, thick enough to find from across the room, with a dark halo so it reads
+   on light and dark panels alike. */
+/* The doubled id outranks TV mode's dialog focus rule (kit.css) and the
+   cable-guide button fill, which would otherwise thin or remove the ring. */
+html.remote-nav #setup-screen#setup-screen :focus,
+html.remote-nav .row-menu :focus { outline: 4px solid var(--accent); outline-offset: 3px; box-shadow: 0 0 0 7px rgba(0, 0, 0, 0.55); }
+/* What the remote's buttons do on that control, in the status bar. */
+.setup-remote-hint { display: none; }
+html.remote-nav .setup-remote-hint { display: inline-block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 12px; color: var(--text-muted, inherit); letter-spacing: 0.04em; }
 
 /* "New things to try": one line of text and a TAKE ME THERE button each. */
 .highlights-list { display: flex; flex-direction: column; gap: 6px; padding: 10px 4px 4px; }

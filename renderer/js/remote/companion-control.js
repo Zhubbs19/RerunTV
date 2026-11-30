@@ -30,7 +30,7 @@ import { S, dispatch, viewNow, writeConfigNow } from '../core/state.js';
 import { tvScreen } from '../core/dom.js';
 import { topModal } from '../ui/focus.js';
 import { isTvMode } from '../tv/usage-mode.js';
-import { exitPromptOpen } from '../tv/input.js';
+import { exitPromptOpen, remoteOnSetupScreen } from '../tv/input.js';
 import { HOST_ONLY_SECTIONS, SETTINGS } from '../core/settings-registry.js';
 import { blockPickerLabel, calendarDayInfo, scanBlockFolder } from '../setup/schedule.js';
 import { computeSourcePosition, mdKey } from '../core/schedule.js';
@@ -50,10 +50,11 @@ const DESKTOP_KEYS = {
 
 /**
  * Presses a remote button sent by the phone (POST /command { remote, long }).
- * In TV mode it takes the TV remote path whenever that path can act: on live
- * TV, over any dialog, and Back on the setup screen (back to live TV, as the
- * box's own remote does). The setup screen's other buttons are its own keys,
- * since TV routing stands aside there.
+ * On the setup screen, in either mode, the phone is a remote like any other:
+ * tv/setup-nav.js moves around the screen, changes its controls, and Back
+ * climbs out a step at a time (docs/design/15).
+ * In TV mode it otherwise takes the TV remote path: on live TV and over any
+ * dialog.
  * In desktop mode a dialog on screen gets the key as a real key press on the
  * control that has focus, the way a keyboard would deliver it; everything
  * else goes the way the phone's keys always have (sendKey).
@@ -66,6 +67,7 @@ const DESKTOP_KEYS = {
 export function pressCompanionRemote({ remote, long = false }, sendKey) {
   const onSetup = !tvScreen || tvScreen.classList.contains('hidden');
   const overlay = !!topModal() || exitPromptOpen();
+  if (onSetup && !overlay && remoteOnSetupScreen(remote, { long })) return true;
   if (isTvMode() && window.RerunTVInput && (!onSetup || overlay || remote === 'back')) {
     return window.RerunTVInput.native({ source: 'companion', key: remote, longPress: !!long }) === 'handled';
   }
