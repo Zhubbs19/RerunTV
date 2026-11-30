@@ -11,6 +11,7 @@ import { currentUiMode } from '../cable-guide/mode.js';
 import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
 
 export const HIGHLIGHTS = [
+  { id: 'title-details', title: 'Set where the credits start', text: 'Each title’s DETAILS button on CONTENT › TITLES holds its description, rating, warnings and badges, and where its end credits start, typed as a time like 21:35.', tab: 'channels', since: '0.2.0-beta.42' },
   { id: 'photo-slideshows', title: 'Photo slideshows, with music', text: 'Add a folder of photos to any channel with + ADD PHOTOS: it airs as one slideshow program, with background music you can shuffle and set the volume of.', tab: 'channels', since: '0.2.0-beta.40' },
   { id: 'pause-for-breaks', title: 'Shows pause for their breaks', text: 'A show stops for its commercials and picks up where it left off, so the guide, tuning in and the time machine all agree. Press \\ in the time machine to jump to the end of a break.', tab: 'programming', subtab: 'presets', setting: 'commercials-pause-for-breaks', since: '0.2.0-beta.27' },
   { id: 'settings-homes', title: 'Setup, reorganised', text: 'BREAKS, ON SCREEN and a new GUIDE & TIME MACHINE section give each setting one home, with new ones for standby, the sleep timer, PIN relock and the time machine.', tab: 'guidetm', subtab: 'timemachine', since: '0.2.0-beta.27' },
