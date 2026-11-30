@@ -14,12 +14,13 @@
 
   // The cable-guide skins write titles in title case, not capitals
   // ("PREPARING UPDATE" -> "Preparing Update"); the app's own name keeps its
-  // spelling.
+  // spelling, and so does a version ("v0.2.0-beta.42", not "V0.2.0-Beta.42").
   const cableGuide = () => document.documentElement.dataset.ui === 'cable-guide';
   function label(text) {
     if (!cableGuide()) return text;
-    return String(text).toLowerCase()
-      .replace(/(^|[\s(/-])([a-z])/g, (_, lead, ch) => lead + ch.toUpperCase())
+    return String(text).split(/(\s+)/).map((word) => (/\d/.test(word) ? word : word.toLowerCase()
+      .replace(/(^|[(/-])([a-z])/g, (_, lead, ch) => lead + ch.toUpperCase())))
+      .join('')
       .replace(/\bReruntv\b/g, 'RerunTV');
   }
 

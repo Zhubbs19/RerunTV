@@ -7,6 +7,9 @@ const path = require('path');
 const { loadConfig, backupUserDataForUpdateAsync } = require('../config/config');
 const { getPluginsDir } = require('../plugins/plugins');
 const { fetchJsonCached } = require('./api-cache');
+const { loadWindowState } = require('../config/window-state');
+const { planLaunch } = require('../ui/screen-placement');
+const { normalizeUiScalePreference, resolveUiScale } = require('../ui/scale');
 const {
   normalizeUpdateStrategy, prepareVersionTransition, rememberDownloadedRelease: recordDownloadedRelease,
   updateUnavailableReason,
@@ -309,6 +312,37 @@ function setThemeColors(colors) {
   sendThemeColors();
 }
 
+// The popup's preload, which gives update-progress.html its `window.updateProgress`.
+const UPDATE_PROGRESS_PRELOAD = path.join(__dirname, '..', 'update-progress-preload.js');
+
+/**
+ * Where the popup goes and how big: the main window's couch-distance scale and
+ * bounds, or, before the main window exists (a startup-auto update), the
+ * screen and scale the main window is about to open with (the same
+ * planLaunch and UI-scale preference main.js uses). The popup needs both a
+ * larger native window and the same page zoom: enlarging only its page would
+ * clip the fixed 520x250 design, and enlarging only the window would leave
+ * the contents tiny in a large empty surface.
+ * @param {?BrowserWindow} parent The main window, or null.
+ * @returns {{scale: number, area: {x: number, y: number, width: number, height: number}}} The zoom factor and the area to centre on.
+ */
+function progressPlacement(parent) {
+  if (parent) return { scale: parent.webContents.getZoomFactor() || 1, area: parent.getBounds() };
+  try {
+    const { screen } = require('electron');
+    const placement = planLaunch({
+      displays: screen.getAllDisplays(),
+      state: loadWindowState(),
+      cursorDisplay: screen.getDisplayNearestPoint(screen.getCursorScreenPoint()),
+    });
+    const preference = normalizeUiScalePreference(((loadConfig() || {}).display || {}).uiScale);
+    return { scale: resolveUiScale(preference, placement.bounds), area: placement.display.workArea };
+  } catch (e) {
+    const { screen } = require('electron');
+    return { scale: 1, area: screen.getPrimaryDisplay().workArea };
+  }
+}
+
 /**
  * Opens the update-progress popup over the main window if needed, scaled to match, and shows a state.
  * @param {Function} getMainWindow Returns the main window, or null.
@@ -318,18 +352,19 @@ function showProgressWindow(getMainWindow, state) {
   clearTimeout(progressCloseTimer);
   if (!progressWindow || progressWindow.isDestroyed()) {
     const parent = getMainWindow();
-    // Match the main app's couch-distance scale. The popup needs both a
-    // larger native window and the same page zoom: enlarging only its page
-    // would clip the fixed 520x250 design, while enlarging only the window
-    // would leave the contents visually tiny in a large empty surface.
-    const interfaceScale = parent && !parent.isDestroyed()
-      ? parent.webContents.getZoomFactor()
-      : 1;
+    const hasParent = !!(parent && !parent.isDestroyed());
+    const { scale: interfaceScale, area } = progressPlacement(hasParent ? parent : null);
+    const width = Math.round(520 * interfaceScale);
+    const height = Math.round(250 * interfaceScale);
     progressWindowReady = false;
     progressWindow = new BrowserWindow({
-      width: Math.round(520 * interfaceScale),
-      height: Math.round(250 * interfaceScale),
-      parent: parent && !parent.isDestroyed() ? parent : undefined,
+      width,
+      height,
+      // Centred over the app, or before it exists on the screen it will open
+      // on, not on whichever display Windows calls primary.
+      x: Math.round(area.x + (area.width - width) / 2),
+      y: Math.round(area.y + (area.height - height) / 2),
+      parent: hasParent ? parent : undefined,
       modal: false,
       frame: false,
       transparent: true,
@@ -342,7 +377,10 @@ function showProgressWindow(getMainWindow, state) {
       alwaysOnTop: true,
       backgroundColor: '#00000000',
       webPreferences: {
-        preload: path.join(__dirname, 'update-progress-preload.js'),
+        // In main/, one level up: this file moved into main/updater/ and the
+        // old same-folder path left the popup without its bridge, stuck on
+        // its placeholder text with no progress and no theme.
+        preload: UPDATE_PROGRESS_PRELOAD,
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,

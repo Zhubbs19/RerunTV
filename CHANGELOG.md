@@ -15,6 +15,7 @@ Each GitHub release lists the entries that are new since the release before it.
 - A channel’s OVERVIEW and PLAYBACK pages list their options as labelled rows with a line of help each, and the less-used channel actions (preview on another screen, export, save as a template, copy settings from another channel) share one CHANNEL TOOLS menu.
 - Text fits its box across setup: drop-down lists no longer cut off the chosen value, long names in the ad pool wrap instead of stopping after a few letters, empty number boxes show their whole hint, and buttons keep their label on one line.
 - Small controls are easier to hit (checkbox labels, ⋯ menus, tag chips, colour swatches), a channel of short shows opens its ON AIR schedule zoomed in far enough to click each program, and the flow builder’s sideways scroll bar shows on the cable-guide skins.
+- The update window works again. It used to sit on “Preparing update” at 0% in the plain blue look for the whole update; it now shows the download’s progress and each step, drawn in your theme, at your screen’s size and on the screen RerunTV opens on. The update that installs this version still shows the old window; the next one shows the new.
 
 ## 2026-11-26
 
