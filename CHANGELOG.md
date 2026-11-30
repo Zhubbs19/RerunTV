@@ -4,6 +4,11 @@ What changed in RerunTV, newest first. This is the list the app shows under HELP
 It is generated from `renderer/js/setup/help.js` by `node scripts/release-notes.js --changelog`, so edit it there.
 Each GitHub release lists the entries that are new since the release before it.
 
+## 2026-11-30
+
+- Photos can now be channel content. In Channel Setup, + ADD PHOTOS (or a channel’s ⋯ menu › Add photo slideshow…) adds a folder of photos to a channel as one slideshow program: one entry in the guide, a few seconds per photo (set it on the slideshow’s row under CONTENT › FOLDERS), and tuning in, breaks and the time machine land on the right photo like any other show. Pick a folder with photos and no videos and RerunTV offers to make it a slideshow; drop one on the channel list and it becomes a photo channel. RESCAN PHOTOS picks up photos added to the folder later. Ordinary folder scans still only pick up videos, so poster and cover images in your TV folders never air.
+- A slideshow can have background music: MUSIC FOLDER… plays every song in a folder and ONE SONG… loops one, for as long as the slideshow airs. Like the photos, tuning in lands mid-song where it would really be. SHUFFLE plays the songs in a new order on every pass, and the music has its own volume under the box’s; mute, the volume leveler and fades work as they do for shows.
+
 ## 2026-11-26
 
 - Plug-ins that run in their own process now start the first time something uses them instead of all at once when RerunTV opens, which saves a lot of memory on a box with many plug-ins (each one is about 70 MB). Turn it off with Start plug-ins only when needed (SYSTEM › POWER & PLAYBACK, or the TV menu’s SETUP › POWER & PLAYBACK).

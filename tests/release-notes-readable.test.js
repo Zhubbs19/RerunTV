@@ -73,9 +73,10 @@ test('the post-update card lists only highlights newer than the old version', as
   assert.deepEqual(highlightsSince('0.2.0-beta.34', list).map((h) => h.id), ['a', 'c']);
   assert.deepEqual(highlightsSince(undefined, list).map((h) => h.id), ['a', 'c']);
   // The real list: every `since` is a version the comparison can read, and an update
-  // from beta.34 (the one that showed beta.27's highlights as new) lists none.
+  // from beta.34 (the one that showed beta.27's highlights as new) lists only what came later.
   const real = [...HIGHLIGHTS_SRC.matchAll(/id: '([^']+)'[^\n]*?since: '([^']*)'/g)].map(([, id, since]) => ({ id, since }));
   for (const h of real) assert.match(h.since, /^\d+\.\d+\.\d+(-[\w.]+)?$/);
-  assert.deepEqual(highlightsSince('0.2.0-beta.34', real), []);
-  assert.deepEqual(highlightsSince('0.2.0-beta.26', real).map((h) => h.id), ['pause-for-breaks', 'settings-homes']);
+  assert.deepEqual(highlightsSince('0.2.0-beta.34', real).map((h) => h.id), ['photo-slideshows']);
+  assert.deepEqual(highlightsSince('0.2.0-beta.40', real), []);
+  assert.deepEqual(highlightsSince('0.2.0-beta.26', real).map((h) => h.id), ['photo-slideshows', 'pause-for-breaks', 'settings-homes']);
 });
