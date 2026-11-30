@@ -139,9 +139,12 @@ function recoverPendingSwap(srcPath) {
  * so other work can interleave instead of the app appearing frozen for
  * however long the scan takes.
  * @param {string} folderPath The folder to walk recursively.
- * @returns {Promise<string[]>} Sorted absolute paths of every video file, skipping `_originals_backup` folders.
+ * @param {Set<string>} extensions Lower-case extensions (with the dot) to collect.
+ * @param {object} [opts] Walk options.
+ * @param {boolean} [opts.skipHidden=false] Skip names starting with a dot, and NAS thumbnail folders.
+ * @returns {Promise<string[]>} Sorted absolute paths of every matching file, skipping `_originals_backup` folders.
  */
-async function scanFolderForVideos(folderPath) {
+async function scanFolderForExtensions(folderPath, extensions, { skipHidden = false } = {}) {
   const results = [];
   async function walk(dir) {
     let entries;
@@ -151,6 +154,7 @@ async function scanFolderForVideos(folderPath) {
       return;
     }
     for (const entry of entries) {
+      if (skipHidden && (entry.name.startsWith('.') || entry.name === '@eaDir')) continue;
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         // Skip backup folders created by the codec-fix swap — the original
@@ -158,7 +162,7 @@ async function scanFolderForVideos(folderPath) {
         if (entry.name === '_originals_backup') continue;
         // eslint-disable-next-line no-await-in-loop
         await walk(fullPath);
-      } else if (VIDEO_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {
+      } else if (extensions.has(path.extname(entry.name).toLowerCase())) {
         results.push(fullPath);
       }
     }
@@ -166,6 +170,49 @@ async function scanFolderForVideos(folderPath) {
   await walk(folderPath);
   results.sort();
   return results;
+}
+
+/**
+ * Lists every video file under a folder, recursively.
+ * @param {string} folderPath The folder to walk.
+ * @returns {Promise<string[]>} Sorted absolute paths.
+ */
+function scanFolderForVideos(folderPath) {
+  return scanFolderForExtensions(folderPath, VIDEO_EXTENSIONS);
+}
+
+/**
+ * Lists every photo under a folder, recursively, for a photo slideshow
+ * (renderer/js/core/slideshow.js). Hidden files and NAS thumbnail folders
+ * (`.thumbnails`, Synology's `@eaDir`) are skipped so their previews don't
+ * air as photos.
+ * @param {string} folderPath The folder to walk.
+ * @returns {Promise<string[]>} Sorted absolute paths.
+ */
+function scanFolderForPhotos(folderPath) {
+  return scanFolderForExtensions(folderPath, IMAGE_EXTENSIONS, { skipHidden: true });
+}
+
+/**
+ * Lists every audio file under a folder, recursively, for a photo
+ * slideshow's background music. Hidden files are skipped.
+ * @param {string} folderPath The folder to walk.
+ * @returns {Promise<string[]>} Sorted absolute paths.
+ */
+function scanFolderForAudio(folderPath) {
+  return scanFolderForExtensions(folderPath, AUDIO_EXTENSIONS, { skipHidden: true });
+}
+
+/**
+ * Lists a folder by what is wanted from it: videos (the default), photos or audio.
+ * @param {string} folderPath The folder to walk.
+ * @param {?string} kind 'photo', 'audio', or anything else for videos.
+ * @returns {Promise<string[]>} Sorted absolute paths.
+ */
+function scanFolderForKind(folderPath, kind) {
+  if (kind === 'photo') return scanFolderForPhotos(folderPath);
+  if (kind === 'audio') return scanFolderForAudio(folderPath);
+  return scanFolderForVideos(folderPath);
 }
 
 /**
@@ -318,5 +365,6 @@ async function transcodeVideoUncoordinated(srcPath) {
 module.exports = {
   FFMPEG_STATIC_PATH, getFfmpegPath, setFfmpegPath,
   VIDEO_EXTENSIONS, IMAGE_EXTENSIONS, AUDIO_EXTENSIONS, LAN_MEDIA_EXTENSIONS, backupPathFor, pendingTranscodePathFor, recoverPendingSwap, scanFolderForVideos,
+  scanFolderForPhotos, scanFolderForAudio, scanFolderForKind,
   transcodeVideo,
 };

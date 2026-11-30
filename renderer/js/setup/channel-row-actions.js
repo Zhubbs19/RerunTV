@@ -9,7 +9,7 @@ import { S, dispatch } from '../core/state.js';
 import { deepClone } from '../core/util.js';
 import { sortedForSetup, swapChannelNumbers } from './channel-list-helpers.js';
 import { renderChannelList } from './channels.js';
-import { addFolderToChannel, pickFilesForChannel } from './channel-sources.js';
+import { addFolderToChannel, addPhotoSlideshowToChannel, pickFilesForChannel } from './channel-sources.js';
 import { openPreviewModal } from './channel-preview-modal.js';
 
 // ---------- Channel row actions (list ⋯ menu and the card's) ----------
@@ -106,6 +106,7 @@ export function channelRowMenu(ch) {
       [
         { label: 'Add folder…', run: () => addFolderToChannel(ch) },
         { label: 'Add files…', run: () => pickFilesForChannel(ch) },
+        { label: 'Add photo slideshow…', run: () => addPhotoSlideshowToChannel(ch) },
         { label: 'Preview…', run: () => openPreviewModal(ch), disabled: !ch.files.length },
         { label: 'Duplicate', run: () => duplicateSetupChannel(ch) },
         { label: 'Duplicate, running behind…', run: () => duplicateShiftedChannel(ch) },

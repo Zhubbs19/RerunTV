@@ -199,6 +199,15 @@ export const S = {
   // a mediasource: ref through IPC just to answer "same file?".
   liveContentPath: null,
   liveContentChannel: null,
+  // Advances a photo slideshow to its next photo (playback/core.js's
+  // playSlideshowLive); cleared on every tune (playback/slideshow.js).
+  slideshowTimer: null,
+  // The music track a slideshow has on the player right now (syncSlideshowMusic,
+  // playback/core.js); null once anything else loads (clearSlideshow).
+  slideshowMusicPath: null,
+  slideshowMusicTimer: null,
+  // That music's own volume as a gain (0-1), folded in by applyVolume (playback/power.js).
+  slideshowMusicGain: null,
   driftCheckTimer: null,
   // Non-null while channel SCAN is running (toggleChannelScan,
   // playback-core.js) — also the flag app.js checks to cancel the scan on

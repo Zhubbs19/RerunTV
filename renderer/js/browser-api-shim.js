@@ -205,13 +205,14 @@
     // Turning a chosen folder into a channel's files. The host walks its own
     // disk; this client only names the folder, which it got from the browser
     // above and which the host re-checks against its roots either way.
-    scanFolder: async (source, folderRef) => {
+    scanFolder: async (source, folderRef, opts) => {
       const scope = await controlScope();
       if (!scope.control) { console.warn('[LAN viewer] scanFolder() is a host action.'); return null; }
       // A plugin-sourced folder is the plugin's to walk, over IPC it has no
       // way to reach from here. Only local disk is browsable remotely.
       if (source && source !== 'local') { console.warn(`[control] ${source} folders can only be scanned on the host.`); return []; }
-      const response = await fetch(`/api/control/scan?path=${encodeURIComponent(folderRef)}`, { cache: 'no-store' });
+      const kind = opts && (opts.kind === 'photo' || opts.kind === 'audio') ? `&kind=${opts.kind}` : '';
+      const response = await fetch(`/api/control/scan?path=${encodeURIComponent(folderRef)}${kind}`, { cache: 'no-store' });
       const body = await response.json().catch(() => null);
       if (!response.ok || !body || body.error) {
         console.warn('[control] folder scan failed:', (body && body.error) || response.status);

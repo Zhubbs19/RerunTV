@@ -34,7 +34,7 @@ const fs = require('fs');
 const path = require('path');
 const { callAnyService } = require('../plugins/isolation');
 const {
-  scanFolderForVideos, recoverPendingSwap, backupPathFor, transcodeVideo,
+  scanFolderForKind, recoverPendingSwap, backupPathFor, transcodeVideo,
 } = require('./media');
 
 // providerId -> pluginId, for every mediaSource capability entry belonging
@@ -200,8 +200,13 @@ function registerMediaDispatchIpc(ipcMain, {
   // plugin's own raw refs are wrapped with the mediasource:<id>: prefix
   // here, once, so a provider author never has to think about that
   // bookkeeping.
-  ipcMain.handle('fs:scanFolder', async (event, source, folderRef) => {
-    if (!source || source === 'local') return scanFolderForVideos(folderRef);
+  // `opts.kind` 'photo' or 'audio' lists a local folder's photos or music
+  // instead of its videos, for a photo slideshow (renderer/js/core/slideshow.js).
+  // Those come from local disk only; a plugin source has no listing verb for them.
+  ipcMain.handle('fs:scanFolder', async (event, source, folderRef, opts) => {
+    const kind = opts && (opts.kind === 'photo' || opts.kind === 'audio') ? opts.kind : null;
+    if (!source || source === 'local') return scanFolderForKind(folderRef, kind);
+    if (kind) return [];
     const result = await callMediaService(getPluginServicesRef(), source, 'list', [folderRef], MEDIA_LIST_TIMEOUT_MS);
     if (!result || result.error) return [];
     return (result.refs || []).map((r) => wrapMediaRef(source, r));

@@ -3454,6 +3454,36 @@ html[data-theme] .btn[aria-disabled="true"] {
   white-space: nowrap;
 }
 
+/* A photo slideshow's row (CONTENT › FOLDERS): seconds per photo beside the count. */
+.slideshow-seconds {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.slideshow-seconds input {
+  width: 56px;
+}
+.slideshow-seconds input[type="checkbox"] {
+  width: auto;
+}
+.slideshow-music-volume input[type="range"] {
+  width: 96px;
+}
+/* The music line: its name gets a line of its own, the controls wrap beneath it. */
+.folder-row.slideshow-music-row {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.slideshow-music-row .folder-row-path {
+  flex: 1 0 100%;
+}
+
 .setup-footer {
   margin-top: 24px;
   display: flex;

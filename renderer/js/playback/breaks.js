@@ -34,6 +34,7 @@ import { getChannel } from '../core/channels.js';
 import { playChannelLive } from './core.js';
 import { timeMachineGoTo, updateTimeShiftBadge } from './timemachine.js';
 import { flashContentAdvisory, flashLocalAvailCut, resetCreditsSpeedup, updateLogoBug } from './broadcast-fx.js';
+import { clearSlideshow } from './slideshow.js';
 
 /**
  * Scoped by channel number — two channels can otherwise resolve identical
@@ -536,6 +537,7 @@ function startBreak(ch, resolved, key) {
         const [, url] = await Promise.all([fadeOutPlayer(entryFadeOutMs), window.api.toFileUrl(resolved.path)]);
         if (superseded() || S.activeBreakKey !== key) return;
         player.loop = true;
+        clearSlideshow(); // a slideshow photo on the poster would show through the bumper's load
         player.src = url;
         dynamicBumperTextEl.textContent = renderDynamicText(entry.text, ch, entry);
         dynamicBumperTextEl.classList.remove('hidden');
@@ -585,6 +587,7 @@ function startBreak(ch, resolved, key) {
       // The break may have ended/changed during the awaits above.
       if (superseded() || S.activeBreakKey !== key) return;
       player.loop = false; // a looping bumper before this one (time machine preview) must not make an ad replay instead of ending
+      clearSlideshow(); // a slideshow photo on the poster would show through the ad's load
       player.src = url;
       S.awaitingBumperEnd = true;
 

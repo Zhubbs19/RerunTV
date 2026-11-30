@@ -4,7 +4,14 @@
 // keep using this module. SCHEDULE + CALENDAR live in schedule.js; channel-list/
 // bulk-action rendering lives in channels.js.
 import { themePackEntries } from '../plugin/host.js';
-import { pickFilesForChannel, removeFileFromChannel, removeFolderFromChannel } from './channels.js';
+import {
+  addPhotoSlideshowToChannel, clearSlideshowMusic, pickFilesForChannel, pickSlideshowMusic, removeFileFromChannel,
+  removeFolderFromChannel, rescanSlideshow, setSlideshowMusicOptions, setSlideshowPhotoSeconds,
+} from './channels.js';
+import {
+  MAX_PHOTO_SECONDS, MIN_PHOTO_SECONDS, clampMusicVolume, clampPhotoSeconds, hasSlideshowMusic, isSlideshowFile,
+  photoSecondsOf,
+} from '../core/slideshow.js';
 import { getDisplayTitle } from '../core/util.js';
 import { commitOwnerFields, safeApi } from './util.js';
 import { confirmDialog } from './dialogs.js';
@@ -59,6 +66,7 @@ export function buildFoldersPanel(ch, panelEl) {
   looseFiles.forEach((file) => {
     const row = document.createElement('div');
     row.className = 'folder-row';
+    let musicRow = null;
 
     const name = document.createElement('span');
     name.className = 'folder-row-path';
@@ -71,16 +79,57 @@ export function buildFoldersPanel(ch, panelEl) {
     countEl.textContent = 'FILE';
     row.appendChild(countEl);
 
+    if (isSlideshowFile(file)) {
+      row.classList.add('slideshow-row');
+      countEl.textContent = `SLIDESHOW · ${file.photos.length} PHOTO${file.photos.length === 1 ? '' : 'S'}`;
+      // Seconds per photo. The entry is replaced (its duration changes), so
+      // later edits must target the current copy, not the one drawn here.
+      let current = file;
+      const secondsLabel = document.createElement('label');
+      secondsLabel.className = 'slideshow-seconds';
+      secondsLabel.textContent = 'SEC / PHOTO ';
+      const secondsInput = document.createElement('input');
+      secondsInput.type = 'number';
+      secondsInput.min = String(MIN_PHOTO_SECONDS);
+      secondsInput.max = String(MAX_PHOTO_SECONDS);
+      secondsInput.value = String(photoSecondsOf(file));
+      secondsInput.title = 'How long each photo stays on screen';
+      secondsInput.setAttribute('aria-label', `Seconds per photo for ${getDisplayTitle(file)}`);
+      secondsInput.addEventListener('change', () => {
+        const seconds = clampPhotoSeconds(secondsInput.value);
+        secondsInput.value = String(seconds);
+        if (seconds === photoSecondsOf(current) || !ch.files.includes(current)) return;
+        current = setSlideshowPhotoSeconds(ch, current, seconds);
+      });
+      secondsLabel.appendChild(secondsInput);
+      row.appendChild(secondsLabel);
+
+      const rescanBtn = document.createElement('button');
+      rescanBtn.className = 'btn';
+      rescanBtn.textContent = 'RESCAN PHOTOS';
+      rescanBtn.title = 'Pick up photos added to or removed from this folder';
+      rescanBtn.addEventListener('click', async () => {
+        if (!ch.files.includes(current)) return;
+        const updated = await rescanSlideshow(ch, current);
+        if (updated) buildFoldersPanel(ch, panelEl);
+      });
+      row.appendChild(rescanBtn);
+      musicRow = buildSlideshowMusicRow(ch, () => current, (updated) => { current = updated; }, () => buildFoldersPanel(ch, panelEl));
+    }
+
     const removeBtn = document.createElement('button');
     removeBtn.className = 'btn remove-btn';
     removeBtn.textContent = 'REMOVE';
     removeBtn.addEventListener('click', async () => {
       if (!(await confirmDialog(`Remove "${getDisplayTitle(file)}" from the channel? The file itself is not deleted.`))) return;
-      removeFileFromChannel(ch, file);
+      // A slideshow's entry is replaced when its photo time changes; remove whichever copy is current.
+      const target = ch.files.includes(file) ? file : ch.files.find((f) => !f.folder && f.path === file.path && f.kind === file.kind);
+      if (target) removeFileFromChannel(ch, target);
     });
     row.appendChild(removeBtn);
 
     list.appendChild(row);
+    if (musicRow) list.appendChild(musicRow);
   });
 
   if ((!ch.folders || ch.folders.length === 0) && looseFiles.length === 0) {
@@ -96,8 +145,116 @@ export function buildFoldersPanel(ch, panelEl) {
   addFilesBtn.title = 'Pick individual videos to add to this channel, instead of a whole folder';
   addFilesBtn.addEventListener('click', () => pickFilesForChannel(ch));
 
+  const addPhotosBtn = document.createElement('button');
+  addPhotosBtn.className = 'btn folder-btn';
+  addPhotosBtn.textContent = '+ ADD PHOTO SLIDESHOW';
+  addPhotosBtn.title = 'Add a folder of photos to this channel; it airs as one slideshow program';
+  addPhotosBtn.addEventListener('click', async () => {
+    if (await addPhotoSlideshowToChannel(ch)) buildFoldersPanel(ch, panelEl);
+  });
+
   panelEl.appendChild(list);
   panelEl.appendChild(addFilesBtn);
+  panelEl.appendChild(addPhotosBtn);
+}
+
+/**
+ * The background-music line under a slideshow's row: what plays, and buttons
+ * to pick a music folder or one song, or remove the music.
+ * @param {object} ch The channel config.
+ * @param {() => object} getFile Returns the slideshow entry as it now stands.
+ * @param {(file: object) => void} setFile Records the entry that replaced it.
+ * @param {() => void} redraw Redraws the FOLDERS panel.
+ * @returns {HTMLElement} The row.
+ */
+function buildSlideshowMusicRow(ch, getFile, setFile, redraw) {
+  const file = getFile();
+  const row = document.createElement('div');
+  row.className = 'folder-row slideshow-music-row';
+
+  const label = document.createElement('span');
+  label.className = 'folder-row-path';
+  if (hasSlideshowMusic(file)) {
+    const { music } = file;
+    const count = music.tracks.length;
+    const name = String(music.ref || '').split(/[\\/]/).filter(Boolean).pop() || '';
+    label.textContent = `♪ MUSIC: ${name}${music.kind === 'folder' ? ` (${count} song${count === 1 ? '' : 's'}, looped)` : ' (looped)'}`;
+    label.title = music.ref || '';
+  } else {
+    label.textContent = '♪ NO BACKGROUND MUSIC';
+  }
+  row.appendChild(label);
+
+  const pick = (kind) => async () => {
+    if (!ch.files.includes(getFile())) return;
+    const updated = await pickSlideshowMusic(ch, getFile(), kind);
+    if (updated) { setFile(updated); redraw(); }
+  };
+  const folderBtn = document.createElement('button');
+  folderBtn.className = 'btn';
+  folderBtn.textContent = 'MUSIC FOLDER…';
+  folderBtn.title = 'Play every song in a folder, in order, looped, under this slideshow';
+  folderBtn.addEventListener('click', pick('folder'));
+  row.appendChild(folderBtn);
+
+  const songBtn = document.createElement('button');
+  songBtn.className = 'btn';
+  songBtn.textContent = 'ONE SONG…';
+  songBtn.title = 'Loop one song under this slideshow';
+  songBtn.addEventListener('click', pick('file'));
+  row.appendChild(songBtn);
+
+  if (hasSlideshowMusic(file)) {
+    // Shuffle: a fresh order on every pass through the songs (needs three or more).
+    const shuffleLabel = document.createElement('label');
+    shuffleLabel.className = 'slideshow-seconds';
+    const shuffleBox = document.createElement('input');
+    shuffleBox.type = 'checkbox';
+    shuffleBox.checked = !!file.music.shuffle;
+    shuffleBox.disabled = file.music.tracks.length < 3;
+    shuffleLabel.title = shuffleBox.disabled ? 'Shuffle needs three songs or more' : 'Play the songs in a new order on every pass';
+    shuffleBox.addEventListener('change', () => {
+      if (!ch.files.includes(getFile())) return;
+      setFile(setSlideshowMusicOptions(ch, getFile(), { shuffle: shuffleBox.checked }));
+    });
+    shuffleLabel.append(shuffleBox, document.createTextNode('SHUFFLE'));
+    row.appendChild(shuffleLabel);
+
+    // Music volume, under the box's own volume. The readout follows the drag;
+    // the change is saved (one undo step) when the slider is let go.
+    const volumeLabel = document.createElement('label');
+    volumeLabel.className = 'slideshow-seconds slideshow-music-volume';
+    volumeLabel.title = 'How loud the music plays, relative to the box volume';
+    const volumeText = document.createElement('span');
+    const volumeInput = document.createElement('input');
+    volumeInput.type = 'range';
+    volumeInput.min = '0';
+    volumeInput.max = '100';
+    volumeInput.step = '5';
+    volumeInput.value = String(clampMusicVolume(file.music.volume));
+    volumeInput.setAttribute('aria-label', 'Music volume');
+    const showVolume = () => { volumeText.textContent = `VOLUME ${volumeInput.value}%`; };
+    showVolume();
+    volumeInput.addEventListener('input', showVolume);
+    volumeInput.addEventListener('change', () => {
+      if (!ch.files.includes(getFile())) return;
+      setFile(setSlideshowMusicOptions(ch, getFile(), { volume: Number(volumeInput.value) }));
+    });
+    volumeLabel.append(volumeText, volumeInput);
+    row.appendChild(volumeLabel);
+
+    const clearBtn = document.createElement('button');
+    clearBtn.className = 'btn remove-btn';
+    clearBtn.textContent = 'NO MUSIC';
+    clearBtn.title = 'Play this slideshow silently';
+    clearBtn.addEventListener('click', () => {
+      if (!ch.files.includes(getFile())) return;
+      setFile(clearSlideshowMusic(ch, getFile()));
+      redraw();
+    });
+    row.appendChild(clearBtn);
+  }
+  return row;
 }
 
 /**

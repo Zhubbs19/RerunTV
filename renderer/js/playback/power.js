@@ -134,7 +134,9 @@ export function applyVolume() {
   const kindMult = isAdKind
     ? (typeof S.config.adVolume === 'number' ? S.config.adVolume : 1)
     : (typeof S.config.contentVolume === 'number' ? S.config.contentVolume : 1);
-  player.volume = Math.min(1, Math.max(0, master * chMult * kindMult * levelerGain() * (S.tuneFadeGain == null ? 1 : S.tuneFadeGain) * (S.sleepFadeGain == null ? 1 : S.sleepFadeGain) * (S.creditsDuckGain == null ? 1 : S.creditsDuckGain)));
+  // A photo slideshow's own music volume, only while its music is on the player.
+  const musicMult = S.slideshowMusicPath && S.slideshowMusicGain != null ? S.slideshowMusicGain : 1;
+  player.volume = Math.min(1, Math.max(0, master * chMult * kindMult * musicMult * levelerGain() * (S.tuneFadeGain == null ? 1 : S.tuneFadeGain) * (S.sleepFadeGain == null ? 1 : S.sleepFadeGain) * (S.creditsDuckGain == null ? 1 : S.creditsDuckGain)));
 
   // Credits-squeeze video mode (playback.js's startCreditsSpeedup) plays a
   // real upNext-pool promo with its own audio while #player is force-muted

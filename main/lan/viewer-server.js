@@ -24,7 +24,9 @@ const { createLanAccess, requestIp, originMatchesHost, hasJsonContentType, hasMu
 const { resolveViewerPluginFile, projectPluginForViewer } = require('./plugin-files');
 const { listDirectory } = require('./control-browse');
 const { receiveAssetUpload } = require('./asset-upload');
-const { VIDEO_EXTENSIONS, IMAGE_EXTENSIONS, AUDIO_EXTENSIONS, scanFolderForVideos } = require('../media/media');
+const {
+  VIDEO_EXTENSIONS, IMAGE_EXTENSIONS, AUDIO_EXTENSIONS, scanFolderForKind,
+} = require('../media/media');
 const { sanitizeViewerConfig, createViewerProjection } = require('./viewer-projection');
 // This module is two directories below the application root.  Keep these
 // paths rooted there: a single `..` resolves to main/, which has neither the
@@ -470,7 +472,8 @@ function startViewerServer(pluginServices, pluginRuntime = {}) {
         res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: listing.error }));
         return;
       }
-      const files = await scanFolderForVideos(listing.path);
+      // kind=photo / kind=audio: the folder's photos or music, for a photo slideshow.
+      const files = await scanFolderForKind(listing.path, url.searchParams.get('kind'));
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
         .end(JSON.stringify({ path: listing.path, files }));
       return;

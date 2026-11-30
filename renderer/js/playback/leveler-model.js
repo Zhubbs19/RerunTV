@@ -101,6 +101,8 @@ export function mediaPathFromUrl(url) {
 export function lineupMediaItems(config) {
   const items = new Map();
   const add = (f) => {
+    // A photo slideshow's path is a folder of stills: nothing for ffmpeg to measure.
+    if (f && f.kind === 'slideshow') return;
     if (f && typeof f.path === 'string' && !f.path.startsWith('mediasource:') && !items.has(f.path)) {
       items.set(f.path, { path: f.path, duration: Number(f.duration) || 0 });
     }

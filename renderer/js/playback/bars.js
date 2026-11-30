@@ -81,6 +81,8 @@ function onLoadedMetadata() {
   if (!detectionWanted()) return;
   const filePath = loadedPath();
   if (!filePath || known.has(filePath)) return;
+  // Audio only (a photo slideshow's music): there is no picture to look for bars in.
+  if (player.videoWidth === 0 && player.videoHeight === 0) return;
   const duration = Number.isFinite(player.duration) ? player.duration : 0;
   Promise.resolve(window.api.getCrop(filePath, duration)).then((crop) => {
     known.set(filePath, crop || null);

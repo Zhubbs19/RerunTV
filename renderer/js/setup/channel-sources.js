@@ -11,10 +11,14 @@ import {
 } from '../core/channels.js';
 import { channelFilterEl } from '../core/dom.js';
 import {
-  commitOwnerFields, probeDurationForEntry, showScanStatus, hideScanStatus, hideScanStatusAfter, safeApi,
+  commitOwnerFields, probeDurationForEntry, showScanStatus, hideScanStatus, hideScanStatusAfter, safeApi, tryApi,
 } from './util.js';
 import { S, dispatch, viewNow } from '../core/state.js';
-import { shuffleArray } from '../core/util.js';
+import { getDisplayTitle, shuffleArray } from '../core/util.js';
+import {
+  buildSlideshowEntry, buildSlideshowMusic, isSlideshowFile, updateSlideshowEntry, withSlideshowMusic, withSlideshowMusicOptions,
+} from '../core/slideshow.js';
+import { confirmDialog } from './dialogs.js';
 import { renderChannelList } from './channels.js';
 
 // ---------- Media sources (CHOOSE SOURCE) ----------
@@ -176,6 +180,18 @@ export async function addFolderToChannel(ch, folderPath = null) {
     return;
   }
   if (!Array.isArray(paths) || paths.length === 0) {
+    // A folder of photos rather than videos: offer it as a slideshow.
+    const photos = Array.isArray(paths) ? await scanPhotoFolder(folder) : null;
+    if (photos && photos.length) {
+      hideScanStatus();
+      const ok = await confirmDialog({
+        message: `That folder has no videos, but it has ${photos.length} photo${photos.length === 1 ? '' : 's'}. Add them to CH ${ch.number} as a photo slideshow?`,
+        danger: false,
+        confirmText: 'ADD SLIDESHOW',
+      });
+      if (ok) addSlideshowEntry(ch, folder, photos);
+      return;
+    }
     showScanStatus('NO VIDEO FILES FOUND IN THAT FOLDER');
     hideScanStatusAfter(2500);
     return;
@@ -288,6 +304,9 @@ export async function createChannelFromFolder(folderPath) {
     return null;
   }
   if (!Array.isArray(paths) || !paths.length) {
+    // A dropped folder of photos becomes a photo slideshow channel.
+    const photos = Array.isArray(paths) ? await scanPhotoFolder(folderPath) : null;
+    if (photos && photos.length) return createSlideshowChannel(folderPath, photos);
     showScanStatus('NO VIDEO FILES FOUND IN THAT FOLDER');
     hideScanStatusAfter(2500);
     return null;
@@ -402,4 +421,213 @@ export function removeFolderFromChannel(ch, folderEntry) {
   ch.files = ch.files.filter((f) => f.folder !== folderEntry.id);
   commitOwnerFields(ch, ['folders', 'files'], { label: `Remove folder from CH ${ch.number}` });
   renderChannelList();
+}
+
+// ---------- Photo slideshows ----------
+// A folder of photos joins a channel as one slideshow program
+// (core/slideshow.js): one guide entry, one airing, the photos inside it.
+
+/**
+ * Lists the photos in a local folder, showing scan progress.
+ * @param {string} folder Local folder path.
+ * @returns {Promise<?string[]>} Photo paths, or null when the scan failed (an error is shown).
+ */
+async function scanPhotoFolder(folder) {
+  showScanStatus('LOOKING FOR PHOTOS…');
+  const r = await tryApi(() => window.api.scanFolder('local', folder, { kind: 'photo' }));
+  if (r.ok) return Array.isArray(r.value) ? r.value : [];
+  showScanStatus(`COULD NOT SCAN THAT FOLDER — ${String((r.error && r.error.message) || r.error).slice(0, 100).toUpperCase()}`);
+  hideScanStatusAfter(4000);
+  return null;
+}
+
+/**
+ * Appends a slideshow of the given photos to a channel, keeping what is on the air now on the air.
+ * @param {object} ch The channel config (changed in place, committed as one undo step).
+ * @param {string} folder The photo folder.
+ * @param {string[]} photos Photo paths.
+ * @returns {object} The new slideshow entry.
+ */
+function addSlideshowEntry(ch, folder, photos) {
+  const entry = buildSlideshowEntry({ folderPath: folder, photos });
+  applyPlaylistPreservingAir(ch, [...ch.files, entry], viewNow());
+  if (!ch.anchor) ch.anchor = Date.now();
+  commitOwnerFields(ch, ['files', 'anchor'], { label: `Add photo slideshow to CH ${ch.number}` });
+  showScanStatus(`ADDED A SLIDESHOW OF ${photos.length} PHOTO${photos.length === 1 ? '' : 'S'} TO CH ${ch.number}`, 3000);
+  renderChannelList();
+  return entry;
+}
+
+/**
+ * Makes a new channel airing one photo slideshow, as one undo step.
+ * @param {string} folderPath The photo folder; the channel is named after it.
+ * @param {string[]} photos Photo paths.
+ * @returns {number} The new channel's number.
+ */
+function createSlideshowChannel(folderPath, photos) {
+  const channel = freshChannel();
+  channel.name = folderPath.split(/[\\/]/).filter(Boolean).pop() || '';
+  channel.files = [buildSlideshowEntry({ folderPath, photos })];
+  channel.anchor = Date.now(); // channel anchor: real time, when the folder was scanned
+  // A photo channel is a slideshow first; ads stay off until the user asks for them.
+  channel.adsEnabled = false;
+  dispatch({ type: 'channel.insert', channel }, { label: `Add photo channel ${channel.name}` });
+  showScanStatus(`PHOTO CHANNEL CREATED — ${photos.length} PHOTO${photos.length === 1 ? '' : 'S'}`, 3000);
+  S.bulkSelectedChannels.clear();
+  S.setupSelectedChannel = channel.number;
+  S.setupFilterQuery = '';
+  channelFilterEl.value = '';
+  renderChannelList();
+  return channel.number;
+}
+
+/**
+ * ADD PHOTO SLIDESHOW: picks a folder and adds its photos to the channel as one slideshow program.
+ * @param {object} ch The channel config.
+ * @param {?string} [folderPath=null] A folder to use without showing the picker.
+ * @returns {Promise<?object>} The new slideshow entry, or null when nothing was added.
+ */
+export async function addPhotoSlideshowToChannel(ch, folderPath = null) {
+  const folder = folderPath || await safeApi('Opening the folder picker', () => window.api.selectFolder());
+  if (!folder) return null;
+  if (ch.files.some((f) => isSlideshowFile(f) && f.path === folder)) {
+    showScanStatus('THAT PHOTO FOLDER IS ALREADY ON THIS CHANNEL', 2000);
+    return null;
+  }
+  const photos = await scanPhotoFolder(folder);
+  if (!photos) return null;
+  if (!photos.length) {
+    showScanStatus('NO PHOTOS FOUND IN THAT FOLDER (JPG, PNG, GIF, WEBP, BMP)');
+    hideScanStatusAfter(3000);
+    return null;
+  }
+  return addSlideshowEntry(ch, folder, photos);
+}
+
+/**
+ * Replaces one slideshow entry in a channel's playlist, keeping what is on the air now on the air.
+ * @param {object} ch The channel config.
+ * @param {object} file The slideshow entry to replace (matched by identity).
+ * @param {object} updated The replacement entry.
+ * @param {object} opts Commit options (`label`, `coalesce`).
+ */
+function replaceSlideshow(ch, file, updated, opts) {
+  applyPlaylistPreservingAir(ch, ch.files.map((f) => (f === file ? updated : f)), viewNow());
+  commitOwnerFields(ch, ['files', 'anchor'], opts);
+}
+
+/**
+ * RESCAN PHOTOS: re-reads a slideshow's folder, picking up added and removed photos.
+ * @param {object} ch The channel config.
+ * @param {object} file The slideshow entry.
+ * @returns {Promise<?object>} The updated entry, or null when nothing changed.
+ */
+export async function rescanSlideshow(ch, file) {
+  const photos = await scanPhotoFolder(file.path);
+  if (!photos) return null;
+  if (!photos.length) {
+    showScanStatus('NO PHOTOS FOUND IN THAT FOLDER — SLIDESHOW LEFT UNCHANGED', 3500);
+    return null;
+  }
+  const before = new Set(file.photos);
+  const added = photos.filter((p) => !before.has(p)).length;
+  const removed = file.photos.length - (photos.length - added);
+  if (!added && !removed) {
+    showScanStatus('NO NEW PHOTOS FOUND', 2500);
+    return null;
+  }
+  const updated = updateSlideshowEntry(file, { photos });
+  replaceSlideshow(ch, file, updated, { label: `Rescan photos of ${getDisplayTitle(file)}` });
+  showScanStatus(`SLIDESHOW UPDATED — ${added} ADDED, ${removed} REMOVED`, 3000);
+  renderChannelList();
+  return updated;
+}
+
+/**
+ * Changes how long each photo of a slideshow stays on screen.
+ * @param {object} ch The channel config.
+ * @param {object} file The slideshow entry.
+ * @param {number} seconds Seconds per photo (clamped).
+ * @returns {object} The updated entry.
+ */
+export function setSlideshowPhotoSeconds(ch, file, seconds) {
+  const updated = updateSlideshowEntry(file, { photoSeconds: seconds });
+  replaceSlideshow(ch, file, updated, { label: `Photo time for ${getDisplayTitle(file)}`, coalesce: `slideshow-seconds:${ch.number}:${file.path}` });
+  return updated;
+}
+
+/**
+ * Picks background music for a slideshow: a folder (every song in it, looped
+ * in name order) or a single song. Each track's length is probed once, so the
+ * schedule can say which song is playing at any moment.
+ * @param {object} ch The channel config.
+ * @param {object} file The slideshow entry.
+ * @param {string} kind 'folder' or 'file'.
+ * @returns {Promise<?object>} The updated entry, or null when nothing changed.
+ */
+export async function pickSlideshowMusic(ch, file, kind) {
+  const ref = kind === 'file'
+    ? await safeApi('Opening the file picker', () => window.api.selectAudio())
+    : await safeApi('Opening the folder picker', () => window.api.selectFolder());
+  if (!ref) return null;
+  let paths = [ref];
+  if (kind !== 'file') {
+    showScanStatus('LOOKING FOR MUSIC…');
+    const r = await tryApi(() => window.api.scanFolder('local', ref, { kind: 'audio' }));
+    if (!r.ok) {
+      showScanStatus(`COULD NOT SCAN THAT FOLDER — ${String((r.error && r.error.message) || r.error).slice(0, 100).toUpperCase()}`);
+      hideScanStatusAfter(4000);
+      return null;
+    }
+    paths = Array.isArray(r.value) ? r.value : [];
+    if (!paths.length) {
+      showScanStatus('NO MUSIC FOUND IN THAT FOLDER (MP3, WAV, OGG, M4A, AAC, FLAC)');
+      hideScanStatusAfter(3500);
+      return null;
+    }
+  }
+  const tracks = [];
+  for (let i = 0; i < paths.length; i++) {
+    showScanStatus(`READING SONG ${i + 1} / ${paths.length}…`);
+    // eslint-disable-next-line no-await-in-loop
+    const duration = await probeDurationForEntry('local', paths[i]);
+    if (duration > 0) tracks.push({ path: paths[i], duration });
+  }
+  if (!tracks.length) {
+    showScanStatus(kind === 'file' ? 'COULD NOT READ THAT SONG — NO MUSIC SET' : 'COULD NOT READ ANY SONG IN THAT FOLDER — NO MUSIC SET', 5000);
+    return null;
+  }
+  const current = ch.files.includes(file) ? file : ch.files.find((f) => isSlideshowFile(f) && f.path === file.path);
+  if (!current) { hideScanStatus(); return null; }
+  const updated = withSlideshowMusic(current, buildSlideshowMusic({ kind, ref, tracks }));
+  replaceSlideshow(ch, current, updated, { label: `Music for ${getDisplayTitle(current)}` });
+  const skipped = paths.length - tracks.length;
+  showScanStatus(`MUSIC SET — ${tracks.length} SONG${tracks.length === 1 ? '' : 'S'}${skipped ? `, ${skipped} UNREADABLE SKIPPED` : ''}`, skipped ? 5000 : 2500);
+  return updated;
+}
+
+/**
+ * Removes a slideshow's background music.
+ * @param {object} ch The channel config.
+ * @param {object} file The slideshow entry.
+ * @returns {object} The updated entry.
+ */
+export function clearSlideshowMusic(ch, file) {
+  const updated = withSlideshowMusic(file, null);
+  replaceSlideshow(ch, file, updated, { label: `Remove music from ${getDisplayTitle(file)}` });
+  return updated;
+}
+
+/**
+ * Changes a slideshow's music shuffle and/or volume. The songs are kept.
+ * @param {object} ch The channel config.
+ * @param {object} file The slideshow entry.
+ * @param {object} changes `{ shuffle?, volume? }` (volume 0-100).
+ * @returns {object} The updated entry.
+ */
+export function setSlideshowMusicOptions(ch, file, changes) {
+  const updated = withSlideshowMusicOptions(file, changes);
+  const what = changes.volume != null ? 'Music volume' : 'Music shuffle';
+  replaceSlideshow(ch, file, updated, { label: `${what} for ${getDisplayTitle(file)}`, coalesce: `slideshow-music:${ch.number}:${file.path}:${what}` });
+  return updated;
 }

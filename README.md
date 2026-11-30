@@ -127,7 +127,7 @@ On first launch you'll land on the **Channel Setup** screen.
    recursively and reads each file's duration — this takes a moment on large folders.
    Click **+ ADD FOLDER** to merge in more folders on the same channel — everything
    plays from one combined loop. Open **FOLDERS (N)** to see what's assigned and
-   remove one.
+   remove one. Click **+ ADD PHOTOS** to add a folder of photos as a slideshow.
 4. Repeat as desired, then click **START WATCHING**.
 
 Setup is saved to Electron's app-data folder. Press **S** any time to go back.
@@ -228,6 +228,15 @@ the guide also scrolls backward into the past.
 
 - **Multi-folder channels** — merge several folders into one channel's loop; add/remove
   them independently without rescanning the rest
+- **Photo slideshows** — **+ ADD PHOTOS** adds a folder of photos (JPG, PNG, GIF, WebP, BMP)
+  to a channel as one slideshow program: one entry in the guide, a few seconds per photo
+  (set per slideshow), and breaks, tune-in and the time machine land on the right photo like
+  any other show. Dropping a folder that has only photos onto the lineup makes a photo
+  channel. **RESCAN PHOTOS** picks up photos added to the folder later. Each slideshow can
+  have background music (**MUSIC FOLDER…** or **ONE SONG…**), looped for as long as it airs and,
+  like the photos, picked up mid-song where it would really be when you tune in. **SHUFFLE**
+  plays the songs in a new order on every pass, and the music has its own volume under the
+  box's
 - **Sub-channels (opt-in)** — switch on ALLOW SUB-CHANNELS at the bottom of the LINEUP tab
   and a channel can sit at `7.1` / `7.2` the way a digital broadcast sub-channel does; type
   `7`, `.`, `1` on the keypad to tune one. Off by default, so ordinary channel numbers keep

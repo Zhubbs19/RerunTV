@@ -20,6 +20,8 @@ import { breakMarkEl, spanPercent, timeAtFraction } from '../timeline/render.js'
 import { formatClock, formatOffset, getDisplayTitle } from '../core/util.js';
 import { isVirtualChannel, virtualChannelSupportsTimeMachine, virtualChannelTimeMachineText } from './virtual.js';
 import { Toast } from '../ui/toast.js';
+import { isSlideshowFile, slideshowFrameAt } from '../core/slideshow.js';
+import { clearSlideshow, showSlideshowPhoto } from './slideshow.js';
 
 // OSD label for each break type while the viewed time is inside a break.
 const BREAK_OSD_LABELS = {
@@ -525,6 +527,7 @@ export async function updateShuttlePreview() {
         const url = await window.api.toFileUrl(resolved.path);
         if (!S.timeMachineOn || S.shuttlePreviewPath !== previewKey) return;
         player.loop = !!brk.entry.dynamic;
+        clearSlideshow();
         player.src = url;
       } catch (err) {
         return;
@@ -566,6 +569,22 @@ export async function updateShuttlePreview() {
   const pos = computeLivePosition(ch);
   if (!pos) return;
 
+  // A photo slideshow previews as the photo due at the scrubbed instant.
+  if (isSlideshowFile(pos.file)) {
+    const frame = slideshowFrameAt(pos.file, seekOffsetOf(pos));
+    const key = `${pos.file.path}#${frame ? frame.index : -1}`;
+    if (key === S.shuttlePreviewPath) return;
+    S.shuttlePreviewPath = key;
+    if (S.metaHandler) { player.removeEventListener('loadedmetadata', S.metaHandler); S.metaHandler = null; }
+    if (player.getAttribute('src')) { player.pause(); player.removeAttribute('src'); player.load(); }
+    if (!frame) { clearSlideshow(); return; }
+    let url;
+    try { url = await window.api.toFileUrl(frame.photo); } catch (err) { return; }
+    if (!S.timeMachineOn || S.shuttlePreviewPath !== key) return;
+    showSlideshowPhoto(url);
+    return;
+  }
+
   if (pos.file.path !== S.shuttlePreviewPath) {
     S.shuttlePreviewPath = pos.file.path;
     let resolved, url;
@@ -577,6 +596,7 @@ export async function updateShuttlePreview() {
     }
     if (!S.timeMachineOn || S.shuttlePreviewPath !== pos.file.path) return;
     player.loop = false; // a countdown/dynamic bumper previewed just before leaves the loop flag on
+    clearSlideshow();
     player.src = url;
     if (S.metaHandler) player.removeEventListener('loadedmetadata', S.metaHandler);
     const onMeta = () => {

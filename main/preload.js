@@ -74,7 +74,7 @@ contextBridge.exposeInMainWorld('api', {
   // source dispatches to); `source` still defaults to 'local' here only as
   // a last-resort guard against a stray one-arg call, not as a supported
   // calling convention.
-  scanFolder: (source, ref) => ipcRenderer.invoke('fs:scanFolder', source || 'local', ref),
+  scanFolder: (source, ref, opts) => ipcRenderer.invoke('fs:scanFolder', source || 'local', ref, opts && (opts.kind === 'photo' || opts.kind === 'audio') ? { kind: opts.kind } : undefined),
   // `entries` is [{source, ref}].
   checkPathsExist: (entries) => ipcRenderer.invoke('fs:checkPathsExist', entries),
   probeDuration: (source, ref) => ipcRenderer.invoke('media:probeDuration', source, ref),

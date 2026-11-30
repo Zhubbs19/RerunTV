@@ -28,17 +28,22 @@ import {
 import { computeLivePosition } from '../core/schedule.js';
 import { BADGE_COLORS, S, dispatch, commitConfigPatch } from '../core/state.js';
 import { getDisplayTitle, shuffleArray, randomInterstitialId, deepClone } from '../core/util.js';
+import { isSlideshowFile } from '../core/slideshow.js';
 import { CALL_LETTERS_MAX, abbreviateChannelName } from '../guide/model.js';
 import {
   isMultiSelecting, parkBulkActionsBar, renderBulkActionsBar, renderMultiSelectDetail,
 } from './channel-selection.js';
 import { filteredSetupChannels, sortedForSetup, swapChannelNumbers } from './channel-list-helpers.js';
 import { pluginChannelEntries, renderChannelListPane, renderPluginChannelSection } from './channel-list-pane.js';
-import { buildChooseSourceControl, pickFilesForChannel } from './channel-sources.js';
+import { addPhotoSlideshowToChannel, buildChooseSourceControl, pickFilesForChannel } from './channel-sources.js';
 import { openPreviewModal, openPreviewOnDialog } from './channel-preview-modal.js';
 import { channelRowMenu } from './channel-row-actions.js';
 export { selectAllChannelsFromSearch } from './channel-selection.js';
-export { addPluginSourceToChannel, addFolderToChannel, addVideoFilesToChannel, pickFilesForChannel, removeFileFromChannel, createChannelFromFolder, rescanAllFolders, removeFolderFromChannel } from './channel-sources.js';
+export {
+  addPluginSourceToChannel, addFolderToChannel, addVideoFilesToChannel, pickFilesForChannel, removeFileFromChannel, createChannelFromFolder, rescanAllFolders, removeFolderFromChannel,
+  addPhotoSlideshowToChannel, rescanSlideshow, setSlideshowPhotoSeconds, pickSlideshowMusic, clearSlideshowMusic,
+  setSlideshowMusicOptions,
+} from './channel-sources.js';
 export { openPreviewModal } from './channel-preview-modal.js';
 // These modules only wire listeners (bulk bar, library search, DONE / ADD CHANNEL / import and
 // export buttons) and export nothing channels.js uses, so they have to be imported for effect.
@@ -102,7 +107,9 @@ export async function fixChannelPlayback(ch, btn) {
   const allFiles = ch.files
     .concat(...(ch.blocks || []).map((b) => b.files || []))
     .concat((ch.commercials && ch.commercials.files) || [])
-    .concat(...(ch.blocks || []).map((b) => (b.commercials && b.commercials.files) || []));
+    .concat(...(ch.blocks || []).map((b) => (b.commercials && b.commercials.files) || []))
+    // A photo slideshow is a folder of stills, not a video to probe or re-encode.
+    .filter((f) => !isSlideshowFile(f));
 
   let fixedCount = 0;
   try {
@@ -354,6 +361,11 @@ export function renderChannelList() {
       filesBtn.textContent = '+ ADD FILES';
       filesBtn.title = 'Pick individual videos to add to this channel, instead of a whole folder';
       filesBtn.addEventListener('click', () => pickFilesForChannel(ch));
+      const photosBtn = document.createElement('button');
+      photosBtn.className = 'btn folder-btn';
+      photosBtn.textContent = '+ ADD PHOTOS';
+      photosBtn.title = 'Add a folder of photos to this channel as a slideshow';
+      photosBtn.addEventListener('click', () => addPhotoSlideshowToChannel(ch));
 
       let fixBtn = null;
       if (ch.files.length > 0) {
@@ -578,8 +590,12 @@ export function renderChannelList() {
       status.className = 'folder-status';
       const blockCount = (ch.blocks || []).filter((b) => b.files && b.files.length).length;
       const looseCount = ch.files.filter((f) => !f.folder).length;
+      const slideshowCount = ch.files.filter(isSlideshowFile).length;
+      const videoCount = ch.files.length - slideshowCount;
+      const slideshowText = `${slideshowCount} photo slideshow${slideshowCount === 1 ? '' : 's'}`;
       status.textContent = ch.folders.length || ch.files.length
-        ? `${ch.files.length} video${ch.files.length === 1 ? '' : 's'}` +
+        ? (videoCount || !slideshowCount ? `${videoCount} video${videoCount === 1 ? '' : 's'}` : slideshowText) +
+          (videoCount && slideshowCount ? ` + ${slideshowText}` : '') +
           (ch.folders.length ? ` from ${ch.folders.length} folder${ch.folders.length === 1 ? '' : 's'}` : '') +
           (looseCount && ch.folders.length ? ` + ${looseCount} individual file${looseCount === 1 ? '' : 's'}` : '') +
           (blockCount ? `  ·  ${blockCount} schedule block${blockCount === 1 ? '' : 's'}` : '')
@@ -910,6 +926,7 @@ export function renderChannelList() {
       // Remove sits in the menu's last group.
       actions.appendChild(folderBtn);
       actions.appendChild(filesBtn);
+      actions.appendChild(photosBtn);
       actions.appendChild(previewBtn);
       if (fixBtn) actions.appendChild(fixBtn);
       const cardMenu = channelRowMenu(ch);

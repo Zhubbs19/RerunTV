@@ -37,7 +37,7 @@ import {
 import { S, viewNow, commitInPlace, onSchedulingConfigChange, canPlay } from '../core/state.js';
 import { isFavorite, isHiddenForProfile, syncSharedTune } from '../personal/state.js';
 import { exitTimeMachine, stopShuttle, updateTimeShiftBadge, updateVcrOsd } from './timemachine.js';
-import { isEnabledByDefault, settingNumber } from '../core/util.js';
+import { getDisplayTitle, isEnabledByDefault, settingNumber } from '../core/util.js';
 import { getVirtualBadge, hideVirtualChannels, isVirtualChannel, showVirtualChannel, virtualChannelNumbers } from './virtual.js';
 import { waitForMediaSourceReady as waitForProviderMediaSource } from './recovery.js';
 import { historyEnabled, recordViewing } from './history.js';
@@ -55,6 +55,8 @@ import {
 } from './broadcast-fx.js';
 import { fitConfigFor, fitDisclaimerFor, playbackRateOf, seekOffsetOf } from '../core/fit.js';
 import { resolveBreakAt } from '../core/interstitials.js';
+import { isSlideshowFile, slideshowFrameAt, slideshowMusicAt, slideshowMusicGain } from '../core/slideshow.js';
+import { clearSlideshow, preloadPhoto, showSlideshowPhoto, slideshowPhotoShowing } from './slideshow.js';
 
 // SYSTEM › POWER & PLAYBACK › "When a file won't play": 'fix' (re-encode once,
 // the original kept in _originals_backup), 'standby' (a technical-difficulties
@@ -194,6 +196,8 @@ export function checkScheduleDrift() {
   if (S.contentLostKey !== `${ch.number}:${source.key}`) return;
   const pos = computeSourcePosition(source, now);
   if (!pos || !pos.file || pos.file.path !== S.liveContentPath) return;
+  // A photo slideshow has no video clock to drift; it keeps its own time.
+  if (isSlideshowFile(pos.file)) return;
   // A fitted slot holds the program paused through its own breaks.
   if (pos.fitAt && pos.fitAt.kind === 'break') return;
   const expected = seekOffsetOf(pos);
@@ -359,6 +363,13 @@ export async function playChannelLive(ch, opts) {
     S.fitRateTimer = setTimeout(() => {
       if (!isStale()) playChannelLive(ch, opts);
     }, Math.max(50, (pos.fitAt.segAirEnd - pos.offset) * 1000 + 20));
+    return;
+  }
+
+  // A photo slideshow (core/slideshow.js) is stills on the player's poster,
+  // advanced by its own timer rather than loaded as video.
+  if (isSlideshowFile(file)) {
+    playSlideshowLive(ch, pos, opts, isStale);
     return;
   }
 
@@ -710,6 +721,8 @@ export async function playChannelLive(ch, opts) {
   // only needs a seek and play. Setting src again would reload it and hitch the picture.
   const reuseLoaded = !!opts.reuseLoaded && !player.error && player.readyState >= 1
     && (player.currentSrc === url || player.src === url);
+  // A slideshow photo left on the poster would show through while this loads.
+  clearSlideshow();
   if (!reuseLoaded) player.src = url;
   // Claim the player for this channel's real content, for the drift
   // watchdog's benefit (checkScheduleDrift below). Set here rather than in
@@ -946,6 +959,198 @@ export async function playChannelLive(ch, opts) {
 }
 
 /**
+ * Starts (or resumes) a photo slideshow program: drops any video from the
+ * player, does the per-program bookkeeping a video's load does, then shows the
+ * photo the schedule says is up (showSlideshowFrame).
+ * @param {object} ch The channel config.
+ * @param {object} pos The live position, its file a slideshow entry.
+ * @param {object} opts playChannelLive's options (`fadeInOnReady` is honoured).
+ * @param {Function} isStale Returns true once this tune attempt is superseded.
+ */
+function playSlideshowLive(ch, pos, opts, isStale) {
+  const file = pos.file;
+  clearTimeout(S.slideshowTimer);
+  // No video handler of a previous file may fire under the photos.
+  if (S.endedHandler) { player.removeEventListener('ended', S.endedHandler); S.endedHandler = null; }
+  if (S.errorHandler) { player.removeEventListener('error', S.errorHandler); S.errorHandler = null; }
+  if (S.metaHandler) { player.removeEventListener('loadedmetadata', S.metaHandler); S.metaHandler = null; }
+  player.loop = false;
+  applyDisplayMode();
+  applyTvBezel(0, 0, ch); // a still has no video size; frame it like unknown-size content
+  S.liveContentPath = file.path;
+  S.liveContentChannel = ch.number;
+  S.channelFailStreak[ch.number] = 0;
+  updateMediaSession(ch, file);
+  if (historyEnabled()) recordViewing(ch, file, viewNow() - (S.contentLostMs || 0) - pos.offset * 1000);
+  runCoreHooks('content-playing', { file, ch });
+  triggerDynamicOverlays(ch, 'contentStart');
+  scheduleUpNextBar(ch, pos);
+  syncSlideshowMusic(ch, pos, isStale);
+  showSlideshowFrame(ch, isStale, opts);
+}
+
+// Music this far off where the schedule says gets re-seeked (checked on every photo change).
+const SLIDESHOW_MUSIC_DRIFT_S = 1.5;
+
+/**
+ * Puts a slideshow's background music where the schedule says it is: the right
+ * track, the right second, playing. Loads a track only when it changes; on the
+ * same track it just corrects drift. Without music, the player is left empty.
+ * Each track's end re-derives the next one from the schedule, the same way a
+ * video's 'ended' hands off to the next program.
+ * @param {object} ch The channel config.
+ * @param {object} pos The live position, its file a slideshow entry.
+ * @param {Function} isStale Returns true once this tune attempt is superseded.
+ * @returns {Promise<void>}
+ */
+async function syncSlideshowMusic(ch, pos, isStale) {
+  const file = pos.file;
+  const at = slideshowMusicAt(file, seekOffsetOf(pos));
+  clearTimeout(S.slideshowMusicTimer);
+  if (!at) {
+    S.slideshowMusicPath = null;
+    if (player.getAttribute('src')) clearPlayerToBlank();
+    return;
+  }
+  const rate = playbackRateOf(pos) || 1;
+  // The slideshow's own music volume; applyVolume folds it in while this music is on the player.
+  const gain = slideshowMusicGain(file);
+  const applyMusicGain = () => {
+    if (S.slideshowMusicGain === gain) return;
+    S.slideshowMusicGain = gain;
+    applyVolume();
+  };
+  if (S.slideshowMusicPath === at.track.path && player.getAttribute('src')) {
+    applyMusicGain();
+    if (player.ended) {
+      // The file ran out before the schedule's track end: stay quiet until the next track is due.
+      S.slideshowMusicTimer = setTimeout(() => resyncSlideshowMusic(ch, isStale), Math.max(50, (at.remainingS / rate) * 1000 + 50));
+      return;
+    }
+    if (!player.seeking && player.readyState >= 1 && Math.abs(player.currentTime - at.offsetS) > SLIDESHOW_MUSIC_DRIFT_S) {
+      player.currentTime = at.offsetS;
+    }
+    player.playbackRate = rate;
+    if (player.paused) player.play().catch(() => {});
+    return;
+  }
+  let url;
+  try { url = await window.api.toFileUrl(at.track.path); } catch (e) { url = null; }
+  if (isStale() || S.activeBreakKey || S.liveContentPath !== file.path) return;
+  if (S.endedHandler) { player.removeEventListener('ended', S.endedHandler); S.endedHandler = null; }
+  if (S.errorHandler) { player.removeEventListener('error', S.errorHandler); S.errorHandler = null; }
+  if (S.metaHandler) { player.removeEventListener('loadedmetadata', S.metaHandler); S.metaHandler = null; }
+  if (!url) {
+    S.slideshowMusicPath = null;
+    if (player.getAttribute('src')) clearPlayerToBlank();
+    return;
+  }
+  S.slideshowMusicPath = at.track.path;
+  S.slideshowMusicGain = null;
+  applyMusicGain();
+  player.loop = false;
+  player.src = url;
+  const onMeta = () => {
+    player.removeEventListener('loadedmetadata', onMeta);
+    if (S.metaHandler === onMeta) S.metaHandler = null;
+    if (isStale() || S.activeBreakKey) return;
+    // Re-read the position: the load took real time the schedule kept counting.
+    const fresh = computeLiveContentPosition(ch);
+    const now = fresh && isSlideshowFile(fresh.file) ? slideshowMusicAt(fresh.file, seekOffsetOf(fresh)) : null;
+    player.currentTime = now && now.track.path === at.track.path ? now.offsetS : at.offsetS;
+    player.playbackRate = rate;
+    player.play().catch((err) => console.warn(`[slideshow] CH${ch.number} music play() rejected:`, err && err.name ? err.name : err));
+  };
+  S.metaHandler = onMeta;
+  player.addEventListener('loadedmetadata', onMeta);
+  S.endedHandler = () => resyncSlideshowMusic(ch, isStale);
+  player.addEventListener('ended', S.endedHandler);
+  // An unplayable song is left silent until the next track is due; the photos carry on.
+  S.errorHandler = () => {
+    console.warn(`[slideshow] CH${ch.number} could not play ${at.track.path}`);
+    S.slideshowMusicTimer = setTimeout(() => resyncSlideshowMusic(ch, isStale), Math.max(1000, (at.remainingS / rate) * 1000 + 50));
+  };
+  player.addEventListener('error', S.errorHandler);
+}
+
+/**
+ * Re-derives a slideshow's music from the schedule after a track ends or fails, if the slideshow is still on.
+ * @param {object} ch The channel config.
+ * @param {Function} isStale Returns true once this tune attempt is superseded.
+ */
+function resyncSlideshowMusic(ch, isStale) {
+  if (isStale() || S.activeBreakKey) return;
+  const live = getChannel(ch.number) || ch;
+  const pos = computeLiveContentPosition(live);
+  if (!pos || !isSlideshowFile(pos.file) || pos.file.path !== S.liveContentPath) return;
+  if (pos.fitAt && pos.fitAt.kind === 'break') return;
+  const at = slideshowMusicAt(pos.file, seekOffsetOf(pos));
+  if (at && player.ended && at.track.path === S.slideshowMusicPath) {
+    // The only track, looping back to its top: no reload needed.
+    if (at.offsetS < 1) {
+      player.currentTime = at.offsetS;
+      player.play().catch(() => {});
+      return;
+    }
+    // Ended a hair before the schedule's track end: pick up the next track when it is due.
+    if (at.remainingS < 1) {
+      clearTimeout(S.slideshowMusicTimer);
+      S.slideshowMusicTimer = setTimeout(() => resyncSlideshowMusic(ch, isStale), at.remainingS * 1000 + 50);
+      return;
+    }
+  }
+  syncSlideshowMusic(live, pos, isStale);
+}
+
+/**
+ * Shows the slideshow photo due at viewNow() and sets the timer for the next
+ * one. Which photo is a pure function of the schedule position, so a tune-in,
+ * a break resume or a time-machine jump lands on the same photo. When the
+ * slideshow is over (or a planned break is due) it hands off exactly as a
+ * video's own 'ended' event would.
+ * @param {object} ch The channel config.
+ * @param {Function} isStale Returns true once this tune attempt is superseded.
+ * @param {object} [opts] `fadeInOnReady`: fade the picture in rather than cut.
+ * @returns {Promise<void>}
+ */
+async function showSlideshowFrame(ch, isStale, opts = {}) {
+  if (isStale() || S.activeBreakKey) return;
+  const pos = computeLiveContentPosition(ch);
+  const file = pos && pos.file;
+  if (!isSlideshowFile(file) || file.path !== S.liveContentPath || (pos.fitAt && pos.fitAt.kind === 'break')) {
+    checkBreakState(ch, { contentJustEnded: true });
+    return;
+  }
+  const frame = slideshowFrameAt(file, seekOffsetOf(pos));
+  if (!frame) {
+    markStaticReady();
+    showNoSignal('NO PHOTOS', `CH ${ch.number} — ${getDisplayTitle(file).toUpperCase()} HAS NO PHOTOS. RESCAN IT IN SETUP.`, 'nosignal');
+    return;
+  }
+  let url;
+  try { url = await window.api.toFileUrl(frame.photo); } catch (e) { url = null; }
+  const decoded = !!url && await preloadPhoto(url);
+  if (isStale() || S.activeBreakKey) return;
+  // A missing or unreadable photo is skipped: the previous one stays up for its turn.
+  if (decoded) showSlideshowPhoto(url);
+  else console.warn(`[slideshow] CH${ch.number} could not show ${frame.photo}`);
+  if (decoded || slideshowPhotoShowing()) hideNoSignal();
+  markStaticReady();
+  if (opts.fadeInOnReady) fadeInPlayer();
+  else player.classList.remove('screen-fade-out');
+  // Keep the music on the schedule's position (loads the next track if one is due).
+  syncSlideshowMusic(ch, pos, isStale);
+  // Time left on this photo, in air time (a fitted program can run at a rate),
+  // never past the end of the slideshow's own airing.
+  const rate = playbackRateOf(pos) || 1;
+  const fileLeftMs = Math.max(0, (file.duration - pos.offset) * 1000);
+  const waitMs = Math.min((frame.remainingS / rate) * 1000, fileLeftMs);
+  clearTimeout(S.slideshowTimer);
+  // Re-resolved on each tick: S.config can be replaced wholesale (host resync/undo), leaving ch stale.
+  S.slideshowTimer = setTimeout(() => { showSlideshowFrame(getChannel(ch.number) || ch, isStale); }, Math.max(50, waitMs + 30));
+}
+
+/**
  * Handles a file's own 'ended' event by finishing any credits squeeze and re-checking break state.
  *
  * A show just ended — re-check break state (a pre/post/both-timed break, or
@@ -1052,6 +1257,7 @@ export async function tuneToChannel(number, opts) {
   if (S.metaHandler) { player.removeEventListener('loadedmetadata', S.metaHandler); S.metaHandler = null; }
   player.pause();
   player.loop = false;
+  clearSlideshow();
   // Reset here so a themed block's colors never bleed into a channel that
   // doesn't reach playChannelLive this tune (virtual channel, no signal,
   // coming soon, sign-off) — playChannelLive re-applies the right theme
