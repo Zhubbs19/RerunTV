@@ -63,6 +63,7 @@ import { fillNewSettingDefaults } from './core/setting-defaults.js';
 import { installTvSuggestion } from './tv/suggest.js';
 import { showTvWizard } from './tv/wizard.js';
 import { gamepadSettings, installGamepad } from './tv/gamepad.js';
+import { installPadGlyphs } from './tv/pad-glyphs.js';
 import { installTvPlatform } from './tv/platform.js';
 import {
   initPersonalState, isFavorite, isHiddenForProfile, personalCommand, setFavorite,
@@ -557,6 +558,8 @@ installTvSuggestion(() => document.documentElement.dataset.mode || 'desktop');
 // Phase E platforms (docs/design/01): game controllers anywhere, and a
 // Samsung/LG TV browser's key registration and standby-on-hide.
 installGamepad({ send: gamepadInput, settings: () => gamepadSettings(S.config) });
+// Hints show the controller's buttons while it is the last thing used.
+installPadGlyphs({ config: () => S.config });
 installTvPlatform(window, document, {
   standby: () => { if (S.isPoweredOn) powerOff({ reason: 'standby' }); },
   wake: () => { if (!S.isPoweredOn) powerOn(); },

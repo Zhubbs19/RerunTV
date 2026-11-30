@@ -930,16 +930,37 @@ export function enterTimeMachine() {
 }
 
 /**
+ * Closes the time machine and keeps watching from the earlier time: a
+ * shuttle or parked scrub is committed where the picture is first, as PLAY
+ * would, then the bar goes away. A controller's B does this.
+ * @returns {Promise<void>} Resolves once playback has resumed.
+ */
+export async function closeTimeMachine() {
+  if (!S.timeMachineOn) return;
+  const moved = S.shuttleDir !== 0 || S.scrubPending;
+  if (moved) {
+    const held = Number.isFinite(S.previewMs)
+      && (S.shuttleDir !== 0 || Math.abs(S.timeOffsetMs - S.previewOffsetMs) < 2000) ? S.previewMs : null;
+    stopShuttle();
+    if (held != null) S.timeOffsetMs = held - Date.now();
+    S.previewMs = null;
+    resetActiveBreakState();
+  }
+  await exitTimeMachine({ reload: moved });
+}
+
+/**
  * Turns the time machine off and resumes playback, keeping the time offset unless asked to go live.
  * @param {object} [opts] Exit options.
  * @param {boolean} [opts.toLive] Also return to live instead of staying at the shifted time.
+ * @param {boolean} [opts.reload] Reload the picture even when it looks like it is already playing (the time was just moved).
  * @returns {Promise<void>} Resolves once playback has resumed.
  */
 export async function exitTimeMachine(opts) {
   opts = opts || {};
   // Nothing was being scrubbed or previewed: the player is already on the right content at
   // the right moment, and reloading it would only make the picture hitch.
-  const alreadyPlaying = !opts.toLive && S.shuttleDir === 0 && !S.scrubPending
+  const alreadyPlaying = !opts.toLive && !opts.reload && S.shuttleDir === 0 && !S.scrubPending
     && S.shuttlePreviewPath == null && !player.paused && !S.activeBreakKey;
   S.timeMachineOn = false;
   stopShuttle();

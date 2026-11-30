@@ -33,7 +33,7 @@ import { createRemoteProfile } from '../remote/profile.js';
 import { S } from '../core/state.js';
 import { KEY_ACTIONS } from '../core/keymap.js';
 import { gamepadSettings } from './gamepad.js';
-import { enterTimeMachine, scrubProgramBoundary, scrubStep } from '../playback/timemachine.js';
+import { closeTimeMachine, enterTimeMachine, exitTimeMachine, returnToLive, scrubProgramBoundary, scrubStep } from '../playback/timemachine.js';
 import { closeTvMenu, openTvMenu } from './menu.js';
 import { isTvMode, onUsageModeChange } from './usage-mode.js';
 import { isVirtualChannel, triggerVirtualChannelAction, virtualChannelHandlesActions } from '../playback/virtual.js';
@@ -755,8 +755,23 @@ export function gamepadInput(evt) {
   if (tapRawInput(raw, automatic)) return 'handled';
   // A learn-mode override for this button wins over its assignment.
   const override = profile.overrideFor(rawKeyId(raw));
-  const remoteKey = override || automatic;
+  let remoteKey = override || automatic;
   if (raw.action === 'up') return remoteKey && endHold(remoteKey) ? 'handled' : 'ignored';
+
+  // The time machine: B closes it and keeps watching from the earlier time;
+  // Back to live (View) closes it at live. A remote's Back still goes live.
+  const context = currentContext();
+  if (remoteKey === 'live') {
+    if (context === 'watching' || context === 'timeMachine') {
+      if (!raw.repeat) goLive();
+      return 'handled';
+    }
+    remoteKey = 'back'; // menus, dialogs, the guide and setup: it backs out like B
+  }
+  if (remoteKey === 'back' && context === 'timeMachine') {
+    if (!raw.repeat) closeTimeMachine();
+    return 'handled';
+  }
 
   if (!remoteKey) {
     // Shortcuts belong to live TV: not behind a dialog, and never twice from one press.
@@ -782,7 +797,6 @@ export function gamepadInput(evt) {
 
   if (longPress.isDown(remoteKey)) return 'handled'; // being timed: repeats wait for the release
   if (!raw.repeat) {
-    const context = currentContext();
     if (context !== 'none' && longPressable(context, remoteKey)) {
       noteRemoteKey(remoteKey);
       beginHold(remoteKey);
@@ -790,6 +804,14 @@ export function gamepadInput(evt) {
     }
   }
   return pressRemoteKey(remoteKey, { repeat: raw.repeat });
+}
+
+/**
+ * Back to live from a controller: closes the time machine at live, or drops a time shift while watching.
+ */
+function goLive() {
+  if (S.timeMachineOn) exitTimeMachine({ toLive: true });
+  else if (S.timeOffsetMs) returnToLive();
 }
 
 /**

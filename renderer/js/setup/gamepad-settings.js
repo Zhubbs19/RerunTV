@@ -14,6 +14,7 @@ const enabledEl = document.getElementById('gamepad-enabled');
 const deadzoneEl = document.getElementById('gamepad-deadzone');
 const backgroundEl = document.getElementById('gamepad-background');
 const keyboardEl = document.getElementById('gamepad-keyboard');
+const glyphsEl = document.getElementById('gamepad-glyphs');
 const statusEl = document.getElementById('gamepad-status');
 const editorEl = document.getElementById('gamepad-map-editor');
 const deadzoneReadout = deadzoneEl ? attachSliderReadout(deadzoneEl, { suffix: '%' }) : null;
@@ -101,6 +102,7 @@ export function renderGamepadSettings() {
   if (deadzoneReadout && deadzoneReadout.refresh) deadzoneReadout.refresh();
   backgroundEl.checked = cfg.background;
   keyboardEl.checked = cfg.keyboard;
+  glyphsEl.checked = cfg.glyphs;
   renderStatus();
   renderEditor();
   refreshDependentControls();
@@ -113,6 +115,7 @@ if (enabledEl) {
   });
   backgroundEl.addEventListener('change', () => setGamepad(['background'], backgroundEl.checked));
   keyboardEl.addEventListener('change', () => setGamepad(['keyboard'], keyboardEl.checked));
+  glyphsEl.addEventListener('change', () => setGamepad(['glyphs'], glyphsEl.checked));
   document.querySelector('.setup-subtab-btn[data-subtab="keys"]')?.addEventListener('click', renderGamepadSettings);
 
   // A pressed button lights its row, so nobody has to know which one "View" is.

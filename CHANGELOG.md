@@ -4,6 +4,11 @@ What changed in RerunTV, newest first. This is the list the app shows under HELP
 It is generated from `renderer/js/setup/help.js` by `node scripts/release-notes.js --changelog`, so edit it there.
 Each GitHub release lists the entries that are new since the release before it.
 
+## 2026-12-02
+
+- With a game controller that has A, B, X and Y buttons, the on-screen hints show the controller’s buttons instead of keys while you’re using it: Ⓐ TUNE, Ⓑ CLOSE, LB RB PAGE, and so on. Hints for keys the controller has no button for step aside. Press a key or move the mouse and they switch straight back. If you reassign a button, the hint shows where it now is. Turn it off with Show controller buttons in hints (SYSTEM › REMOTE & KEYS, or the TV menu’s SETUP › CONTROLS).
+- On a controller, B now closes the time machine and keeps playing from the time you went back to, instead of jumping to live. The View button is a new Back to live button: it closes the time machine at live, or drops a time shift while you watch, and still backs out of menus like B. Reassign it under SYSTEM › REMOTE & KEYS › GAME CONTROLLER.
+
 ## 2026-12-01
 
 - Channel Setup works with a remote. The phone remote, a game controller, and in TV mode a keyboard-style remote (a USB IR receiver that turns a TV remote’s buttons into key presses) all move through setup: the arrows move around the sidebar, the page and the buttons, ◀ ▶ change lists, sliders and numbers, OK presses and switches, MENU opens a row’s ⋯ menu, CH ▲▼ page through long pages, and Back steps out one level at a time. A thick outline shows where you are, and a line in the status bar says what the buttons do there.

@@ -555,6 +555,10 @@ if (helpPrintManualBtn) {
 }
 
 const CHANGELOG = [
+  { date: '2026-12-02', items: [
+    'With a game controller that has A, B, X and Y buttons, the on-screen hints show the controller’s buttons instead of keys while you’re using it: Ⓐ TUNE, Ⓑ CLOSE, LB RB PAGE, and so on. Hints for keys the controller has no button for step aside. Press a key or move the mouse and they switch straight back. If you reassign a button, the hint shows where it now is. Turn it off with Show controller buttons in hints (SYSTEM › REMOTE & KEYS, or the TV menu’s SETUP › CONTROLS).',
+    'On a controller, B now closes the time machine and keeps playing from the time you went back to, instead of jumping to live. The View button is a new Back to live button: it closes the time machine at live, or drops a time shift while you watch, and still backs out of menus like B. Reassign it under SYSTEM › REMOTE & KEYS › GAME CONTROLLER.',
+  ] },
   { date: '2026-12-01', items: [
     'Channel Setup works with a remote. The phone remote, a game controller, and in TV mode a keyboard-style remote (a USB IR receiver that turns a TV remote’s buttons into key presses) all move through setup: the arrows move around the sidebar, the page and the buttons, ◀ ▶ change lists, sliders and numbers, OK presses and switches, MENU opens a row’s ⋯ menu, CH ▲▼ page through long pages, and Back steps out one level at a time. A thick outline shows where you are, and a line in the status bar says what the buttons do there.',
     'With a remote, a long drop-down list opens as a list to pick from, colours open as swatches, and dates and times step by day, hour and minute. Lists you reorder by dragging get a Move menu instead (MENU on a row).',
@@ -956,7 +960,7 @@ export function renderHelpTab() {
     Array.from(hintBarEl.children).filter((span) => span.dataset.hintMode !== 'tv').forEach((span) => {
       const item = document.createElement('div');
       item.className = 'help-shortcut-item';
-      item.innerHTML = span.innerHTML;
+      item.innerHTML = span.dataset.padOriginal ?? span.innerHTML; // the keys, not controller icons
       helpShortcutsGridEl.appendChild(item);
     });
   }

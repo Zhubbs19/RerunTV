@@ -2396,6 +2396,20 @@ export const SETTINGS = [
     dependsOn: 'gamepad-enabled',
     tv: { section: 'controls', label: 'CONTROLLER KEYBOARD' },
   },
+  {
+    id: 'gamepad-glyphs',
+    path: ['gamepad', 'glyphs'],
+    label: 'Show controller buttons in hints',
+    help: "While you use a controller with A, B, X and Y buttons, the hints show its buttons instead of keys. Typing or moving the mouse switches them back.",
+    type: 'switch',
+    default: true,
+    fill: true,
+    home: 'audio/keys',
+    level: 'advanced',
+    synonyms: 'controller gamepad button icons glyphs prompts hints legend abxy',
+    dependsOn: 'gamepad-enabled',
+    tv: { section: 'controls', label: 'CONTROLLER BUTTON ICONS' },
+  },
   // SYSTEM › REMOTE & KEYS › REMOTE BUTTONS: one per button, from the same
   // tables remote/input.js routes with. '' is the button's own default.
   ...REMOTE_BUTTON_SLOTS.map((slot) => ({

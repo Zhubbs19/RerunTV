@@ -76,7 +76,8 @@ test('controller buttons can be reassigned, to a remote button, a shortcut or no
   assert.deepEqual(presses(update(pad([0]), 500, { bindings: { 0: 'guide' } })).map((e) => e.key), ['guide']);
 
   // Every default and every choice is something the input layer understands.
-  const known = (id) => id === 'none' || REMOTE_KEYS.includes(id) || KEY_ACTIONS.some((a) => `action:${a.id}` === id);
+  // `live` (Back to live) is the one target only a controller has; tv/input.js's gamepadInput handles it.
+  const known = (id) => id === 'none' || id === 'live' || REMOTE_KEYS.includes(id) || KEY_ACTIONS.some((a) => `action:${a.id}` === id);
   GAMEPAD_CONTROLS.forEach((control) => assert.ok(GAMEPAD_TARGETS.some((t) => t.id === control.target), `${control.label} defaults to a listed target`));
   GAMEPAD_TARGETS.forEach((target) => assert.ok(known(target.id), `${target.id} is a remote key or a shortcut`));
   assert.equal(new Set(GAMEPAD_CONTROLS.map((c) => c.id)).size, GAMEPAD_CONTROLS.length, 'control ids are unique');
@@ -84,10 +85,10 @@ test('controller buttons can be reassigned, to a remote button, a shortcut or no
 
 test('controller settings fall back to defaults and clamp the dead zone', async () => {
   const { gamepadSettings, gamepadName, createGamepadMapper } = await load('tv/gamepad.js');
-  assert.deepEqual(gamepadSettings({}), { enabled: true, deadzone: 0.5, background: false, keyboard: true, buttons: {} });
-  assert.deepEqual(gamepadSettings(null), { enabled: true, deadzone: 0.5, background: false, keyboard: true, buttons: {} });
-  const set = gamepadSettings({ gamepad: { enabled: false, deadzone: 5, background: true, keyboard: false, buttons: { 0: 'back' } } });
-  assert.deepEqual(set, { enabled: false, deadzone: 0.9, background: true, keyboard: false, buttons: { 0: 'back' } });
+  assert.deepEqual(gamepadSettings({}), { enabled: true, deadzone: 0.5, background: false, keyboard: true, glyphs: true, buttons: {} });
+  assert.deepEqual(gamepadSettings(null), { enabled: true, deadzone: 0.5, background: false, keyboard: true, glyphs: true, buttons: {} });
+  const set = gamepadSettings({ gamepad: { enabled: false, deadzone: 5, background: true, keyboard: false, glyphs: false, buttons: { 0: 'back' } } });
+  assert.deepEqual(set, { enabled: false, deadzone: 0.9, background: true, keyboard: false, glyphs: false, buttons: { 0: 'back' } });
   assert.equal(gamepadSettings({ gamepad: { deadzone: 0 } }).deadzone, 0.2);
   assert.equal(gamepadSettings({ gamepad: { deadzone: 'wide', buttons: 'x' } }).deadzone, 0.5);
 

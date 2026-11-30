@@ -1,6 +1,7 @@
 // Game controllers as a remote (docs/design/01 §5.2 "Gamepad", Phase E).
 // Out of the box a standard pad is: A=OK, B=Back, X=Info, Y=Guide,
-// LB/RB=CH−/CH+, LT/RT=rewind/fast-forward, Menu=TV menu, View=Back, D-pad and
+// LB/RB=CH−/CH+, LT/RT=rewind/fast-forward, Menu=TV menu, View=back to live
+// (Back in menus and dialogs), D-pad and
 // left stick move, right stick up/down is the volume, left stick click mutes
 // and right stick click is the last channel. Every one of those can be changed
 // in SYSTEM › REMOTE & KEYS › GAME CONTROLLER (`config.gamepad.buttons`).
@@ -30,7 +31,7 @@ export const GAMEPAD_CONTROLS = [
   { id: '5', label: 'RB', target: 'chUp' },
   { id: '6', label: 'LT', target: 'rewind' },
   { id: '7', label: 'RT', target: 'fastForward' },
-  { id: '8', label: 'View', target: 'back' },
+  { id: '8', label: 'View', target: 'live' },
   { id: '9', label: 'Menu', target: 'menu' },
   { id: '10', label: 'Left stick click', target: 'mute' },
   { id: '11', label: 'Right stick click', target: 'last' },
@@ -55,7 +56,7 @@ const DEFAULT_TARGETS = Object.fromEntries(GAMEPAD_CONTROLS.map((control) => [co
 // like that button on a remote; `action:<id>` is one of the keyboard shortcuts
 // (core/keymap.js), for things a remote has no button for.
 const REMOTE_TARGETS = [
-  ['ok', 'OK / Select'], ['back', 'Back'], ['up', 'Up'], ['down', 'Down'], ['left', 'Left'], ['right', 'Right'],
+  ['ok', 'OK / Select'], ['back', 'Back'], ['live', 'Back to live'], ['up', 'Up'], ['down', 'Down'], ['left', 'Left'], ['right', 'Right'],
   ['menu', 'TV menu'], ['guide', 'Guide'], ['info', 'Info'],
   ['chUp', 'Channel up'], ['chDown', 'Channel down'], ['last', 'Last channel'],
   ['volUp', 'Volume up'], ['volDown', 'Volume down'], ['mute', 'Mute'],
@@ -63,7 +64,9 @@ const REMOTE_TARGETS = [
   ['captions', 'Captions'], ['audioTrack', 'Audio track'],
 ];
 // Shortcuts a RemoteKey above already covers.
-const COVERED_ACTIONS = new Set(['guide', 'mute', 'details']);
+const COVERED_ACTIONS = new Set(['guide', 'mute', 'details', 'live']);
+// Saved targets that were renamed: the Back to live shortcut became the `live` target.
+const RENAMED_TARGETS = { 'action:live': 'live' };
 
 /**
  * @typedef {object} GamepadTarget Something a control can be assigned to.
@@ -96,7 +99,8 @@ export const REPEAT_RATE_MS = 120;
  * @returns {?string} A RemoteKey or `action:<id>`, or null when it does nothing.
  */
 export function gamepadTarget(bindings, control) {
-  const saved = bindings && bindings[control];
+  const raw = bindings && bindings[control];
+  const saved = RENAMED_TARGETS[raw] || raw;
   const target = typeof saved === 'string' && TARGET_IDS.has(saved) ? saved : DEFAULT_TARGETS[control];
   return target && target !== 'none' ? target : null;
 }
@@ -113,7 +117,7 @@ export function defaultGamepadTarget(control) {
 /**
  * The game-controller settings with defaults filled in and values clamped.
  * @param {?object} config The app config.
- * @returns {{enabled: boolean, deadzone: number, background: boolean, keyboard: boolean, buttons: object}} The settings.
+ * @returns {{enabled: boolean, deadzone: number, background: boolean, keyboard: boolean, glyphs: boolean, buttons: object}} The settings.
  */
 export function gamepadSettings(config) {
   const g = (config && config.gamepad) || {};
@@ -123,6 +127,7 @@ export function gamepadSettings(config) {
     deadzone,
     background: !!g.background,
     keyboard: g.keyboard !== false,
+    glyphs: g.glyphs !== false,
     buttons: g.buttons && typeof g.buttons === 'object' ? g.buttons : {},
   };
 }
@@ -219,7 +224,7 @@ const activityListeners = new Set();
 
 /**
  * Listens for controllers connecting or disconnecting and for every control press, whether or not the press was acted on.
- * @param {(info: {type: string, button?: string, key?: ?string}) => void} fn Called with `{ type: 'pads' }` or `{ type: 'press', button, key }`.
+ * @param {(info: {type: string, button?: string, key?: ?string, pad?: string, active?: boolean}) => void} fn Called with `{ type: 'pads' }` or `{ type: 'press', button, key, pad, active }`; `pad` is the controller's `Gamepad.id` and `active` is false when the press was dropped (controller switched off, or another window in front).
  * @returns {Function} Stops listening.
  */
 export function onGamepadActivity(fn) {
@@ -267,7 +272,7 @@ export function installGamepad({ send, settings }) {
     const active = cfg.enabled && (cfg.background || document.hasFocus());
     pads.forEach((pad) => {
       mappers.update(pad, now, { deadzone: cfg.deadzone, bindings: cfg.buttons }).forEach((event) => {
-        if (!event.release && !event.repeat && activityListeners.size) emitActivity({ type: 'press', button: event.button, key: event.key });
+        if (!event.release && !event.repeat && activityListeners.size) emitActivity({ type: 'press', button: event.button, key: event.key, pad: pad.id, active });
         if (active || event.release) send(event);
       });
     });
