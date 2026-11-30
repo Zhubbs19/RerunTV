@@ -41,7 +41,7 @@ export default function BreaksPage() {
       <section>
         <h2>Breaks at the fades</h2>
         <p>A break dropped at a fixed minute usually interrupts a scene. Switch on <span className="menu-path">Line up mid-show breaks with fades</span> and each break inside a show moves to the nearest fade to black, within three minutes by default, so it lands where the show was cut for commercials when it first aired. A break with no fade nearby stays where it was.</p>
-        <p>Each file is read once to find its fades. <span className="menu-path">Find fades</span> does every show on channels that break inside shows; <span className="menu-path">Find act breaks</span> on a channel's titles page does just the files you pick. Expect about half a minute per episode and a few minutes per film. You can stop and carry on later.</p>
+        <p>Each file is read once to find its fades. <span className="menu-path">Find fades</span> does every show on channels that break inside shows; <span className="menu-path">Auto-fill › Find act breaks</span> on a channel's titles page does just the files you pick, and a title's <span className="menu-path">Details › End credits</span> can set where its credits start by hand. Expect about half a minute per episode and a few minutes per film. You can stop and carry on later.</p>
       </section>
 
       <section>

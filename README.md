@@ -268,7 +268,9 @@ the guide also scrolls backward into the past.
   carve out an ad-free/ad-different stretch of the day without changing content)
 - **Breaks at the fades** (opt-in) — mid-show breaks move to the nearest fade to black, so a
   break lands where the show was cut for commercials instead of mid-scene. Each file is read
-  once (FIND FADES / FIND ACT BREAKS) to find its fades and where its end credits start
+  once (FIND FADES, or TITLES › AUTO-FILL › Find act breaks) to find its fades and where its
+  end credits start, and a title's DETAILS can set where its credits start by hand (a time
+  like 21:35, or a time before the end)
 - **Sped-up end credits** — a squeeze-back that plays the credits fast beside an "up next"
   promo, in four layouts, starting where a film's credits really begin
 - **Fit to time slots** (opt-in, per channel or box-wide) — every program ends on the next
@@ -288,7 +290,7 @@ the guide also scrolls backward into the past.
   missing titles, and unambiguous renames; automatic removal remains separately opt-in
 - **Program details from your files** — episode titles, descriptions, ratings, series names
   and posters read from `.nfo` files beside your media and from tags inside the files
-  (READ NFO & TAGS, or LIBRARY › SYNC for every channel); only empty details are filled
+  (TITLES › AUTO-FILL, or LIBRARY › SYNC for every channel); only empty details are filled
 - **Media library** (LIBRARY) — a catalogue of every linked file, tag suggestions grouped by
   series, and smart channels built from a saved search, always previewed before anything on
   air changes. Nothing on disk is moved or renamed

@@ -19,7 +19,7 @@ export default function ProgramDetailsPage() {
 
       <section>
         <h2>From the files you already have</h2>
-        <p><span className="menu-path">Read NFO &amp; tags</span> reads what's already on your disk, with no internet needed:</p>
+        <p><span className="menu-path">Auto-fill › Read NFO files and embedded tags</span> reads what's already on your disk, with no internet needed:</p>
         <ul>
           <li>the <code>.nfo</code> files that media centers and library managers write next to your videos;</li>
           <li>the tags stored inside the video files themselves;</li>
@@ -47,7 +47,7 @@ export default function ProgramDetailsPage() {
       <section className="where">
         <h2>Where to find it</h2>
         <ul>
-          <li>A channel's <span className="menu-path">Content › Titles</span> page: Read NFO &amp; tags, Match and TVmaze.</li>
+          <li>A channel's <span className="menu-path">Content › Titles</span> page: Auto-fill, Match and TVmaze for the files you pick, and each title's own Details.</li>
           <li>Plug-in keys and settings: <span className="menu-path">Setup › Plug-ins</span>.</li>
           <li>Card options and how long they stay up: <span className="menu-path">Setup › On screen › Program cards</span>. Cast and air date on the program page: <span className="menu-path">Setup › Guide &amp; time machine › Guide</span>.</li>
         </ul>

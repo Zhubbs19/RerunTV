@@ -50,7 +50,7 @@ export default function SetupPage() {
 
       <section>
         <h2>Channel packages</h2>
-        <p><span className="menu-path">Export channel</span> makes a portable package of one channel and the programming it uses directly: its breaks, presets and pool entries. <span className="menu-path">Import channel</span> merges one into your box, renumbers anything that clashes, and can relink folders that live somewhere else on this computer, without touching unrelated settings.</p>
+        <p><span className="menu-path">Channel tools › Export this channel</span> makes a portable package of one channel and the programming it uses directly: its breaks, presets and pool entries. <span className="menu-path">Import channel</span> merges one into your box, renumbers anything that clashes, and can relink folders that live somewhere else on this computer, without touching unrelated settings.</p>
       </section>
 
       <section>
