@@ -1921,7 +1921,7 @@ html[data-ui="cable-guide"] #setup-screen .panel-toggle {
    moves to the header; it stays in the DOM for search. */
 html[data-ui="cable-guide"] #setup-screen .setting-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  grid-template-columns: minmax(0, 1fr) minmax(min-content, 1.15fr);
   align-items: center;
   column-gap: 10px;
   padding: 3px 0;
@@ -1978,6 +1978,10 @@ html[data-ui="cable-guide"] #setup-screen .setting-row-control > select {
   text-align-last: center;
 }
 html[data-ui="cable-guide"] #setup-screen .setting-row-control:has(> select) { position: relative; max-width: 340px; }
+/* The value bar is at least as wide as its longest choice; the label column
+   gives up the room, so a choice is never cut off mid-word. */
+html[data-ui="cable-guide"] #setup-screen .setting-row-control > select { field-sizing: content; min-width: fit-content; }
+html[data-ui="cable-guide"] #setup-screen .setting-row-control:has(> select) { max-width: none; }
 html[data-ui="cable-guide"] #setup-screen .setting-row-control:has(> select)::before,
 html[data-ui="cable-guide"] #setup-screen .setting-row-control:has(> select)::after {
   position: absolute;
@@ -2239,3 +2243,7 @@ html[data-ui="cable-guide"] #setup-screen .setup-nav .setup-help-btn {
   height: 40px;
   border-radius: 50%;
 }
+
+/* The flow canvas scrolls sideways: its scrollbar stays visible (the layout
+   hides scrollbars elsewhere), or the steps past the edge look cut off. */
+html[data-ui="cable-guide"] #setup-screen .flow-timeline-canvas { scrollbar-width: thin; scrollbar-color: var(--cg-hilite) transparent; }

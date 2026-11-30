@@ -215,7 +215,7 @@ function buildDayPartEditor(profile) {
       const labelInput = document.createElement('input');
       labelInput.type = 'text';
       labelInput.className = 'title-row-input';
-      labelInput.placeholder = 'SLOT LABEL (E.G. SATURDAY MORNING CARTOONS)';
+      labelInput.placeholder = 'Slot label (e.g. Saturday morning cartoons)';
       labelInput.value = slot.label || '';
       labelInput.addEventListener('input', () => { slot.label = labelInput.value; });
 
@@ -301,7 +301,7 @@ function buildProfileEditor(profile) {
   const nameInput = document.createElement('input');
   nameInput.type = 'text';
   nameInput.className = 'title-row-input';
-  nameInput.placeholder = 'PROFILE NAME (ALSO USED AS THE CHANNEL NAME)';
+  nameInput.placeholder = 'Profile name (also the channel name)';
   nameInput.value = profile.name || '';
   nameInput.addEventListener('input', () => { profile.name = nameInput.value; });
 

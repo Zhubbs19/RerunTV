@@ -427,6 +427,47 @@ export function creditsSpeedupFor(ch, file) {
 }
 
 /**
+ * Where a file's end credits start and whether they will be sped up, for the
+ * TITLES editor to describe in words. Follows the same order as
+ * creditsSpeedupFor and planFit: the file's own lead, else where its credits
+ * were found, else the channel's default.
+ *
+ * `source` is 'never' (the file opts out with a lead of 0), 'file', 'found',
+ * 'channel' or 'none' (nothing sets a start). `leadS` is seconds before the
+ * end and `startS` the time into the file (null without a known length).
+ * `applies` is false when the channel won't speed this file up anyway, and
+ * `why` then says why in one sentence.
+ * @param {?object} ch The channel the file airs on.
+ * @param {object} file The playlist file.
+ * @returns {{source: string, leadS: ?number, startS: ?number, applies: boolean, why: string, fitted: boolean}} The summary.
+ */
+export function creditsStartSummary(ch, file) {
+  const duration = Number(file && file.duration) || 0;
+  const cs = (ch && ch.creditsSpeedup) || {};
+  const fitCfg = fitConfigFor(ch);
+  const own = file.creditsLeadS;
+  const result = (source, leadS, applies = true, why = '') => ({
+    source, leadS, applies, why, fitted: !!fitCfg,
+    startS: leadS != null && duration > 0 ? Math.max(0, duration - leadS) : null,
+  });
+  if (own != null && own !== '' && Number(own) === 0) return result('never', null, false, 'This title is set never to speed up.');
+
+  let source = 'none';
+  let leadS = null;
+  if (own != null && own !== '' && Number(own) > 0) { source = 'file'; leadS = Number(own); }
+  else if ((fitCfg || cs.enabled) && foundCreditsLead(file, S.config)) { source = 'found'; leadS = foundCreditsLead(file, S.config); }
+  else if (fitCfg) { source = 'channel'; leadS = fitCfg.creditsLeadSeconds; }
+  else if (cs.enabled && Number(cs.leadSeconds) > 0) { source = 'channel'; leadS = Number(cs.leadSeconds); }
+  if (source === 'none') return result('none', null, false, 'This channel’s credits speed-up (BREAKS › END CREDITS) is off, so nothing is sped up unless you set a time here.');
+
+  const applies = fitCfg ? fitCfg.creditsApplies : (cs.applies || 'always');
+  if (applies === 'never') return result(source, leadS, false, 'This channel’s credits speed-up (BREAKS › END CREDITS) is set to Never.');
+  if (applies === 'movies' && !isMovie(file)) return result(source, leadS, false, 'This channel only speeds up movies. Set Content type to Movie to include this title.');
+  if (applies === 'fit' && !fitCfg) return result(source, leadS, false, 'This channel only speeds up credits to fit a time slot, and Fit to time slots is off.');
+  return result(source, leadS, true, fitCfg && applies === 'fit' ? 'Sped up only when the program needs it to fit its time slot.' : '');
+}
+
+/**
  * The plain playlist entry behind a file as it airs: a fitted or break-planned
  * copy (resolveActiveSource's files) carries its air length in `duration` and
  * its plan in `fit`, neither of which belongs in channels.json. Anything that

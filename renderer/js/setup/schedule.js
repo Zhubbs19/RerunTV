@@ -243,7 +243,7 @@ function renderDayOverrideRow(block, ov, { className, onRemove, onChange } = {})
   const titleInput = document.createElement('input');
   titleInput.type = 'text';
   titleInput.className = 'block-text-input';
-  titleInput.placeholder = 'TITLE OVERRIDE';
+  titleInput.placeholder = 'Title override';
   titleInput.value = ov.title || '';
   titleInput.addEventListener('input', () => {
     const prior = cloneJson(block);
@@ -284,7 +284,7 @@ function renderDayOverrideRow(block, ov, { className, onRemove, onChange } = {})
   const noteInput = document.createElement('input');
   noteInput.type = 'text';
   noteInput.className = 'block-text-input';
-  noteInput.placeholder = 'NOTE (SETUP ONLY)';
+  noteInput.placeholder = 'Note (only shown in setup)';
   noteInput.value = ov.note || '';
   noteInput.addEventListener('input', () => {
     const prior = cloneJson(block);
@@ -947,7 +947,7 @@ export function buildSchedulePanel(ch, panelEl) {
 
       const nameInput = document.createElement('input');
       nameInput.type = 'text';
-      nameInput.placeholder = 'LABEL (E.G. HOLIDAY SPECIAL)';
+      nameInput.placeholder = 'Label (e.g. Holiday special)';
       nameInput.className = 'block-text-input block-card-name';
       nameInput.value = block.name || '';
       nameInput.addEventListener('input', () => {

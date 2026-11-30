@@ -38,6 +38,11 @@ import { pluginChannelEntries, renderChannelListPane, renderPluginChannelSection
 import { addPhotoSlideshowToChannel, buildChooseSourceControl, pickFilesForChannel } from './channel-sources.js';
 import { openPreviewModal, openPreviewOnDialog } from './channel-preview-modal.js';
 import { channelRowMenu } from './channel-row-actions.js';
+import { Button } from '../ui/button.js';
+import { Select } from '../ui/controls.js';
+import { Dialog } from '../ui/dialog.js';
+import { Menu } from '../ui/menu.js';
+import { SettingRow } from '../ui/field.js';
 export { selectAllChannelsFromSearch } from './channel-selection.js';
 export {
   addPluginSourceToChannel, addFolderToChannel, addVideoFilesToChannel, pickFilesForChannel, removeFileFromChannel, createChannelFromFolder, rescanAllFolders, removeFolderFromChannel,
@@ -328,7 +333,7 @@ export function renderChannelList() {
 
       const nameInput = document.createElement('input');
       nameInput.type = 'text';
-      nameInput.placeholder = 'CHANNEL NAME';
+      nameInput.placeholder = 'Channel name';
       nameInput.value = ch.name || '';
       nameInput.addEventListener('input', () => {
         dispatch({ type: 'channel.rename', channel: ch.number, name: nameInput.value }, { coalesce: `rename:${ch.number}` });
@@ -356,6 +361,8 @@ export function renderChannelList() {
       });
 
       const folderBtn = buildChooseSourceControl(ch);
+      // An empty channel has one thing to do next: give it a source.
+      if (!ch.folders.length && !ch.files.length) folderBtn.classList.add('btn-primary');
       const filesBtn = document.createElement('button');
       filesBtn.className = 'btn folder-btn';
       filesBtn.textContent = '+ ADD FILES';
@@ -438,33 +445,11 @@ export function renderChannelList() {
       // first time a tab is clicked.
       const editHeaderRow = document.createElement('div');
       editHeaderRow.className = 'edit-header-row';
-      const editHeaderPreviewBtn = document.createElement('button');
-      editHeaderPreviewBtn.className = 'btn';
-      editHeaderPreviewBtn.textContent = 'PREVIEW ▶';
-      editHeaderPreviewBtn.title = 'Jump straight to this channel on the TV screen, optionally as of a chosen date/time';
-      editHeaderPreviewBtn.disabled = ch.files.length === 0;
-      editHeaderPreviewBtn.addEventListener('click', () => openPreviewModal(ch));
-      editHeaderRow.appendChild(editHeaderPreviewBtn);
-
-      // docs/design/06 §5 "Preview on TV" — send this channel to another
-      // connected screen (paired LAN viewer, Android TV client) instead of
-      // this device's own setup-preview banner above.
-      const previewOnBtn = document.createElement('button');
-      previewOnBtn.className = 'btn setup-advanced-channel-action';
-      previewOnBtn.textContent = 'PREVIEW ON…';
-      previewOnBtn.title = 'Tune a connected TV or LAN viewer to this channel';
-      previewOnBtn.disabled = ch.files.length === 0;
-      previewOnBtn.addEventListener('click', () => openPreviewOnDialog(ch));
-      editHeaderRow.appendChild(previewOnBtn);
-
-      // Exports the channel plus only its directly referenced flows,
-      // presets, and pool entries. IMPORT CHANNEL merges this package into
-      // another box without replacing unrelated settings.
-      const editHeaderExportBtn = document.createElement('button');
-      editHeaderExportBtn.className = 'btn setup-advanced-channel-action';
-      editHeaderExportBtn.textContent = 'EXPORT CHANNEL…';
-      editHeaderExportBtn.title = 'Save just this channel\'s settings to its own JSON file';
-      editHeaderExportBtn.addEventListener('click', async () => {
+      // Less-used channel tools share one menu (Hick's law): sending the
+      // channel to another screen, exporting it, saving it as a template and
+      // copying another channel's settings. PREVIEW itself is the card's own
+      // button above, so it isn't repeated here.
+      const exportChannel = async () => {
         try {
           const suggestedName = `channel-${ch.number}-${(ch.name || 'untitled').trim().replace(/\s+/g, '-').toLowerCase()}`;
           const filePath = await window.api.exportConfig(buildChannelPackage(S.config, ch), suggestedName);
@@ -473,15 +458,8 @@ export function renderChannelList() {
         } catch (e) {
           alertDialog(`Export failed: ${e.message}`, { variant: 'error' });
         }
-      });
-      editHeaderRow.appendChild(editHeaderExportBtn);
-
-      const saveTemplateBtn = document.createElement('button');
-      saveTemplateBtn.className = 'btn setup-advanced-channel-action';
-      saveTemplateBtn.textContent = 'SAVE AS TEMPLATE…';
-      saveTemplateBtn.title = 'Export this channel structure without media paths';
-      saveTemplateBtn.disabled = !(ch.blocks || []).length && !(ch.files || []).length;
-      saveTemplateBtn.addEventListener('click', async () => {
+      };
+      const saveTemplate = async () => {
         try {
           const templateName = await promptDialog({ title: 'SAVE AS TEMPLATE', message: 'Name this reusable channel structure.', defaultValue: ch.name || `Channel ${ch.number}` });
           if (templateName == null || !templateName) return;
@@ -489,9 +467,7 @@ export function renderChannelList() {
           const filePath = await window.api.exportConfig(templateFromChannel(ch, { id, name: templateName }), `${id}.rerun-template`);
           if (filePath) await alertDialog(`Saved to ${filePath}`, { title: 'TEMPLATE EXPORTED' });
         } catch (e) { await alertDialog(`Template export failed: ${e.message}`, { variant: 'error' }); }
-      });
-      editHeaderRow.appendChild(saveTemplateBtn);
-
+      };
       // Copies another channel's SCHEDULE (blocks + broadcast hours) / ADS /
       // LOGO settings onto this one as a starting point — deliberately never
       // touches folders/files/name/number/anchor (this channel's own media
@@ -499,29 +475,24 @@ export function renderChannelList() {
       // that don't describe "how this channel broadcasts"). Blocks are
       // deep-cloned with fresh ids so editing the copy never mutates the
       // source channel's own blocks.
-      const copyFromWrap = document.createElement('span');
-      copyFromWrap.className = 'edit-header-copyfrom';
-      const copyFromSelect = document.createElement('select');
-      copyFromSelect.className = 'block-hour-select';
-      copyFromSelect.setAttribute('aria-label', `Copy settings into channel ${ch.number} from another channel`);
-      const copyFromOpt0 = document.createElement('option');
-      copyFromOpt0.value = '';
-      copyFromOpt0.textContent = 'COPY SETTINGS FROM…';
-      copyFromSelect.appendChild(copyFromOpt0);
-      allChannelsForCopyFrom.forEach((other) => {
-        if (other.number === ch.number) return;
-        const opt = document.createElement('option');
-        opt.value = String(other.number);
-        opt.textContent = `CH ${other.number} — ${other.name || 'UNNAMED'}`;
-        copyFromSelect.appendChild(opt);
-      });
-      const copyFromBtn = document.createElement('button');
-      copyFromBtn.className = 'btn';
-      copyFromBtn.textContent = 'COPY';
-      copyFromBtn.title = 'Copies SCHEDULE (blocks + broadcast hours), ADS, and LOGO settings from the selected channel onto this one — never touches folders/files/name/number';
-      copyFromBtn.addEventListener('click', async () => {
-        const srcNumber = parseChannelNumber(copyFromSelect.value);
-        if (!Number.isFinite(srcNumber)) return; // blank placeholder is NaN; CH 0 is a real channel
+      const copySettingsFrom = async () => {
+        const others = allChannelsForCopyFrom.filter((other) => other.number !== ch.number);
+        if (!others.length) { await alertDialog('There’s no other channel to copy from yet.'); return; }
+        const picker = Select({
+          label: 'Channel to copy from',
+          className: 'block-hour-select',
+          options: others.map((other) => ({ value: String(other.number), label: `CH ${other.number} — ${other.name || 'UNNAMED'}` })),
+        });
+        const chosen = await Dialog({
+          title: 'COPY SETTINGS FROM…',
+          message: `Copies the schedule (blocks and broadcast hours), ads and logo settings from another channel onto CH ${ch.number}. Its folders, files, name and number are left alone.`,
+          kind: 'prompt',
+          body: picker,
+          dismissValue: null,
+          actions: [{ label: 'CANCEL', value: null }, { label: 'COPY', variant: 'primary', value: true }],
+        }).result;
+        if (!chosen) return;
+        const srcNumber = parseChannelNumber(picker.value);
         const src = S.config.channels.find((c) => c.number === srcNumber);
         if (!src) return;
         if (!(await confirmDialog(`Copy SCHEDULE, ADS, and LOGO settings from CH ${src.number} (${src.name || 'UNNAMED'}) onto CH ${ch.number} (${ch.name || 'UNNAMED'})? This overwrites this channel's current blocks, broadcast hours, ad/logo settings — its folders/files are untouched.`))) return;
@@ -531,10 +502,25 @@ export function renderChannelList() {
         ch.logoBugProfiles = src.logoBugProfiles ? deepClone(src.logoBugProfiles) : null;
         commitOwnerFields(ch, ['blocks', 'broadcastHours', 'adsEnabled', 'logoBugProfiles'], { label: `Copy CH ${src.number} settings to CH ${ch.number}` });
         renderChannelList();
+      };
+      const toolsBtn = Button({
+        label: 'CHANNEL TOOLS ▾',
+        className: 'setup-advanced-channel-action',
+        title: 'Preview on another screen, export, save as a template, or copy settings from another channel',
+        attrs: { 'aria-haspopup': 'menu' },
+        onPress: () => Menu({
+          label: `Tools for CH ${ch.number}`,
+          groups: [
+            [{ label: 'Preview on another screen…', run: () => openPreviewOnDialog(ch), disabled: ch.files.length === 0 }],
+            [
+              { label: 'Export this channel…', run: exportChannel },
+              { label: 'Save as a template…', run: saveTemplate, disabled: !(ch.blocks || []).length && !(ch.files || []).length },
+            ],
+            [{ label: 'Copy settings from another channel…', run: copySettingsFrom }],
+          ],
+        }).open({ anchor: toolsBtn, align: 'end', openerEl: toolsBtn }),
       });
-      copyFromWrap.appendChild(copyFromSelect);
-      copyFromWrap.appendChild(copyFromBtn);
-      editHeaderRow.appendChild(copyFromWrap);
+      editHeaderRow.appendChild(toolsBtn);
 
       const editTabBar = document.createElement('div');
       editTabBar.className = 'edit-tab-bar';
@@ -995,12 +981,6 @@ export function renderChannelList() {
       // ending one line above an unrelated <select>). Four named groups, each
       // keeping its own label/control pairs intact, make the row scannable
       // without changing a single setting's meaning.
-      const optionField = (...parts) => {
-        const field = document.createElement('div');
-        field.className = 'channel-option-field';
-        parts.forEach((part) => field.appendChild(part));
-        return field;
-      };
       const optionGroup = (into, title, items) => {
         const group = document.createElement('div');
         group.className = 'channel-option-group';
@@ -1008,27 +988,72 @@ export function renderChannelList() {
         heading.className = 'channel-option-group-title';
         heading.textContent = title;
         const body = document.createElement('div');
-        body.className = 'channel-option-group-items';
+        body.className = 'channel-option-group-items setting-rows';
         items.forEach((item) => body.appendChild(item));
         group.append(heading, body);
         into.appendChild(group);
       };
 
+      // Every option is a standard setting row (docs/design/03 §5.1): a
+      // sentence-case label, its control, and one line of help, with the long
+      // explanation kept on the row's tooltip. The controls and their
+      // listeners above are unchanged; only how they're laid out is.
+      const OPTION_TEXT = {
+        COLOR: ['Color', 'The channel’s accent in the guide and the lineup.'],
+        'SHUFFLE ORDER': ['Shuffle order', 'Plays the files shuffled instead of in folder order.'],
+        FAVORITE: ['Favorite', 'Lists it under favorites for the current profile.'],
+        'REMOTE QUICK-TAP': ['Remote quick-tap', 'A one-tap button for it on the companion remote.'],
+        'NOT SUBSCRIBED': ['Not subscribed', 'Tuning in shows a “call to subscribe” card instead.'],
+        'HIDE FROM TUNING': ['Hide from tuning', 'Leaves it out of the guide and channel surfing.'],
+        RATING: ['Rating', 'For the rating icon and the parental lock. A title can set its own.'],
+        'CONTENT VOL': ['Volume', 'Percent of the master volume. Reset to follow it again.'],
+        'ASPECT RATIO': ['Aspect ratio', 'How video fits the picture on this channel.'],
+        RESOLUTION: ['Resolution', 'Used while the box’s resolution is set to Auto.'],
+        'DISPLAY ASPECT': ['Screen shape', 'Used while the box’s screen shape is set to Auto.'],
+        VHS: ['VHS look', 'Plays it with tape noise, colour smear and a REC timestamp.'],
+        'WEAR LOOPS': ['Tape wear', 'Loops of the channel until the tape is fully worn. Blank is 7.'],
+        'DEFAULT CC': ['Closed captions', 'Titles show the CC badge unless they say otherwise.'],
+        'DEFAULT SAP': ['Second audio (SAP)', 'Titles show the SAP badge unless they say otherwise.'],
+        'DEFAULT STEREO': ['Stereo', 'Titles show the STEREO badge unless they say otherwise.'],
+        'HIDE DAYPART CHIME': ['Hide daypart chime', 'Never plays the time-of-day chime here.'],
+        'HIDE FORMAT DISCLAIMER': ['Hide format disclaimer', 'Never shows the “formatted to fit your screen” card.'],
+        'HIDE RATING ICON': ['Hide rating icon', 'The parental lock still uses the rating.'],
+        'HIDE REPEAT ICON': ['Hide repeat icon', 'Never shows the NEW EPISODE / REPEAT bug.'],
+        'HIDE LOCAL AVAIL GLITCH': ['Hide local ad glitch', 'Never flashes the switch glitch when a local ad cuts in.'],
+        'HIDE CONTENT ADVISORY': ['Hide content advisory', 'Never shows advisory cards, at the start or mid-program.'],
+        'HIDE CAPABILITY BADGE': ['Hide CC / SAP / stereo badge', 'Never shows the CC, SAP or STEREO badge.'],
+      };
+      const optionText = (raw) => OPTION_TEXT[raw.trim()] || [raw.trim().charAt(0) + raw.trim().slice(1).toLowerCase(), ''];
+      // A `label.shuffle-toggle` (checkbox + caption) as a setting row.
+      const toggleRow = (labelEl, extra = {}) => {
+        const [label, help] = optionText(labelEl.textContent);
+        return SettingRow({ label, help, title: labelEl.title, control: labelEl.querySelector('input'), ...extra });
+      };
+      // An `.option-label` and the controls it names as a setting row.
+      const fieldRow = (labelEl, controls, extra = {}) => {
+        const [label, help] = optionText(labelEl.textContent);
+        const list = Array.isArray(controls) ? controls : [controls];
+        return SettingRow({ label, help, title: labelEl.title || (list[0] && list[0].title) || '', control: list, ...extra });
+      };
+      vhsCheckbox.id = vhsCheckbox.id || `channel-${ch.number}-vhs`;
+      const vhsWearRow = fieldRow(vhsWearLabel, vhsWearInput, { dependsOn: vhsCheckbox.id });
+
       optionGroup(overviewOptions, 'LINEUP', [
-        optionField(colorLabel, swatches),
-        shuffleLabel, favoriteLabel, quickAccessLabel, notSubscribedLabel, hiddenLabel,
+        fieldRow(colorLabel, swatches),
+        toggleRow(shuffleLabel), toggleRow(favoriteLabel), toggleRow(quickAccessLabel),
+        toggleRow(notSubscribedLabel), toggleRow(hiddenLabel),
       ]);
       optionGroup(overviewOptions, 'CONTENT TAGS', [buildChannelContentTags(ch)]);
       optionGroup(overviewOptions, 'RATING & VOLUME', [
-        optionField(ratingLabel, ratingSelect),
-        optionField(volumeLabel, volumeSlider, volumeReadout.el, volumeResetBtn),
+        fieldRow(ratingLabel, ratingSelect),
+        fieldRow(volumeLabel, [volumeSlider, volumeReadout.el, volumeResetBtn]),
       ]);
       optionGroup(advancedOptions, 'PICTURE', [
-        optionField(aspectLabel, aspectSelect),
-        optionField(resolutionLabel, resolutionSelect),
-        optionField(displayAspectLabel, displayAspectSelect),
-        vhsLabel,
-        optionField(vhsWearLabel, vhsWearInput),
+        fieldRow(aspectLabel, aspectSelect),
+        fieldRow(resolutionLabel, resolutionSelect),
+        fieldRow(displayAspectLabel, displayAspectSelect),
+        toggleRow(vhsLabel),
+        vhsWearRow,
       ]);
       // Box-wide playback settings this channel can set for itself (registry
       // override.page 'advanced', e.g. when a file won't play), as OverrideRows.
@@ -1037,13 +1062,21 @@ export function renderChannelList() {
       channelOverrides('advanced').forEach((entry) => playbackRows.appendChild(OverrideRow(entry, ch)));
       optionGroup(advancedOptions, 'PLAYBACK', [playbackRows]);
       optionGroup(advancedOptions, 'AUDIO & CAPTIONS', [
-        ...defaultCapabilityLabels,
-        hideDaypartChimeLabel,
+        ...defaultCapabilityLabels.map((label) => toggleRow(label)),
+        toggleRow(hideDaypartChimeLabel),
       ]);
       optionGroup(cardOptions, 'SHOWN AT THE START OF PROGRAMS', [
         hideFormatDisclaimerLabel, hideRatingBugLabel, hideEpisodeStatusLabel,
         hideLocalAvailGlitchLabel, hideContentAdvisoryLabel, hideCapabilityBadgeLabel,
-      ]);
+      ].map((label) => toggleRow(label)));
+      // Tape wear is dimmed (not hidden) while VHS look is off. Set here as
+      // well as by the page-wide listener, since ADVANCED may not be on screen.
+      const syncVhsWear = () => {
+        vhsWearRow.classList.toggle('is-disabled', !vhsCheckbox.checked);
+        vhsWearInput.disabled = !vhsCheckbox.checked;
+      };
+      vhsCheckbox.addEventListener('change', syncVhsWear);
+      syncVhsWear();
 
       row.appendChild(badge);
       row.appendChild(numInput);

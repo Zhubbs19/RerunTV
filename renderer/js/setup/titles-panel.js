@@ -4,8 +4,14 @@
 import { freshFileFacets, mirrorFacetsIntoTags, parseMediaRef } from '../core/channels.js';
 import { titleRowActionEntries } from '../plugin/host.js';
 import { S, commitConfigPatch, dispatch, viewNow } from '../core/state.js';
-import { basenameNoExt, formatDuration, guessCleanTitle, randomId, stripReleaseTags, suggestFacetsFromPath } from '../core/util.js';
-import { attachTagAutocomplete, commitOwnerFields, buildMediaThumbnail, parsePositiveInt, safeApi } from './util.js';
+import { basenameNoExt, formatDuration, guessCleanTitle, parseTimecode, randomId, stripReleaseTags, suggestFacetsFromPath } from '../core/util.js';
+import { creditsStartSummary } from '../core/fit.js';
+import { h } from '../ui/kit-core.js';
+import { Button, Chip } from '../ui/button.js';
+import { Segmented, Select } from '../ui/controls.js';
+import { Menu } from '../ui/menu.js';
+import { SettingRow } from '../ui/field.js';
+import { attachTagAutocomplete, commitOwnerFields, buildMediaThumbnail, safeApi } from './util.js';
 import { confirmDialog, alertDialog, promptDialog } from './dialogs.js';
 import { beginTask } from './tasks.js';
 import { describeFilled, fileFieldsFromLocal, localMetadataPrefs, localPathOf, readLocalMetadata } from '../library/local-metadata.js';
@@ -171,6 +177,299 @@ function facetFields(file, mutate) {
 }
 
 /**
+ * The channel a TITLES panel's files air on: the target itself, or the
+ * channel holding the schedule block.
+ * @param {object} target The channel or schedule block.
+ * @returns {?object} The channel, or null.
+ */
+function ownerChannel(target) {
+  const channels = (S.config && S.config.channels) || [];
+  if (channels.includes(target)) return target;
+  return channels.find((ch) => (ch.blocks || []).includes(target)) || null;
+}
+
+const CONTENT_TYPES = [['', 'Not set'], ['show', 'Show'], ['movie', 'Movie'], ['short', 'Short'], ['promo', 'Promo'], ['bumper', 'Bumper']];
+const RATINGS = [['', 'Same as the channel'], ['NONE', 'No rating'], ...['TV-Y', 'TV-Y7', 'TV-G', 'TV-PG', 'TV-14', 'TV-MA'].map((r) => [r, r])];
+const CAPABILITIES = [
+  ['hasCC', 'Closed captions', 'CC', 'Whether this title shows the CC badge.'],
+  ['hasSAP', 'Second audio (SAP)', 'SAP', 'Whether this title shows the SAP badge.'],
+  ['hasStereo', 'Stereo', 'STEREO', 'Whether this title shows the STEREO badge.'],
+];
+
+/**
+ * Reads the SCENE WARNINGS box: one "time text" pair per line.
+ * @param {string} text The box's text.
+ * @returns {{cues: Array<object>, bad: Array<number>}} The cues, and the 1-based numbers of lines that weren't a time and text.
+ */
+function parseSceneCues(text) {
+  const cues = [];
+  const bad = [];
+  String(text || '').split('\n').forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line) return;
+    const m = line.match(/^(\S+)\s+(.+)$/);
+    const offsetS = m ? parseTimecode(m[1]) : null;
+    if (offsetS == null || !m[1].includes(':')) { bad.push(i + 1); return; }
+    cues.push({ id: randomId('cue'), offsetS, text: m[2] });
+  });
+  return { cues, bad };
+}
+
+/**
+ * The short chips a collapsed title row shows, so what's been set on a file
+ * can be seen without opening it.
+ * @param {?object} ch The channel the file airs on.
+ * @param {object} file The file entry.
+ * @returns {Array<HTMLElement>} The chips.
+ */
+function fileSummaryChips(ch, file) {
+  const chips = [];
+  const facets = file.facets || {};
+  const type = CONTENT_TYPES.find(([v]) => v && v === facets.contentType);
+  if (type) chips.push(Chip({ text: type[1].toUpperCase() }));
+  if (file.rating) chips.push(Chip({ text: file.rating === 'NONE' ? 'NO RATING' : file.rating, title: 'Rating for this title' }));
+  if (file.advisory || (file.advisoryCues && file.advisoryCues.length)) chips.push(Chip({ text: 'ADVISORY', title: 'Has a content advisory or scene warnings' }));
+  CAPABILITIES.forEach(([field, , short]) => {
+    if (file[field] === true) chips.push(Chip({ text: short }));
+  });
+  const credits = creditsStartSummary(ch, file);
+  if (credits.source === 'never') chips.push(Chip({ text: 'CREDITS: NORMAL SPEED', title: 'This title’s credits are never sped up' }));
+  else if (credits.source === 'file' && credits.startS != null) chips.push(Chip({ text: `CREDITS ${formatDuration(credits.startS)}`, tone: 'accent', title: 'Where this title’s credits start' }));
+  else if (credits.source === 'file') chips.push(Chip({ text: `CREDITS −${formatDuration(credits.leadS)}`, tone: 'accent', title: 'How long before the end this title’s credits start' }));
+  return chips;
+}
+
+/**
+ * One section card of a title's details: an eyebrow heading, an optional
+ * status line and its setting rows (docs/design/03 §5.2).
+ * @param {string} heading The card's heading.
+ * @param {Array<HTMLElement>} rows The setting rows.
+ * @param {object} [opts] Options.
+ * @param {?HTMLElement} [opts.status=null] A status line under the heading.
+ * @param {boolean} [opts.wide=false] Span both columns.
+ * @returns {HTMLElement} The card.
+ */
+function detailsCard(heading, rows, { status = null, wide = false } = {}) {
+  return h('div', { className: `panel${wide ? ' span-full' : ''}` },
+    h('div', { className: 'panel-toggle', text: heading }),
+    status,
+    h('div', { className: 'panel-body setting-rows' }, rows));
+}
+
+/**
+ * The END CREDITS card of a title's details: where its credits start (left
+ * to the channel, a time into the video, a time before the end, or never
+ * sped up) and the backdrop the UP NEXT card shows while they run. Stores the
+ * one value playback reads, `creditsLeadS` (seconds before the end; 0 = never).
+ * @param {object} target The channel or schedule block holding the file.
+ * @param {object} file The file entry.
+ * @param {() => void} onChanged Called after a change is saved.
+ * @returns {HTMLElement} The card.
+ */
+function creditsCard(target, file, onChanged) {
+  const ch = ownerChannel(target);
+  const duration = Number(file.duration) || 0;
+  const own = file.creditsLeadS;
+  let mode = own == null || own === '' ? 'auto' : Number(own) === 0 ? 'never' : (duration > 0 ? 'at' : 'before');
+
+  const status = h('span', { className: 'panel-status', attrs: { 'aria-live': 'polite' } });
+  const timeInput = h('input', { type: 'text', className: 'title-row-input', attrs: { inputmode: 'numeric', autocomplete: 'off', spellcheck: 'false' } });
+  const timeLabelText = () => (mode === 'before' ? 'Time before the end' : 'Starts at');
+  const error = h('p', { className: 'setting-row-error', attrs: { role: 'alert' } });
+  error.hidden = true;
+  const timeRow = SettingRow({
+    label: timeLabelText(),
+    control: timeInput,
+    help: 'Like 21:35 or 1:42:10. 90s and 1m30s work too.',
+    synonyms: 'credits lead timestamp end credits',
+  });
+  timeRow.appendChild(error);
+
+  const describe = () => {
+    const s = creditsStartSummary(ch, file);
+    const at = (x) => (x.startS != null ? `${formatDuration(x.startS)} into the video, ${formatDuration(x.leadS)} before the end` : `${formatDuration(x.leadS)} before the end`);
+    let text;
+    if (s.source === 'never') text = 'The credits play at normal speed.';
+    else if (s.source === 'none') text = s.why;
+    else {
+      const from = { file: 'The credits start', found: 'Found automatically: the credits start', channel: 'Channel default: the credits start' }[s.source];
+      text = `${from} ${at(s)}.`;
+      if (s.why) text += ` ${s.why}`;
+      else text += ' They’re sped up into whatever airs next.';
+    }
+    status.textContent = text;
+    return s;
+  };
+
+  const refresh = () => {
+    const s = describe();
+    const editable = mode === 'at' || mode === 'before';
+    timeRow.classList.toggle('is-disabled', !editable);
+    timeInput.disabled = !editable;
+    timeRow.querySelector('.setting-row-label').textContent = timeLabelText();
+    const lead = Number(file.creditsLeadS) > 0 ? Number(file.creditsLeadS) : null;
+    const shown = mode === 'at' ? (lead != null && duration > 0 ? duration - lead : null) : lead;
+    timeInput.value = editable && shown != null ? formatDuration(shown) : '';
+    // What blank would mean, so the box never sits empty without a hint.
+    const fallback = s.leadS != null && s.source !== 'file' ? (mode === 'at' ? s.startS : s.leadS) : null;
+    timeInput.placeholder = fallback != null ? formatDuration(fallback) : (mode === 'at' ? '21:35' : '1:30');
+  };
+
+  const save = (creditsLeadS) => {
+    setFileFields(target, [file], () => ({ creditsLeadS }), { label: 'Set where the credits start' });
+    onChanged();
+  };
+
+  const modes = Segmented({
+    label: 'Where the credits start',
+    value: mode,
+    items: [
+      { value: 'auto', label: 'AUTOMATIC', title: 'Use where the credits were found, else the channel’s default' },
+      { value: 'at', label: 'AT A TIME', title: duration > 0 ? 'A time into the video, like 21:35' : 'Needs the video’s length, which isn’t known yet' },
+      { value: 'before', label: 'BEFORE THE END', title: 'How long before the video ends' },
+      { value: 'never', label: 'NEVER', title: 'Never speed up this title’s credits' },
+    ],
+    onChange: (value) => {
+      // ◀▶ can land on AT A TIME even while it's disabled.
+      if (value === 'at' && !(duration > 0)) { modes.setValue(mode); return; }
+      mode = value;
+      error.hidden = true;
+      if (value === 'auto') save(null);
+      else if (value === 'never') save(0);
+      refresh();
+      if (value === 'at' || value === 'before') timeInput.focus();
+    },
+  });
+  if (!(duration > 0)) modes.querySelector('[data-value="at"]').disabled = true;
+
+  timeInput.addEventListener('change', () => {
+    const raw = timeInput.value.trim();
+    if (!raw) { error.hidden = true; save(null); mode = 'auto'; modes.setValue('auto'); refresh(); return; }
+    const t = parseTimecode(raw);
+    const fail = (text) => { error.textContent = text; error.hidden = false; timeInput.setAttribute('aria-invalid', 'true'); };
+    if (t == null) { fail('Type a time like 21:35 or 1:42:10.'); return; }
+    if (duration > 0 && (t <= 0 || t >= duration)) {
+      fail(`The video is ${formatDuration(duration)} long, so the time has to be between 0:01 and ${formatDuration(Math.max(1, duration - 1))}.`);
+      return;
+    }
+    if (t <= 0) { fail('The time has to be more than 0:00.'); return; }
+    error.hidden = true;
+    timeInput.removeAttribute('aria-invalid');
+    save(mode === 'at' ? Math.round(duration - t) : t);
+    refresh();
+  });
+
+  const bgName = h('span', { className: 'setting-row-value' });
+  const clearBg = Button({
+    label: 'USE CHANNEL’S',
+    title: 'Go back to the channel’s own backdrop',
+    onPress: () => {
+      setFileFields(target, [file], () => ({ creditsSqueezeBgImage: null }), { label: 'Clear credits backdrop' });
+      showBg(); onChanged();
+    },
+  });
+  const showBg = () => {
+    bgName.textContent = file.creditsSqueezeBgImage ? basenameNoExt(file.creditsSqueezeBgImage) : 'Channel’s';
+    clearBg.hidden = !file.creditsSqueezeBgImage;
+  };
+  const chooseBg = Button({
+    label: 'CHOOSE IMAGE…',
+    onPress: async () => {
+      const path = await safeApi('Opening the file picker', () => window.api.selectImage());
+      if (!path) return;
+      setFileFields(target, [file], () => ({ creditsSqueezeBgImage: path }), { label: 'Set credits backdrop' });
+      showBg(); onChanged();
+    },
+  });
+  showBg();
+
+  refresh();
+  return detailsCard('END CREDITS', [
+    SettingRow({ label: 'Credits start', control: modes, help: 'Where the credits begin, so they can be sped up into the next show.', synonyms: 'credits lead speed up squeeze' }),
+    timeRow,
+    SettingRow({ label: 'Up next backdrop', control: [bgName, chooseBg, clearBg], help: 'The picture behind the UP NEXT card while the credits run.', synonyms: 'credits backdrop squeeze background' }),
+  ], { status, wide: true });
+}
+
+/**
+ * Everything about one title beyond its name and tags, as section cards that
+ * save each change as it's made: what it is, its rating and warnings, its
+ * caption and audio badges, and its end credits.
+ * @param {object} target The channel or schedule block holding the file.
+ * @param {object} file The file entry.
+ * @param {object} parts Shared pieces built with the row.
+ * @param {HTMLTextAreaElement} parts.descInput The description box (plugins fill it in).
+ * @param {HTMLInputElement} parts.tagsInput The row's tags box, kept in step with the facets.
+ * @param {() => void} parts.onChanged Called after any change is saved.
+ * @returns {HTMLElement} The details grid.
+ */
+function buildFileDetails(target, file, { descInput, tagsInput, onChanged }) {
+  const facets = file.facets || freshFileFacets();
+  const commitFacet = (mutate) => {
+    setFileFields(target, [file], () => facetFields(file, mutate));
+    tagsInput.value = (file.tags || []).join(', ');
+    onChanged();
+  };
+  const list = (value) => value.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+  const textInput = (value, placeholder = '') => h('input', { type: 'text', className: 'title-row-input', value: value || '', placeholder });
+
+  const typeSelect = Select({ options: CONTENT_TYPES.map(([value, label]) => ({ value, label })), value: facets.contentType || '', onChange: (v) => commitFacet((f) => { f.contentType = v || null; }) });
+  const genreInput = textInput(facets.genre.join(', '), 'comedy, sitcom');
+  genreInput.addEventListener('change', () => commitFacet((f) => { f.genre = list(genreInput.value); }));
+  const moodInput = textInput(facets.mood.join(', '), 'upbeat');
+  moodInput.addEventListener('change', () => commitFacet((f) => { f.mood = list(moodInput.value); }));
+  const eraInput = textInput(facets.era, '1980s');
+  eraInput.addEventListener('change', () => commitFacet((f) => { f.era = eraInput.value.trim().toLowerCase() || null; }));
+
+  const descRow = SettingRow({ label: 'Description', control: descInput, help: 'Shown on the details page (press I while watching).', synonyms: 'synopsis summary' });
+  descRow.classList.add('setting-row-wide');
+  const about = detailsCard('ABOUT THIS TITLE', [
+    descRow,
+    SettingRow({ label: 'Content type', control: typeSelect, help: 'A channel can treat movies differently, for example only speeding up their credits.', synonyms: 'movie show short promo bumper facet' }),
+    SettingRow({ label: 'Genre', control: attachTagAutocomplete(genreInput), help: 'Separate several with commas. Auto-curate uses it to pick titles.', synonyms: 'facets' }),
+    SettingRow({ label: 'Mood', control: attachTagAutocomplete(moodInput), help: 'How it feels, like upbeat or cozy. Used by auto-curate.', synonyms: 'energy facets' }),
+    SettingRow({ label: 'Era', control: eraInput, help: 'The decade it’s from, like 1980s.', synonyms: 'decade year facets' }),
+  ]);
+
+  const ratingSelect = Select({ options: RATINGS.map(([value, label]) => ({ value, label })), value: file.rating || '', onChange: (v) => { setFileFields(target, [file], () => ({ rating: v || null })); onChanged(); } });
+  const advisoryInput = textInput(file.advisory, 'Contains scenes of a graphic nature');
+  advisoryInput.addEventListener('change', () => { setFileFields(target, [file], () => ({ advisory: advisoryInput.value.trim() || null })); onChanged(); });
+  const cuesInput = h('textarea', { className: 'title-row-description', rows: 3, placeholder: '12:30 Contains flashing lights' });
+  cuesInput.value = (file.advisoryCues || []).map((c) => `${formatDuration(c.offsetS)} ${c.text}`).join('\n');
+  const cuesError = h('p', { className: 'setting-row-error', attrs: { role: 'alert' } });
+  cuesError.hidden = true;
+  cuesInput.addEventListener('change', () => {
+    const { cues, bad } = parseSceneCues(cuesInput.value);
+    cuesError.hidden = !bad.length;
+    cuesError.textContent = bad.length ? `Line ${bad.join(', ')} ${bad.length === 1 ? 'needs' : 'need'} a time first, like 12:30, so ${bad.length === 1 ? 'it was' : 'they were'} skipped.` : '';
+    setFileFields(target, [file], () => ({ advisoryCues: cues }));
+    onChanged();
+  });
+  const cuesRow = SettingRow({ label: 'Scene warnings', control: cuesInput, help: 'One per line: a time, then the warning. Each shows as a card at that point.', synonyms: 'advisory cues content warning' });
+  cuesRow.classList.add('setting-row-wide');
+  cuesRow.appendChild(cuesError);
+  const advisoryRow = SettingRow({ label: 'Content advisory', control: advisoryInput, help: 'A disclaimer card shown once each time it airs.', synonyms: 'disclaimer warning' });
+  advisoryRow.classList.add('setting-row-wide');
+  const rating = detailsCard('RATING & WARNINGS', [
+    SettingRow({ label: 'Rating', control: ratingSelect, help: 'Shown in the corner bug and used by the parental lock.', synonyms: 'tv rating parental' }),
+    advisoryRow,
+    cuesRow,
+  ]);
+
+  const caps = detailsCard('CAPTIONS & AUDIO', CAPABILITIES.map(([field, label, , help]) => SettingRow({
+    label,
+    help,
+    control: Select({
+      options: [{ value: '', label: 'Channel default' }, { value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }],
+      value: file[field] === true ? 'yes' : file[field] === false ? 'no' : '',
+      onChange: (v) => { setFileFields(target, [file], () => ({ [field]: v === '' ? null : v === 'yes' })); onChanged(); },
+    }),
+  })));
+
+  return h('div', { className: 'settings-grid title-row-details' }, about, rating, caps, creditsCard(target, file, onChanged));
+}
+
+/**
  * `target` just needs a `.files` array — works for a channel (ch.files) or
  * a single schedule block (block.files), since both store their file pool
  * the same shape. `folders` (for the "select by folder" dropdown) defaults
@@ -188,7 +487,7 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
   const search = document.createElement('input');
   search.type = 'text';
   search.className = 'titles-search';
-  search.placeholder = 'FILTER FILES…';
+  search.placeholder = 'Filter files…';
 
   const orderBar = document.createElement('div');
   orderBar.className = 'playback-order-bar';
@@ -298,7 +597,8 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
   const bulkTitleInput = document.createElement('input');
   bulkTitleInput.type = 'text';
   bulkTitleInput.className = 'title-row-input';
-  bulkTitleInput.placeholder = 'TITLE FOR SELECTED (USE {n} TO NUMBER)';
+  bulkTitleInput.placeholder = 'Title for selected';
+  bulkTitleInput.title = 'One title for every selected file. Put {n} where a number should go, e.g. “Episode {n}”.';
 
   const bulkTitleBtn = document.createElement('button');
   bulkTitleBtn.type = 'button';
@@ -321,7 +621,7 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
   const bulkTagInput = document.createElement('input');
   bulkTagInput.type = 'text';
   bulkTagInput.className = 'title-row-input';
-  bulkTagInput.placeholder = 'TAGS TO ADD (COMMA-SEP)';
+  bulkTagInput.placeholder = 'Tags to add, comma-separated';
   const bulkTagWrap = attachTagAutocomplete(bulkTagInput);
 
   const bulkApplyBtn = document.createElement('button');
@@ -493,7 +793,8 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
   const bulkFacetsToggleBtn = document.createElement('button');
   bulkFacetsToggleBtn.type = 'button';
   bulkFacetsToggleBtn.className = 'btn';
-  bulkFacetsToggleBtn.textContent = '+ BULK FACETS';
+  bulkFacetsToggleBtn.textContent = '+ MORE BULK EDITS';
+  bulkFacetsToggleBtn.title = 'Genre, mood, era, content type and end credits for the selected files';
 
   const bulkFacetsBar = document.createElement('div');
   bulkFacetsBar.className = 'titles-bulk-bar titles-bulk-bar-facets hidden';
@@ -501,19 +802,19 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
   const bulkGenreInput = document.createElement('input');
   bulkGenreInput.type = 'text';
   bulkGenreInput.className = 'title-row-input';
-  bulkGenreInput.placeholder = 'GENRE(S) FOR SELECTED';
+  bulkGenreInput.placeholder = 'Genres for selected';
   const bulkGenreWrap = attachTagAutocomplete(bulkGenreInput);
 
   const bulkMoodInput = document.createElement('input');
   bulkMoodInput.type = 'text';
   bulkMoodInput.className = 'title-row-input';
-  bulkMoodInput.placeholder = 'MOOD/ENERGY FOR SELECTED';
+  bulkMoodInput.placeholder = 'Mood for selected';
   const bulkMoodWrap = attachTagAutocomplete(bulkMoodInput);
 
   const bulkEraInput = document.createElement('input');
   bulkEraInput.type = 'text';
   bulkEraInput.className = 'title-row-input';
-  bulkEraInput.placeholder = 'ERA/DECADE FOR SELECTED';
+  bulkEraInput.placeholder = 'Era for selected';
 
   const bulkContentTypeSelect = document.createElement('select');
   bulkContentTypeSelect.className = 'block-hour-select';
@@ -527,7 +828,7 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
 
   const bulkFacetsApplyBtn = document.createElement('button');
   bulkFacetsApplyBtn.type = 'button';
-  bulkFacetsApplyBtn.className = 'btn';
+  bulkFacetsApplyBtn.className = 'btn btn-primary';
   bulkFacetsApplyBtn.textContent = 'APPLY FACETS TO SELECTED';
   bulkFacetsApplyBtn.addEventListener('click', () => {
     if (!selected.size) return;
@@ -565,25 +866,90 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
   bulkFacetsBar.appendChild(bulkFacetsApplyBtn);
   bulkFacetsBar.appendChild(bulkFacetsClearBtn);
 
+  // Bulk end credits: one start for a whole season. AT A TIME is read per
+  // file against its own length, so episodes of different lengths each get
+  // the right lead; a file the time doesn't fit is left alone and counted.
+  const bulkCreditsBar = document.createElement('div');
+  bulkCreditsBar.className = 'titles-bulk-bar titles-bulk-bar-facets hidden';
+  const bulkCreditsMode = Select({
+    label: 'Where the credits start',
+    className: 'block-hour-select',
+    value: 'before',
+    options: [
+      { value: 'at', label: 'CREDITS START AT A TIME' },
+      { value: 'before', label: 'CREDITS START BEFORE THE END' },
+      { value: 'auto', label: 'CREDITS START: AUTOMATIC' },
+      { value: 'never', label: 'NEVER SPEED UP CREDITS' },
+    ],
+    onChange: (v) => { bulkCreditsTime.disabled = v === 'auto' || v === 'never'; bulkCreditsTime.placeholder = v === 'at' ? 'Time, like 21:35' : 'Time, like 1:30'; },
+  });
+  const bulkCreditsTime = h('input', { type: 'text', className: 'title-row-input titles-bulk-time', placeholder: 'Time, like 1:30', attrs: { 'aria-label': 'Credits time', inputmode: 'numeric' } });
+  const bulkCreditsApply = Button({
+    label: 'SET CREDITS ON SELECTED',
+    variant: 'primary',
+    onPress: async () => {
+      if (!selected.size) return;
+      const mode = bulkCreditsMode.value;
+      const t = mode === 'at' || mode === 'before' ? parseTimecode(bulkCreditsTime.value) : null;
+      if ((mode === 'at' || mode === 'before') && !(t > 0)) { alertDialog('Type a time like 21:35 or 1:42:10 first.'); return; }
+      let skipped = 0;
+      const changed = setFileFields(target, Array.from(selected), (f) => {
+        const d = Number(f.duration) || 0;
+        if (mode === 'auto') return { creditsLeadS: null };
+        if (mode === 'never') return { creditsLeadS: 0 };
+        if (d > 0 && t >= d) { skipped += 1; return null; }
+        if (mode === 'at') { if (!(d > 0)) { skipped += 1; return null; } return { creditsLeadS: Math.round(d - t) }; }
+        return { creditsLeadS: t };
+      }, { label: `Set credits on ${selected.size} file${selected.size === 1 ? '' : 's'}` });
+      if (skipped) alertDialog(`${skipped} file${skipped === 1 ? ' was' : 's were'} left alone: ${skipped === 1 ? 'it’s' : 'they’re'} shorter than ${formatDuration(t)}${mode === 'at' ? ', or the length isn’t known yet' : ''}.`);
+      if (changed) renderRows(search.value);
+    },
+  });
+  bulkCreditsBar.append(bulkCreditsMode, bulkCreditsTime, bulkCreditsApply);
+
   bulkFacetsToggleBtn.addEventListener('click', () => {
     const nowHidden = bulkFacetsBar.classList.toggle('hidden');
-    bulkFacetsToggleBtn.textContent = nowHidden ? '+ BULK FACETS' : 'BULK FACETS ▾';
+    bulkCreditsBar.classList.toggle('hidden', nowHidden);
+    bulkFacetsToggleBtn.textContent = nowHidden ? '+ MORE BULK EDITS' : 'MORE BULK EDITS ▾';
   });
 
-  bulkBar.appendChild(countEl);
-  bulkBar.appendChild(selectAllBtn);
-  bulkBar.appendChild(selectNoneBtn);
-  bulkBar.appendChild(folderSelect);
-  bulkBar.appendChild(bulkCleanBtn);
-  bulkBar.appendChild(bulkSuggestBtn);
-  bulkBar.appendChild(bulkLocalBtn);
-  bulkBar.appendChild(bulkFadesBtn);
-  bulkBar.appendChild(bulkTitleInput);
-  bulkBar.appendChild(bulkTitleBtn);
-  bulkBar.appendChild(bulkTagWrap);
-  bulkBar.appendChild(bulkApplyBtn);
-  bulkBar.appendChild(bulkClearTagsBtn);
-  bulkBar.appendChild(bulkFacetsToggleBtn);
+  // Three short lines instead of one long row of a dozen buttons: pick the
+  // files, fill their details in automatically, or edit them by hand. The
+  // four automatic fill-ins share one menu, and the lines that act on the
+  // selection stay disabled (and say why) until something is picked.
+  const bulkLine = (label, ...items) => {
+    const line = h('div', { className: 'titles-bulk-line' }, h('span', { className: 'titles-bulk-line-label', text: label }));
+    items.forEach((item) => line.appendChild(item));
+    bulkBar.appendChild(line);
+    return line;
+  };
+  // A normal button (not the ⋯ row-menu look) that opens the kit Menu.
+  const autoFillItems = () => [[
+    { label: 'Strip release tags from titles', run: () => bulkCleanBtn.click() },
+    { label: 'Suggest genre and type from file names', run: () => bulkSuggestBtn.click() },
+    { label: 'Read NFO files and embedded tags', run: () => bulkLocalBtn.click() },
+    { label: 'Find act breaks and end credits', run: () => bulkFadesBtn.click() },
+  ]];
+  const autoFillBtn = Button({
+    label: 'AUTO-FILL ▾',
+    title: 'Fill in details for the selected files automatically',
+    attrs: { 'aria-haspopup': 'menu' },
+    onPress: () => Menu({ label: 'Auto-fill', groups: autoFillItems() }).open({ anchor: autoFillBtn, align: 'start', openerEl: autoFillBtn }),
+  });
+  bulkLine('SELECT', countEl, selectAllBtn, selectNoneBtn, folderSelect);
+  const fillLine = bulkLine('FILL IN', autoFillBtn);
+  const editLine = bulkLine('EDIT', bulkTitleInput, bulkTitleBtn, bulkTagWrap, bulkApplyBtn, bulkClearTagsBtn, bulkFacetsToggleBtn);
+  const syncBulkState = () => {
+    const none = selected.size === 0;
+    [fillLine, editLine].forEach((line) => {
+      line.classList.toggle('is-disabled', none);
+      line.title = none ? 'Select one or more files first' : '';
+      line.querySelectorAll('button, input, select').forEach((el) => { el.disabled = none; });
+    });
+    bulkCreditsApply.disabled = none;
+    bulkFacetsApplyBtn.disabled = none;
+    bulkFacetsClearBtn.disabled = none;
+  };
 
   const list = document.createElement('div');
   list.className = 'titles-list title-rows-list';
@@ -605,7 +971,7 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
     if (typeof action.renderBulkAction !== 'function') return;
     const container = document.createElement('span');
     action.renderBulkAction(container, titleRowActionCtx);
-    bulkBar.appendChild(container);
+    fillLine.appendChild(container);
   });
 
   // In-flow virtualization (docs/design/03 §4): rows are built a chunk at a
@@ -639,11 +1005,13 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
       selectCheckbox.addEventListener('change', () => {
         if (selectCheckbox.checked) selected.add(file); else selected.delete(file);
         countEl.textContent = `${selected.size} SELECTED`;
+        syncBulkState();
       });
 
       const name = document.createElement('span');
       name.className = 'title-row-file';
       name.textContent = base;
+      name.title = base;
 
       const thumbnail = buildMediaThumbnail(file.path, {
         label: 'VIDEO',
@@ -658,6 +1026,7 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
       input.type = 'text';
       input.className = 'title-row-input';
       input.placeholder = guessCleanTitle(base);
+      input.title = input.placeholder ? `Title (blank uses “${input.placeholder}”)` : 'Title';
       input.value = file.title || '';
       input.addEventListener('input', () => {
         setFileFields(target, [file], () => ({ title: input.value }), { coalesce: `file:${file.path}:title` });
@@ -670,7 +1039,7 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
       const tagsInput = document.createElement('input');
       tagsInput.type = 'text';
       tagsInput.className = 'title-row-input';
-      tagsInput.placeholder = 'TAGS (COMMA-SEP)';
+      tagsInput.placeholder = 'Tags, comma-separated';
       tagsInput.value = tags.join(', ');
       tagsInput.addEventListener('change', () => {
         const parsed = tagsInput.value.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
@@ -678,236 +1047,43 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
       });
       const tagsWrap = attachTagAutocomplete(tagsInput);
 
-      // Shown on the DETAILS page (press I while watching, or on the
-      // highlighted show in the guide — see details.js). Collapsed by
-      // default so a channel with hundreds of files doesn't turn this list
-      // into hundreds of always-visible textareas; a file that already has
-      // one starts expanded so it's never hidden without a hint.
-      const hasDescription = !!(file.description && file.description.trim());
-      const descToggleBtn = document.createElement('button');
-      descToggleBtn.type = 'button';
-      descToggleBtn.className = 'btn title-row-desc-toggle';
-      descToggleBtn.textContent = hasDescription ? 'DESCRIPTION ▾' : '+ DESCRIPTION';
-
+      // Description, facets, rating and warnings, caption badges and end
+      // credits live in one DETAILS area of section cards, built the first
+      // time it's opened (a channel can list hundreds of rows). The chips
+      // beside the button say what's been set without opening it.
       const descInput = document.createElement('textarea');
-      descInput.className = 'title-row-description' + (hasDescription ? '' : ' hidden');
-      descInput.rows = 2;
-      descInput.placeholder = 'DESCRIPTION / SYNOPSIS — SHOWN ON THE DETAILS PAGE (PRESS I WHILE WATCHING)';
+      descInput.className = 'title-row-description';
+      descInput.rows = 3;
+      descInput.placeholder = 'What it’s about, in a sentence or two';
       descInput.value = file.description || '';
       descInput.addEventListener('input', () => {
         setFileFields(target, [file], () => ({ description: descInput.value }), { coalesce: `file:${file.path}:description` });
       });
-      descToggleBtn.addEventListener('click', () => {
-        const nowHidden = descInput.classList.toggle('hidden');
-        descToggleBtn.textContent = nowHidden ? '+ DESCRIPTION' : 'DESCRIPTION ▾';
-        if (!nowHidden) descInput.focus();
-      });
+      // Metadata plugins (TMDB, TVmaze) still write this button's text when
+      // they fill the description in; a detached one keeps DETAILS' own label.
+      const descToggleBtn = document.createElement('button');
 
-      // Structured facets (Tag System 2.0, channels.js) — an optional layer
-      // on top of the free TAGS field above, so PROGRAMMING > AUTO-CURATE
-      // can score content by genre/era/mood/type instead of only fuzzy
-      // free-text tag overlap. Collapsed by default, same reasoning as
-      // DESCRIPTION above; whenever one changes it's mirrored into `tags`
-      // too (mirrorFacetsIntoTags) so the free TAGS field above stays in
-      // sync and existing tag-driven matching (ad presets, interstitials)
-      // keeps working with zero changes on its end.
-      const facets = file.facets || freshFileFacets();
-      const hasFacets = !!(facets.genre.length || facets.era || facets.mood.length || facets.contentType);
-      const facetsToggleBtn = document.createElement('button');
-      facetsToggleBtn.type = 'button';
-      facetsToggleBtn.className = 'btn title-row-desc-toggle';
-      facetsToggleBtn.textContent = hasFacets ? 'FACETS ▾' : '+ FACETS';
+      const chipsEl = document.createElement('span');
+      chipsEl.className = 'title-row-chips';
+      const paintChips = () => chipsEl.replaceChildren(...fileSummaryChips(ownerChannel(target), file));
+      paintChips();
 
-      const facetsRow = document.createElement('div');
-      facetsRow.className = 'title-row-facets' + (hasFacets ? '' : ' hidden');
-
-      function commitFacet(mutate) {
-        setFileFields(target, [file], () => facetFields(file, mutate));
-        tagsInput.value = (file.tags || []).join(', ');
-      }
-
-      const genreInput = document.createElement('input');
-      genreInput.type = 'text';
-      genreInput.className = 'title-row-input';
-      genreInput.placeholder = 'GENRE(S)';
-      genreInput.value = facets.genre.join(', ');
-      genreInput.addEventListener('change', () => {
-        const parsed = genreInput.value.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
-        commitFacet((f) => { f.genre = parsed; });
-      });
-      const genreWrap = attachTagAutocomplete(genreInput);
-
-      const moodInput = document.createElement('input');
-      moodInput.type = 'text';
-      moodInput.className = 'title-row-input';
-      moodInput.placeholder = 'MOOD / ENERGY';
-      moodInput.value = facets.mood.join(', ');
-      moodInput.addEventListener('change', () => {
-        const parsed = moodInput.value.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
-        commitFacet((f) => { f.mood = parsed; });
-      });
-      const moodWrap = attachTagAutocomplete(moodInput);
-
-      const eraInput = document.createElement('input');
-      eraInput.type = 'text';
-      eraInput.className = 'title-row-input';
-      eraInput.placeholder = 'ERA / DECADE (E.G. 1980S)';
-      eraInput.value = facets.era || '';
-      eraInput.addEventListener('change', () => {
-        commitFacet((f) => { f.era = eraInput.value.trim().toLowerCase() || null; });
-      });
-
-      const contentTypeSelect = document.createElement('select');
-      contentTypeSelect.className = 'block-hour-select';
-      [['', 'CONTENT TYPE…'], ['show', 'SHOW'], ['movie', 'MOVIE'], ['short', 'SHORT'], ['promo', 'PROMO'], ['bumper', 'BUMPER']]
-        .forEach(([value, label]) => {
-          const opt = document.createElement('option');
-          opt.value = value;
-          opt.textContent = label;
-          contentTypeSelect.appendChild(opt);
-        });
-      contentTypeSelect.value = facets.contentType || '';
-      contentTypeSelect.addEventListener('change', () => {
-        commitFacet((f) => { f.contentType = contentTypeSelect.value || null; });
-      });
-
-      // Per-file rating override (channels.js's ch.rating is channel-wide;
-      // this lets a mixed-content channel, e.g. a movie channel airing both
-      // PG and PG-13 titles, show the right rating bug per title — see the
-      // fallback chain in playback.js's tune-time rating check and
-      // pin-lock.js's parental lock, both of which prefer this over
-      // ch.rating when set). Blank = inherit the channel-wide rating,
-      // exactly today's behavior.
-      const ratingSelect = document.createElement('select');
-      ratingSelect.className = 'rating-select';
-      ['INHERIT CHANNEL RATING', 'NONE', 'TV-Y', 'TV-Y7', 'TV-G', 'TV-PG', 'TV-14', 'TV-MA'].forEach((label) => {
-        const opt = document.createElement('option');
-        opt.value = label === 'INHERIT CHANNEL RATING' ? '' : (label === 'NONE' ? 'NONE' : label);
-        opt.textContent = label;
-        ratingSelect.appendChild(opt);
-      });
-      ratingSelect.value = file.rating || '';
-      ratingSelect.addEventListener('change', () => {
-        setFileFields(target, [file], () => ({ rating: ratingSelect.value || null }));
-      });
-
-      // Content advisory disclaimer — distinct from the rating VALUE above:
-      // free text like "CONTAINS SCENES OF A GRAPHIC NATURE" or "EDITED FOR
-      // CONTENT AND TO FIT THE TIME ALLOTTED", flashed as its own full-width
-      // card once per airing (see flashContentAdvisory, playback.js) rather
-      // than folded into the rating bug's small badge. Blank = none for this
-      // file, same "explicit opt-in per file" shape as localAvail entries.
-      const advisoryInput = document.createElement('input');
-      advisoryInput.type = 'text';
-      advisoryInput.className = 'title-row-input';
-      advisoryInput.placeholder = 'CONTENT ADVISORY (BLANK = NONE)';
-      advisoryInput.title = 'Shown as its own disclaimer card once per airing, e.g. "CONTAINS SCENES OF A GRAPHIC NATURE" or "EDITED FOR CONTENT AND TO FIT THE TIME ALLOTTED".';
-      advisoryInput.value = file.advisory || '';
-      advisoryInput.addEventListener('change', () => {
-        setFileFields(target, [file], () => ({ advisory: advisoryInput.value.trim() || null }));
-      });
-
-      // Mid-program scene-specific cues — same disclaimer card as
-      // ADVISORY above (flashContentAdvisory, playback.js), just fired at
-      // specific timestamps within this file instead of once at start. One
-      // "TIME TEXT" pair per line rather than a full add/remove row list —
-      // this row is already dense and can render for every file in a
-      // channel, so a single compact textarea keeps the per-file DOM cost
-      // flat regardless of how many files have cues.
-      const cuesInput = document.createElement('textarea');
-      cuesInput.className = 'title-row-input';
-      cuesInput.rows = 2;
-      cuesInput.placeholder = 'SCENE CUES, ONE PER LINE: "12:30 CONTAINS FLASHING LIGHTS"';
-      cuesInput.title = 'Mid-program content warnings at specific timestamps ("M:SS text" or "H:MM:SS text" per line), shown via the same disclaimer card as ADVISORY above.';
-      cuesInput.value = (file.advisoryCues || []).map((c) => `${formatDuration(c.offsetS)} ${c.text}`).join('\n');
-      cuesInput.addEventListener('change', () => {
-        const advisoryCues = cuesInput.value.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
-          const m = line.match(/^(\d+):(\d{2})(?::(\d{2}))?\s+(.+)$/);
-          if (!m) return null;
-          const offsetS = m[3]
-            ? parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseInt(m[3], 10)
-            : parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
-          return { id: randomId('cue'), offsetS, text: m[4] };
-        }).filter(Boolean);
-        setFileFields(target, [file], () => ({ advisoryCues }));
-      });
-
-      // End-credits speedup override (ch.creditsSpeedup's channel-wide
-      // default, setup-panels.js's buildCreditsSpeedupPanel) — blank
-      // inherits that default; 0 explicitly opts THIS file out even when
-      // the channel has speedup enabled, same "explicit value always wins,
-      // blank inherits" shape as rating's 'NONE' sentinel above.
-      const creditsLeadInput = document.createElement('input');
-      creditsLeadInput.type = 'number';
-      creditsLeadInput.min = 0;
-      creditsLeadInput.className = 'title-row-input';
-      // Blank uses where the credits were found (FIND ACT BREAKS), when they were.
-      creditsLeadInput.placeholder = file.creditsFound && file.creditsFound.leadS
-        ? `CREDITS LEAD (SEC, BLANK = FOUND: ${file.creditsFound.leadS})`
-        : 'CREDITS LEAD (SEC, BLANK = CHANNEL DEFAULT)';
-      creditsLeadInput.title = 'Seconds before this file ends where its credits start — overrides the channel\'s default lead time. 0 disables the speedup for this file specifically.';
-      creditsLeadInput.value = file.creditsLeadS != null ? file.creditsLeadS : '';
-      creditsLeadInput.addEventListener('change', () => {
-        setFileFields(target, [file], () => ({ creditsLeadS: creditsLeadInput.value.trim() === '' ? null : parsePositiveInt(creditsLeadInput.value, 0) }));
-      });
-
-      const creditsBgBtn = document.createElement('button');
-      creditsBgBtn.type = 'button';
-      creditsBgBtn.className = 'btn';
-      creditsBgBtn.title = 'This title\'s own UP NEXT card backdrop during the credits squeeze, instead of the channel\'s default.';
-      creditsBgBtn.textContent = file.creditsSqueezeBgImage ? basenameNoExt(file.creditsSqueezeBgImage) : 'CREDITS BACKDROP…';
-      creditsBgBtn.addEventListener('click', async () => {
-        const path = await safeApi('Opening the file picker', () => window.api.selectImage());
-        if (!path) return;
-        setFileFields(target, [file], () => ({ creditsSqueezeBgImage: path }));
-        creditsBgBtn.textContent = basenameNoExt(path);
-      });
-
-      facetsRow.appendChild(genreWrap);
-      facetsRow.appendChild(moodWrap);
-      facetsRow.appendChild(eraInput);
-      facetsRow.appendChild(contentTypeSelect);
-      // CC/SAP/STEREO capability badge — manually curator-tagged, same as
-      // rating/contentType/advisory, rather than auto-detected: neither the
-      // closed-captions nor sap-audio plugin exposes queryable per-file
-      // state today, and nothing classifies mono/stereo at all, so building
-      // this on native track auto-detection would mean adding unreliable
-      // new plumbing to two already-shipped plugins for one small badge.
-      // Tri-state per field (null = inherit the channel's default*Enabled
-      // setting, true/false = explicit override for this file) — same
-      // "blank inherits, explicit value always wins" shape as rating's
-      // INHERIT/NONE/value select above, resolved at playback time in
-      // playback.js's onMeta (not displayed here, same as rating).
-      const capabilityWrap = document.createElement('span');
-      capabilityWrap.className = 'title-row-capabilities';
-      [['hasCC', 'CC'], ['hasSAP', 'SAP'], ['hasStereo', 'STEREO']].forEach(([field, label]) => {
-        const capSelect = document.createElement('select');
-        capSelect.className = 'block-hour-select';
-        capSelect.title = `${label}: INHERIT uses the channel's default (its DEFAULT ${label} option toggle), YES/NO overrides it for this file specifically.`;
-        [['', `${label} (INHERIT)`], ['yes', `${label}: YES`], ['no', `${label}: NO`]].forEach(([value, text]) => {
-          const opt = document.createElement('option');
-          opt.value = value;
-          opt.textContent = text;
-          capSelect.appendChild(opt);
-        });
-        capSelect.value = file[field] === true ? 'yes' : file[field] === false ? 'no' : '';
-        capSelect.addEventListener('change', () => {
-          setFileFields(target, [file], () => ({ [field]: capSelect.value === '' ? null : capSelect.value === 'yes' }));
-        });
-        capabilityWrap.appendChild(capSelect);
-      });
-
-      facetsRow.appendChild(ratingSelect);
-      facetsRow.appendChild(advisoryInput);
-      facetsRow.appendChild(cuesInput);
-      facetsRow.appendChild(capabilityWrap);
-      facetsRow.appendChild(creditsLeadInput);
-      facetsRow.appendChild(creditsBgBtn);
-
-      facetsToggleBtn.addEventListener('click', () => {
-        const nowHidden = facetsRow.classList.toggle('hidden');
-        facetsToggleBtn.textContent = nowHidden ? '+ FACETS' : 'FACETS ▾';
-        if (!nowHidden) genreInput.focus();
+      let details = null;
+      const detailsBtn = Button({
+        label: 'DETAILS',
+        className: 'title-row-details-toggle',
+        title: 'Description, genre, rating, warnings, caption badges and end credits',
+        attrs: { 'aria-expanded': 'false' },
+        onPress: () => {
+          if (!details) {
+            details = buildFileDetails(target, file, { descInput, tagsInput, onChanged: paintChips });
+            details.hidden = true;
+            wrap.appendChild(details);
+          }
+          details.hidden = !details.hidden;
+          detailsBtn.setAttribute('aria-expanded', String(!details.hidden));
+          detailsBtn.lastChild.textContent = details.hidden ? 'DETAILS' : 'DETAILS ▾';
+        },
       });
 
       row.appendChild(selectCheckbox);
@@ -916,8 +1092,8 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
       row.appendChild(duration);
       row.appendChild(input);
       row.appendChild(tagsWrap);
-      row.appendChild(descToggleBtn);
-      row.appendChild(facetsToggleBtn);
+      row.appendChild(chipsEl);
+      row.appendChild(detailsBtn);
 
       // A plugin's own per-file action (metadata lookup, etc.) — see
       // registerTitleRowAction (plugins.js). One cell per registered action,
@@ -974,8 +1150,6 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
         });
       }
       wrap.appendChild(row);
-      wrap.appendChild(descInput);
-      wrap.appendChild(facetsRow);
       list.appendChild(wrap);
     };
 
@@ -1007,6 +1181,7 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
       list.appendChild(empty);
     }
     countEl.textContent = `${selected.size} SELECTED`;
+    syncBulkState();
     selectAllBtn.onclick = () => {
       visibleFiles.forEach((f) => selected.add(f));
       renderRows(search.value);
@@ -1024,5 +1199,6 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
   panelEl.appendChild(search);
   panelEl.appendChild(bulkBar);
   panelEl.appendChild(bulkFacetsBar);
+  panelEl.appendChild(bulkCreditsBar);
   panelEl.appendChild(list);
 }

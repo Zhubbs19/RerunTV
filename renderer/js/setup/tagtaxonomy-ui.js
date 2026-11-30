@@ -200,7 +200,7 @@ function buildUsageRow(entry) {
   const renameInput = document.createElement('input');
   renameInput.type = 'text';
   renameInput.className = 'title-row-input';
-  renameInput.placeholder = 'NEW NAME';
+  renameInput.placeholder = 'New name';
   const renameConfirmBtn = document.createElement('button');
   renameConfirmBtn.type = 'button';
   renameConfirmBtn.className = 'btn';

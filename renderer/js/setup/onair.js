@@ -60,6 +60,27 @@ const ZOOM_LEVELS = [
   { label: 'DETAIL', pxPerHour: 320 },
 ];
 
+// A program narrower than this is hard to click (Fitts's law; WCAG 2.5.8).
+const MIN_PROGRAM_PX = 24;
+
+/**
+ * The zoom a channel's ON AIR opens at: PRIME, unless its typical program
+ * would be narrower than MIN_PROGRAM_PX there (a channel of 7-minute
+ * cartoons), then the closest zoom where it isn't.
+ * @param {object} ch The channel.
+ * @returns {object} One of ZOOM_LEVELS.
+ */
+export function defaultZoomFor(ch) {
+  const lengths = []
+    .concat(ch.files || [], ...(ch.blocks || []).map((b) => b.files || []))
+    .map((f) => Number(f.duration))
+    .filter((d) => d > 0)
+    .sort((a, b) => a - b);
+  if (!lengths.length) return ZOOM_LEVELS[1];
+  const typicalS = lengths[Math.floor(lengths.length / 2)];
+  return ZOOM_LEVELS.slice(1).find((level) => (typicalS / 3600) * level.pxPerHour >= MIN_PROGRAM_PX) || ZOOM_LEVELS[ZOOM_LEVELS.length - 1];
+}
+
 // Week and zoom survive the panel being rebuilt (an undo re-renders the whole
 // channel editor), per channel number.
 const viewStateByChannel = new Map();
@@ -199,7 +220,7 @@ export function buildOnAirPanel(ch, panelEl, opts = {}) {
 
   const remembered = viewStateByChannel.get(ch.number) || {};
   let weekStart = remembered.weekStart != null ? remembered.weekStart : startOfWeek(viewNow());
-  let zoom = remembered.zoom || ZOOM_LEVELS[1];
+  let zoom = remembered.zoom || defaultZoomFor(ch);
   let renderToken = 0;
   let selected = null; // { start, dayStart } of the program in the detail panel
   let selectedBlockId = null;

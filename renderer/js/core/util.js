@@ -235,6 +235,29 @@ export function formatDuration(seconds) {
 }
 
 /**
+ * Reads a time someone typed: "21:35", "1:02:03", a plain number of
+ * seconds ("95"), or with units ("90s", "1m30s", "1h 2m"). The reverse of
+ * formatDuration. Fractions of a second are
+ * rounded, and minutes or seconds of 60 or more after a colon are refused, so
+ * a typo doesn't quietly become a different time.
+ * @param {*} text What was typed.
+ * @returns {?number} Whole seconds, or null when it isn't a time.
+ */
+export function parseTimecode(text) {
+  const s = String(text == null ? '' : text).trim();
+  if (!s) return null;
+  if (/^\d+(\.\d+)?$/.test(s)) return Math.round(Number(s));
+  const units = s.toLowerCase().match(/^(?:(\d+(?:\.\d+)?)\s*h(?:ours?|rs?)?)?\s*(?:(\d+(?:\.\d+)?)\s*m(?:in(?:utes?|s)?)?)?\s*(?:(\d+(?:\.\d+)?)\s*s(?:ec(?:onds?|s)?)?)?$/);
+  if (units && (units[1] || units[2] || units[3])) return Math.round((Number(units[1]) || 0) * 3600 + (Number(units[2]) || 0) * 60 + (Number(units[3]) || 0));
+  const m = s.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?(\.\d+)?$/);
+  if (!m) return null;
+  const parts = [m[1], m[2], m[3]].filter((p) => p != null).map(Number);
+  if (parts.slice(1).some((p) => p >= 60)) return null;
+  const whole = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
+  return Math.round(whole + (m[4] ? Number(m[4]) : 0));
+}
+
+/**
  * Reimplemented inline as JSON.parse(JSON.stringify(...)) in several
  * call sites before this existed — config objects (channels, blocks,
  * packages) are plain JSON-shaped data, so this is a fine deep clone for

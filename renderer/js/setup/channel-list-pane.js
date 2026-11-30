@@ -68,6 +68,7 @@ export function renderChannelListPane(list, pluginEntries) {
     } else {
       const pos = computeLivePosition(ch);
       sub.textContent = pos && pos.file ? getDisplayTitle(pos.file) : '—';
+      sub.title = sub.textContent;
     }
     text.append(title, sub);
     item.appendChild(text);
@@ -307,7 +308,7 @@ export function renderPluginChannelSection(list) {
 
     const nameInput = document.createElement('input');
     nameInput.type = 'text';
-    nameInput.placeholder = 'CHANNEL NAME';
+    nameInput.placeholder = 'Channel name';
     nameInput.value = override.name;
     // Unlike a real channel's name field (which mutates ch.name directly and
     // lets saveConfigDebounced() alone persist it), there's no live object

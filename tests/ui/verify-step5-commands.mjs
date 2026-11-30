@@ -81,7 +81,7 @@ const out = await page.evaluate(async () => {
   // Bulk: select everything visible, then add a tag.
   const selectAll = [...host.querySelectorAll('button')].find((b) => b.textContent === 'SELECT VISIBLE');
   selectAll.click();
-  const tagInput = [...host.querySelectorAll('input')].find((i) => i.placeholder === 'TAGS TO ADD (COMMA-SEP)');
+  const tagInput = [...host.querySelectorAll('input')].find((i) => i.placeholder === 'Tags to add, comma-separated');
   tagInput.value = 'step5-verify';
   const t0 = performance.now();
   [...host.querySelectorAll('button')].find((b) => b.textContent === 'ADD TAG(S) TO SELECTED').click();
@@ -92,8 +92,11 @@ const out = await page.evaluate(async () => {
   r.bulkUndone = ch.files.every((f) => !(f.tags || []).includes('step5-verify'));
 
   // Facet edit keeps tags mirrored, as one step.
-  const facetsRow = rowWrap.querySelector('.title-row-facets');
-  const era = facetsRow && [...facetsRow.querySelectorAll('input')].find((i) => i.placeholder.startsWith('ERA'));
+  const detailsBtn = rowWrap.querySelector('.title-row-details-toggle');
+  if (detailsBtn) detailsBtn.click();
+  const details = rowWrap.querySelector('.title-row-details');
+  const eraRow = details && [...details.querySelectorAll('.setting-row')].find((r) => r.querySelector('.setting-row-label').textContent === 'Era');
+  const era = eraRow && eraRow.querySelector('input');
   if (era) {
     era.value = '1990s'; fire(era, 'change');
     r.facetLabel = st.undoLabel();

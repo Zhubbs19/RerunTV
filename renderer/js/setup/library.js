@@ -654,7 +654,7 @@ function renderItemSearch(root) {
   const wrap = h('div', { className: 'library-item-search' });
   const resultsEl = h('div', { className: 'library-item-search-results' });
   const input = h('input', {
-    type: 'search', className: 'title-row-input', placeholder: 'FIND AN ITEM BY TITLE OR FILENAME…', value: L.itemSearch,
+    type: 'search', className: 'title-row-input', placeholder: 'Find an item by title or file name…', value: L.itemSearch,
   });
   input.addEventListener('input', () => { L.itemSearch = input.value; renderItemSearchResults(resultsEl); });
   wrap.append(h('label', { className: 'library-editor-row' }, h('span', { className: 'library-editor-row-label', text: 'Edit or remove an item' }), input), resultsEl);

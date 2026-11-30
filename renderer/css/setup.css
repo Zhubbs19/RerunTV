@@ -401,6 +401,8 @@
   flex-wrap: wrap;
   gap: 10px 18px;
 }
+/* The options are setting rows now: one per line, label left, control right. */
+.channel-option-group-items.setting-rows { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 2px; }
 /* Each label and the control it names share a non-wrapping group, so
    flex-wrap can't strand a label at the end of a line above an unrelated
    control. */
@@ -476,7 +478,7 @@
 
 .channel-row input[type="number"] { text-align: center; font-variant-numeric: tabular-nums; }
 /* Call letters (guide abbreviated names): six characters at most. */
-.channel-row input.call-letters-input { width: 9ch; flex: 0 0 auto; text-transform: uppercase; letter-spacing: 1px; }
+.channel-row input.call-letters-input { width: 11ch; flex: 0 0 auto; text-transform: uppercase; letter-spacing: 1px; }
 
 .channel-row .folder-btn {
   white-space: nowrap;
@@ -1329,6 +1331,21 @@ input[type="checkbox"].shuffle-toggle:active {
 /* Pushes the destructive action to its own end of the row, away from the
    primary ADD action, so a misclick is less likely to land on it. */
 .titles-bulk-bar .remove-btn { margin-left: auto; }
+/* The TITLES bulk bar is three labelled lines (pick, fill in, edit) rather
+   than one long row, so each line is a handful of related choices. */
+.titles-bulk-bar:has(> .titles-bulk-line) { flex-direction: column; align-items: stretch; gap: 6px; }
+.titles-bulk-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.titles-bulk-line + .titles-bulk-line { padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.titles-bulk-line-label {
+  flex: 0 0 64px;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: var(--text-muted);
+}
+.titles-bulk-line.is-disabled > :not(.titles-bulk-line-label) { opacity: 0.5; }
+.titles-bulk-line .remove-btn { margin-left: 0; }
 
 .title-row-desc-toggle {
   font-size: 10px;
@@ -1363,11 +1380,29 @@ input[type="checkbox"].shuffle-toggle:active {
   flex: 1 1 140px;
   min-width: 120px;
 }
-.title-row-capabilities {
+/* What's set on a title, beside its DETAILS button (titles-panel.js
+   fileSummaryChips). Wraps rather than widening the row. */
+.title-row-chips {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  max-width: 280px;
+}
+.title-row-chips:empty { display: none; }
+.title-row-details-toggle { white-space: nowrap; }
+/* A title's DETAILS: section cards under its row. */
+.title-row-details { padding: 8px 2px 14px; }
+/* Wide rows (description, advisory, scene warnings) give their box the
+   card's full width, and the text boxes grow with what's typed instead of
+   hiding it behind a scrollbar. */
+#setup-screen .title-row-details .setting-row-wide .setting-row-control > :is(textarea, input) { width: 100%; max-width: none; }
+.title-row-details textarea {
+  field-sizing: content;
+  min-height: calc(3lh + 14px);
+  max-height: calc(14lh + 14px);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .daypart-slot-list {
@@ -1504,6 +1539,8 @@ input[type="checkbox"].shuffle-toggle:active {
   flex: 1 1 220px;
   min-width: 180px;
 }
+/* A time is a few characters; it shouldn't stretch across the bar. */
+.titles-bulk-bar > .title-row-input.titles-bulk-time { flex: 0 0 150px; min-width: 0; }
 .title-row-input:focus {
   border-color: var(--accent-2);
   box-shadow: var(--bevel-inset), 0 0 8px rgba(var(--accent-2-rgb), 0.3);
@@ -2460,12 +2497,12 @@ html[data-theme] .btn[aria-disabled="true"] {
   min-width: 220px;
   max-width: 420px;
   text-align: left;
-  padding: 0 8px;
+  padding: 0 10px;
   font-variant-numeric: normal;
 }
 
 .panel-interval select {
-  padding: 0 6px;
+  padding: 0 10px;
   min-width: 0;
 }
 
@@ -2574,7 +2611,6 @@ html[data-theme] .btn[aria-disabled="true"] {
 }
 .crt-slider input[type="range"] { width: 110px; accent-color: var(--accent); }
 .channel-volume-slider { width: 90px; accent-color: var(--accent-2); }
-.channel-options .btn { font-size: 10px; padding: 5px 9px; }
 .channel-options .slider-readout,
 .bulk-action-group .slider-readout { color: var(--accent-2); }
 
@@ -4195,6 +4231,8 @@ html[data-theme] .btn[aria-disabled="true"] {
      row width, it doesn't guarantee a minimum gap once the badge itself
      grows to fill most of the row. */
   gap: 10px;
+  flex-wrap: wrap;
+  row-gap: 8px;
 }
 
 .flow-step-badge {
@@ -4212,7 +4250,9 @@ html[data-theme] .btn[aria-disabled="true"] {
   /* Lets the badge actually wrap within its share of the row instead of
      the flex item's default min-width:auto forcing it to either overflow
      or fight the control buttons for space. */
-  flex: 1;
+  /* At least wide enough for "STEP 3 · SHOW SEGMENT" on two lines; past
+     that the buttons wrap under it instead of crushing it to a word a line. */
+  flex: 1 1 150px;
   min-width: 0;
 }
 
@@ -5335,6 +5375,10 @@ html[data-theme] .btn[aria-disabled="true"] {
   flex-wrap: wrap;
 }
 #setup-screen .setting-row-control select { max-width: min(320px, 100%); }
+/* Any dropdown in setup is at least as wide as the value it shows, so the
+   chosen value is never cut off. A styled select's own "widest option"
+   size comes out short, so it's measured from what's shown instead. */
+#setup-screen select:not([multiple]) { field-sizing: content; min-width: fit-content; }
 #setup-screen [data-setting="household-session"] .setting-row-control .btn { white-space: nowrap; }
 #setup-screen .setting-row-control input[type="range"] { width: 150px; accent-color: var(--accent); }
 #setup-screen .setting-row-control input[type="number"] { width: 72px; }
@@ -5412,6 +5456,15 @@ html[data-theme] .btn[aria-disabled="true"] {
   padding: 0 6px;
   font-variant-numeric: tabular-nums;
 }
+/* Text fields get the same inset as every other text box (only the left
+   side was set, so the rest fell back to the browser's 1px 2px). */
+#setup-screen .setting-row-control input[type="text"] { padding: 0 10px; }
+/* An empty number box shows what blank means ("Box default (10 min)");
+   it grows to fit that hint instead of cutting it off. */
+#setup-screen .setting-row-control input[type="number"]:placeholder-shown { field-sizing: content; width: auto; min-width: 72px; max-width: 100%; }
+/* Buttons in a row of controls keep their one-line label: the row wraps
+   them onto a new line instead of squeezing or clipping the text. */
+#setup-screen :is(.setting-row-control, .panel-body, .titles-bulk-bar) > .btn { flex-shrink: 0; white-space: nowrap; }
 /* Unified search (docs/design/03 §6): results grouped by kind. */
 #setup-screen .setup-search-group {
   padding: 8px 10px 4px;
@@ -5445,7 +5498,7 @@ html[data-theme] .btn[aria-disabled="true"] {
   border-color: var(--accent);
   background: rgba(var(--accent-rgb), 0.12);
 }
-#setup-screen .list-detail-list .interstitial-card-chevron { visibility: hidden; }
+#setup-screen .list-detail-list .interstitial-card-chevron { display: none; }
 #setup-screen .list-detail-detail .interstitial-card-chevron { display: none; }
 #setup-screen .list-detail-detail .interstitial-card-summary { cursor: default; }
 @media (max-width: 1000px) {
@@ -5457,7 +5510,18 @@ html[data-theme] .btn[aria-disabled="true"] {
 #setup-screen .list-detail-list { max-height: none; overflow: visible; }
 #setup-screen .list-detail-list .interstitial-card-summary .remove-btn { display: none; }
 #setup-screen .list-detail-list .interstitial-card-summary { flex-wrap: nowrap; min-width: 0; }
-#setup-screen .list-detail-list .interstitial-card-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A list row's name gets two lines before it's cut, and long file names
+   with no spaces break anywhere rather than ending at the first underscore. */
+#setup-screen .list-detail-list .interstitial-card-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
 #setup-screen .list-detail-list .interstitials-group-header { flex-wrap: wrap; row-gap: 6px; }
 
 /* Flows: the picker list beside the selected flow, which is tall (a canvas), so
@@ -5608,7 +5672,7 @@ html[data-theme] .btn[aria-disabled="true"] {
 #setup-screen .channel-multi-hint { margin: 0; color: var(--text-muted); font-size: 12px; }
 
 /* Plugin list summary line and the Details disclosure (setup-plugins.js). */
-#setup-screen .plugins-list .plugin-row-summary { font-family: var(--font-body, var(--font-ui)); font-size: 11.5px; color: var(--text-muted); margin-top: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#setup-screen .plugins-list .plugin-row-summary { font-family: var(--font-body, var(--font-ui)); font-size: 11.5px; color: var(--text-muted); margin-top: 3px; overflow: hidden; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 #setup-screen .plugin-detail .plugin-row-summary { display: none; }
 #setup-screen .plugin-dev-details { margin-top: 8px; }
 #setup-screen .plugin-dev-details > summary { cursor: pointer; font-family: var(--font-ui); font-size: 11px; font-weight: 700; letter-spacing: 1px; color: var(--text-muted); }
@@ -5616,7 +5680,7 @@ html[data-theme] .btn[aria-disabled="true"] {
 #setup-screen .plugin-dev-details-body { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 0 12px; }
 /* A "Details" disclosure for the longer, more technical part of a card's help. */
 #setup-screen .setup-details { margin: 2px 0 8px; }
-#setup-screen .setup-details > summary { cursor: pointer; font-family: var(--font-ui); font-size: 11px; font-weight: 700; letter-spacing: 1px; color: var(--text-muted); }
+#setup-screen .setup-details > summary { cursor: pointer; min-height: 24px; display: flex; align-items: center; gap: 6px; font-family: var(--font-ui); font-size: 11px; font-weight: 700; letter-spacing: 1px; color: var(--text-muted); }
 #setup-screen .setup-details > summary:hover { color: var(--accent-2); }
 #setup-screen .setup-details > p { margin: 6px 0 0; max-width: 820px; font-size: 12px; line-height: 1.5; color: var(--text-muted); }
 
@@ -6093,3 +6157,16 @@ html.gamepad-nav #setup-screen :focus { outline: 3px solid var(--accent); outlin
   overflow: visible;
 }
 #setup-screen .setup-nav .setup-help-btn::before { display: none; }
+
+/* ---------- Click targets (Fitts's law; WCAG 2.5.8 target size) ----------
+   Anything clicked in setup is at least 24px each way: a checkbox's label is
+   its target, so the label gets the height; small chips and the row ⋯ menu
+   get a little more padding rather than a bigger font. */
+#setup-screen label.shuffle-toggle { min-height: 24px; }
+#setup-screen .row-menu-btn { min-height: 28px; }
+/* Beside full-size buttons the ⋯ menu matches their height. */
+#setup-screen :is(.library-row-actions, .channel-actions) > .row-menu-btn { align-self: stretch; }
+#setup-screen .plugin-row > input.shuffle-toggle { width: 20px; height: 20px; cursor: pointer; }
+#setup-screen .tagtaxonomy-category-badge { min-height: 24px; padding: 4px 10px; }
+#setup-screen .title-row > input[type="checkbox"] { width: 20px; height: 20px; margin: 2px; cursor: pointer; }
+#setup-screen .color-swatch { min-width: 24px; min-height: 24px; }

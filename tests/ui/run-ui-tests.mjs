@@ -287,7 +287,7 @@ async function main() {
   await clickSelector(session, '#channel-1-edit-tab-advanced');
   await sleep(250);
   const advancedGroups = await countMatches(session, '#channel-1-edit-panel .channel-option-group');
-  record('channel options are named groups on OVERVIEW (2) and ADVANCED (3)', overviewGroups === 2 && advancedGroups === 3, `found ${overviewGroups} + ${advancedGroups}`);
+  record('channel options are named groups on OVERVIEW (3: lineup, content tags, rating & volume) and ADVANCED (3)', overviewGroups === 3 && advancedGroups === 3, `found ${overviewGroups} + ${advancedGroups}`);
   // Every label must sit in the same non-wrapping group as the control it
   // names — a bare .option-label directly in the wrap-flow is exactly the
   // orphaning this grouping exists to prevent.
@@ -447,6 +447,8 @@ async function main() {
 
   // ---------- Auto-update popup theming: verify reported CSS vars ----------
   await evalJs(session, `
+    // A household profile's own theme would win over the box theme.
+    window.S.personalProfile = null;
     window.S.config.theme = 'analog-90s';
     const t = await import('./js/display/themes.js');
     // The update window follows the box theme, independent of a tuned

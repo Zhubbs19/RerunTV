@@ -64,8 +64,8 @@ await page.locator(`#channel-${num}-edit-tab-overview`).click();
 await wait(300);
 const fav = await page.evaluate((n) => window.S.config.channels.find((c) => c.number === n).favorite, num);
 await page.evaluate(() => {
-  const label = Array.from(document.querySelectorAll('#channel-list .channel-option-group label.shuffle-toggle')).find((l) => /FAVORITE/.test(l.textContent));
-  label.querySelector('input').click();
+  const row = Array.from(document.querySelectorAll('#channel-list .channel-option-group .setting-row')).find((r) => r.querySelector('.setting-row-label').textContent === 'Favorite');
+  row.querySelector('input').click();
 });
 await wait(400);
 const after = await page.evaluate((n) => window.S.config.channels.find((c) => c.number === n).favorite, num);

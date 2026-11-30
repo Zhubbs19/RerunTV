@@ -3,7 +3,7 @@
 import { foldLogoBugCorner } from '../core/channels.js';
 import { applyLogoBugPlacement, updateLogoBug } from '../playback/broadcast-fx.js';
 import { S, commitInPlace } from '../core/state.js';
-import { basenameNoExt } from '../core/util.js';
+import { basenameNoExt, formatDuration, parseTimecode } from '../core/util.js';
 import { commitOwnerFields, buildDynamicOverlaysEditor, buildIconOverridesEditor, buildLogoBugProfileEditor, openLiveLogoBugEditor, parsePositiveInt, safeApi } from './util.js';
 
 /**
@@ -140,8 +140,8 @@ export function buildLogoBugPanel(ch, panelEl) {
  * picture over to make room for an "UP NEXT" card, then resume normal speed
  * for whatever airs next (playback.js's scheduleCreditsSpeedup/
  * startCreditsSpeedup). Per-file overrides (creditsLeadS, 0 = never for
- * that file) live in the TITLES tab's facets row instead, next to `rating` —
- * this panel is only the channel-wide default.
+ * that file) live in a title's DETAILS on the TITLES tab (titles-panel.js
+ * creditsCard); this panel is only the channel-wide default.
  * @param {object} ch The channel config (edited in place).
  * @param {HTMLElement} panelEl The panel to draw into.
  */
@@ -167,7 +167,7 @@ export function buildCreditsSpeedupPanel(ch, panelEl) {
 
     const hint = document.createElement('span');
     hint.className = 'panel-status';
-    hint.textContent = 'Fast-forwards (muted) through the last stretch of a file once its credits begin, squeezing the picture aside for an UP NEXT card, then resumes normal speed for whatever airs next. A specific title can opt out (or set its own lead time) from the TITLES tab.';
+    hint.textContent = 'Fast-forwards (muted) through the last stretch of a file once its credits begin, squeezing the picture aside for an UP NEXT card, then resumes normal speed for whatever airs next. A title can set its own start, or never be sped up, under CONTENT › TITLES › DETAILS.';
     panelEl.appendChild(hint);
 
     if (!cfg.enabled) return;
@@ -175,20 +175,24 @@ export function buildCreditsSpeedupPanel(ch, panelEl) {
     const grid = document.createElement('div');
     grid.className = 'field-grid';
 
+    // Typed as minutes and seconds ("1:30") or plain seconds; stored as seconds.
     const leadInput = document.createElement('input');
-    leadInput.type = 'number';
-    leadInput.min = 1;
+    leadInput.type = 'text';
+    leadInput.inputMode = 'numeric';
     leadInput.className = 'block-priority-input';
-    leadInput.title = 'How many seconds before a file ends its credits are assumed to start, by default — a specific title can override this.';
-    leadInput.value = cfg.leadSeconds || 90;
+    leadInput.placeholder = '1:30';
+    leadInput.title = 'How long before a title ends its credits start, when the title has no time of its own and none was found. Minutes and seconds, like 1:30.';
+    leadInput.value = formatDuration(cfg.leadSeconds || 90);
     leadInput.addEventListener('change', () => {
-      cfg.leadSeconds = parsePositiveInt(leadInput.value, 90); leadInput.value = cfg.leadSeconds;
+      const s = parseTimecode(leadInput.value);
+      if (s > 0) cfg.leadSeconds = s;
+      leadInput.value = formatDuration(cfg.leadSeconds || 90);
       commitOwnerFields(ch, ['creditsSpeedup']);
     });
     grid.appendChild(leadInput);
     const leadLabel = document.createElement('span');
     leadLabel.className = 'option-label';
-    leadLabel.textContent = 'DEFAULT LEAD TIME (SEC BEFORE END)';
+    leadLabel.textContent = 'CREDITS START (BEFORE THE END)';
     grid.insertBefore(leadLabel, leadInput);
 
     const rateInput = document.createElement('input');
@@ -215,7 +219,7 @@ export function buildCreditsSpeedupPanel(ch, panelEl) {
     maxInput.type = 'number';
     maxInput.min = 0;
     maxInput.className = 'block-priority-input';
-    maxInput.placeholder = 'NO LIMIT';
+    maxInput.placeholder = 'No limit';
     maxInput.title = 'The most time sped-up credits may save, in seconds. Blank means no limit.';
     maxInput.value = cfg.maxSqueezeSeconds != null ? cfg.maxSqueezeSeconds : '';
     maxInput.addEventListener('change', () => {

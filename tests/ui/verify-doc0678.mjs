@@ -73,13 +73,17 @@ await wait(400);
 const firstChannel = await js(() => window.S.config.channels.filter((c) => !c.hidden && c.files?.length).sort((a, b) => a.number - b.number)[0]?.number);
 await js((n) => { document.querySelector(`.channel-list-item[data-channel-number="${n}"]`)?.click(); }, firstChannel);
 await wait(500);
-const previewOnBtn = await js(() => Array.from(document.querySelectorAll('button')).some((b) => b.textContent.trim() === 'PREVIEW ON…'));
-record('the channel editor has a PREVIEW ON… button', previewOnBtn);
+const previewOnBtn = await js(() => Array.from(document.querySelectorAll('button')).some((b) => b.textContent.trim() === 'CHANNEL TOOLS ▾'));
+record('the channel editor has a CHANNEL TOOLS menu (Preview on another screen is in it)', previewOnBtn);
 
 const noClientsHandled = await js(async () => {
-  const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === 'PREVIEW ON…');
+  const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === 'CHANNEL TOOLS ▾');
   if (!btn) return false;
   btn.click();
+  await new Promise((r) => { setTimeout(r, 200); });
+  const item = Array.from(document.querySelectorAll('[role="menuitem"], .menu-item, button')).find((b) => b.textContent.trim() === 'Preview on another screen…');
+  if (!item) return false;
+  item.click();
   return true;
 });
 await wait(500);

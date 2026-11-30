@@ -216,7 +216,7 @@ export function buildCommercialsPanel(owner, panelEl, opts) {
       const bpInput = document.createElement('input');
       bpInput.type = 'text';
       bpInput.className = 'title-row-input';
-      bpInput.placeholder = 'BREAK POINTS, % THROUGH SHOW (E.G. 25, 50, 75)';
+      bpInput.placeholder = 'Break points, % through the show (e.g. 25, 50, 75)';
       bpInput.value = (cc.breakpoints || []).join(', ');
       bpInput.addEventListener('change', () => {
         const pts = bpInput.value.split(',')
