@@ -8,6 +8,7 @@ Each GitHub release lists the entries that are new since the release before it.
 
 - Photos can now be channel content. In Channel Setup, + ADD PHOTOS (or a channel’s ⋯ menu › Add photo slideshow…) adds a folder of photos to a channel as one slideshow program: one entry in the guide, a few seconds per photo (set it on the slideshow’s row under CONTENT › FOLDERS), and tuning in, breaks and the time machine land on the right photo like any other show. Pick a folder with photos and no videos and RerunTV offers to make it a slideshow; drop one on the channel list and it becomes a photo channel. RESCAN PHOTOS picks up photos added to the folder later. Ordinary folder scans still only pick up videos, so poster and cover images in your TV folders never air.
 - A slideshow can have background music: MUSIC FOLDER… plays every song in a folder and ONE SONG… loops one, for as long as the slideshow airs. Like the photos, tuning in lands mid-song where it would really be. SHUFFLE plays the songs in a new order on every pass, and the music has its own volume under the box’s; mute, the volume leveler and fades work as they do for shows.
+- A channel airing a slideshow now shows its current photo in the channel mosaic (CH 100) instead of a black tile, and the Tape Deck can record a time range that includes a slideshow. The slideshow’s part of the tape is black under its title for now; the shows around it record as usual.
 
 ## 2026-11-26
 
