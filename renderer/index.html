@@ -1468,7 +1468,7 @@
         </div>
 <div class="setup-subtab-panel" data-subtab-panel="guidegrid">
         <div class="settings-grid">
-<div class="panel" id="guide-settings-panel" data-simple-settings data-reset-keys='[["display","guideSlots"],["display","guideSlotMinutes"],["display","guideChannelNames"],["display","guideRailLogos"],["display","guideMergeShorts"],["display","searchGroupByTitle"],["display","guideSpecialsAtTop"],["display","guideLivePreview"],["display","programInfoCredits"],["display","guideCardDuration"],["reminderLeadMinutes"]]'>
+<div class="panel" id="guide-settings-panel" data-simple-settings data-reset-keys='[["display","guideSlots"],["display","guideSlotMinutes"],["display","guideChannelNames"],["display","guideRailLogos"],["display","cableGuideScale"],["display","guideMergeShorts"],["display","searchGroupByTitle"],["display","guideSpecialsAtTop"],["display","guideLivePreview"],["display","programInfoCredits"],["display","guideCardDuration"],["reminderLeadMinutes"]]'>
           <div class="panel-toggle">GUIDE</div>
           <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="guide-slots" data-synonyms="guide slots columns hours" data-simple-settings>
@@ -1501,6 +1501,11 @@
               <label class="setting-row-label" for="guide-rail-logos">Channel logos in the guide</label>
               <div class="setting-row-control"><input type="checkbox" id="guide-rail-logos"></div>
               <p class="setting-row-help">Show each channel's logo beside its number in the cable-guide listings. The real boxes printed only the number and call letters.</p>
+            </div>
+            <div class="setting-row" data-setting="cable-guide-scale" data-synonyms="scale scaling size zoom bigger smaller text guide menu percent percentage">
+              <label class="setting-row-label" for="cable-guide-scale">Guide and menu size</label>
+              <div class="setting-row-control"><input type="number" id="cable-guide-scale" min="50" max="200" step="5" value="100"> <span class="setting-row-unit">%</span></div>
+              <p class="setting-row-help">How big the cable-guide screens draw: the guide, menus, program info and search. 100% is the usual size for this screen.</p>
             </div>
             <div class="setting-row" data-setting="guide-merge-shorts" data-synonyms="bumpers shorts short programs merge group cartoons clutter">
               <label class="setting-row-label" for="guide-merge-shorts-enabled">Group shorts and bumpers</label>

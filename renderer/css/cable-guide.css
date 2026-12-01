@@ -19,14 +19,18 @@
    it is 84, so the same page reads at desk distance and shows more rows.
    cable-guide/picture-box.js reads the same property. */
 html[data-ui="cable-guide"] {
-  --grid-units: 60;
+  /* The base grid per usage mode, divided by the On Screen size setting
+     (--grid-scale, written by cable-guide/index.js): 125% draws everything
+     a quarter bigger. */
+  --grid-base: 60;
+  --grid-units: calc(var(--grid-base) / var(--grid-scale, 1));
   /* One space between neighbouring buttons, bars and tiles everywhere: in
      grid em on the TV-screen pages, in px on Channel Setup (which the app's
      UI scale already enlarges on a big screen). */
   --btn-gap: .5em;
   --setup-btn-gap: 12px;
 }
-html[data-ui="cable-guide"][data-mode="desktop"] { --grid-units: 84; }
+html[data-ui="cable-guide"][data-mode="desktop"] { --grid-base: 84; }
 
 /* Fallbacks with zero specificity, so a skin pack's html[data-theme] block
    always wins. Values are the HD skin's. */

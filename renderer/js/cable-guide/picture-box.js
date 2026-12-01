@@ -19,8 +19,11 @@ let current = null;
  * @returns {number} The `--grid-units` value, or `GRID_UNITS` when unset.
  */
 export function gridUnits() {
-  const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--grid-units'));
-  return value > 0 ? value : GRID_UNITS;
+  // --grid-units is a calc() of these two, which a computed style leaves unevaluated.
+  const style = getComputedStyle(document.documentElement);
+  const base = parseFloat(style.getPropertyValue('--grid-base'));
+  const scale = parseFloat(style.getPropertyValue('--grid-scale')) || 1;
+  return base > 0 ? base / scale : GRID_UNITS;
 }
 
 /**
