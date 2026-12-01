@@ -19,6 +19,11 @@ export default function SetupPage() {
       </section>
 
       <section>
+        <h2>Set up at your desk while the TV plays</h2>
+        <p>With the TV connected as a second screen, switch on <span className="menu-path">Setup › Picture &amp; sound › Screen › Setup on the desk monitor</span>. Setup then opens in its own window on your computer's screen while the TV keeps playing, and each change shows up on the TV as you make it. Preview plays on the TV, and <span className="menu-path">Close</span> puts the window away. A remote or controller still opens setup on the TV, unless you choose otherwise; the setting's other rows pick the screen, whether it opens when RerunTV starts, and whether closing it returns the TV to live.</p>
+      </section>
+
+      <section>
         <h2>Undo everything</h2>
         <p>Every change in setup is a named step you can undo with <kbd>Ctrl</kbd> + <kbd>Z</kbd> and redo with <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>, even a restored backup or a whole preset. A burst of typing or a slider drag counts as one step. Everyday watching, like changing channel or volume, isn&apos;t a setting and doesn&apos;t fill the history.</p>
       </section>

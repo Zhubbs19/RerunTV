@@ -31,6 +31,7 @@ export default function TimeMachinePage() {
       <section>
         <h2>Jump to a date</h2>
         <p>Press <kbd>D</kbd> for the calendar. The arrows move by day or week, <kbd>PgUp</kbd> and <kbd>PgDn</kbd> by month (with <kbd>Shift</kbd>, by year), <kbd>Home</kbd> goes to today, and <kbd>1</kbd>–<kbd>7</kbd> or <kbd>[</kbd> <kbd>]</kbd> set the time of day. Days with a date-range block on that channel, such as a December countdown or a holiday-weekend marathon, carry a dot, and the footer shows what would be airing at the moment you've picked.</p>
+        <p>With a remote or game controller, the same button opens a Go To page instead: rows for the day, the hour, the program and the channel that <kbd>◀</kbd> <kbd>▶</kbd> change, with <kbd>CH ▲</kbd> <kbd>CH ▼</kbd> (or RB and LB) moving a month. Stepping the program row jumps from show to show. <kbd>OK</kbd> on any row goes there. On the cable-box layout it's a guide page with the live picture in the corner.</p>
       </section>
 
       <section>

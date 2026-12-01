@@ -30,6 +30,7 @@ export default function SoundPage() {
         <h2>An old TV speaker</h2>
         <p>The vintage audio filter softens the sound a little and can add a faint hum and mechanical clicks. A separate plug-in adds ambient texture (tape hiss, static, carrier hum) that follows the active theme.</p>
         <p>The box's own sound effects, such as the channel click, volume tick and power thunk, are synthesized as they play. There are no audio files to replace.</p>
+        <p><span className="menu-path">Remote button sound</span> (<span className="menu-path">Setup › Picture &amp; sound › Sound</span>) adds a short beep or click to every remote or controller press, the way some cable boxes did. It's off unless you turn it on.</p>
       </section>
 
       <section>

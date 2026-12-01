@@ -55,6 +55,7 @@ export default function GuidePage() {
         <ul>
           <li><kbd>G</kbd> opens and closes the guide; <kbd>/</kbd> filters channels inside it.</li>
           <li>Guide options, genre colors and the reminder list: <span className="menu-path">Setup › Guide &amp; time machine › Guide</span>.</li>
+          <li><span className="menu-path">GUIDE opens as</span> on the same page picks the mini guide or the full page of listings. Automatic opens the full page on a TV and the mini guide at a desk.</li>
         </ul>
       </section>
     </FeatureLayout>
