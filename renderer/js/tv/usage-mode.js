@@ -40,9 +40,14 @@ const TV_USER_AGENTS = [
  * @param {string} [env.query] The page URL's query string.
  * @param {string} [env.userAgent] The browser user agent.
  * @param {boolean} [env.onTvScreen=false] Whether the window is on this device's TV screen.
+ * @param {boolean} [env.desk=false] Whether this is the desk setup window.
  * @returns {object} `{ mode, source }`: the mode and a short label for what decided it.
  */
-export function resolveUsageMode({ preference, query, userAgent, onTvScreen = false } = {}) {
+export function resolveUsageMode({ preference, query, userAgent, onTvScreen = false, desk = false } = {}) {
+  // The desk setup window (docs/design/16) is at a mouse and keyboard whatever
+  // the TV window is doing; it shares the TV's local storage, so its device
+  // choice would otherwise follow the TV's.
+  if (desk) return { mode: 'desktop', source: 'desk setup window' };
   if (preference === 'desktop' || preference === 'tv') return { mode: preference, source: 'device choice' };
   if (onTvScreen) return { mode: 'tv', source: 'TV screen' };
   const flag = parseModeFlag(query);
@@ -110,6 +115,7 @@ function stamp(resolved) {
 function environment(preference) {
   return {
     preference,
+    desk: typeof window !== 'undefined' && !!window.__deskSetup,
     onTvScreen: isOnTvScreen(),
     query: typeof location !== 'undefined' ? location.search : '',
     userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',

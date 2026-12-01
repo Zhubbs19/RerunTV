@@ -91,7 +91,9 @@ const { trackConnection, registerConnectionsIpc } = require('./lan/connections')
 const { fetchJsonCached } = require('./updater/api-cache');
 const { readJsonBody, serveStaticFile } = require('./util/http');
 const { closeAll: closeDatabases } = require('./util/db');
-const { setMainWindow, getMainWindow } = require('./config/window-ref');
+const { setMainWindow, getMainWindow, sendToAppWindows, fromDeskWindow, isAppWindowContents } = require('./config/window-ref');
+const { createDeskSetup, registerDeskSetupIpc } = require('./ui/desk-setup');
+const { atomicWriteFileSync: writeFileAtomic } = require('./util/atomic-write');
 const { startViewerServer } = require('./lan/viewer-server');
 const { sanitizeAppliedUpdate } = require('./lan/viewer-projection');
 const { startMediaBridge } = require('./media/bridge');
@@ -211,7 +213,15 @@ function createWindow(overrides = {}) {
     applyWindowUiScale(mainWindow, uiScalePreference);
     // Fullscreen restored above happened before the page could hear about it.
     sendFullscreenState();
+    // Setup › "Keep it open at launch" (docs/design/16): once per run, after the TV is up.
+    if (!deskSetupLaunchChecked) {
+      deskSetupLaunchChecked = true;
+      setTimeout(() => deskSetup.openAtLaunchIfWanted(), 1500);
+    }
   });
+  // The desk setup window goes with the TV window, so closing the TV quits the
+  // app as it always did (a title-bar recreate keeps it).
+  mainWindow.on('closed', () => { if (!intentionalWindowRecreate) deskSetup.close(); });
 
   // Also owns window-state persistence (resize/move/fullscreen/close).
   mainWindow.__screenPlacement = trackScreenPlacement(mainWindow, {
@@ -366,6 +376,11 @@ registerPickerIpc({
   getBrowse: () => browseService || (browseService = createBrowseService({ userDataDir: app.getPath('userData'), getConfig: () => loadConfig() })),
 });
 registerFfmpegInstallIpc(ipcMain, { getMainWindow });
+// Setup on the desk monitor (docs/design/16): a second window for setup on the
+// PC's own screen while the TV window keeps playing.
+const deskSetup = createDeskSetup({ getConfig: () => loadConfig(), electron: { BrowserWindow, screen, app }, writeFile: writeFileAtomic });
+registerDeskSetupIpc(ipcMain, deskSetup, isAppWindowContents);
+let deskSetupLaunchChecked = false;
 // The volume leveler's per-file loudness (media/loudness.js). The ffmpeg-
 // transcode plugin's path once it's active, else whatever core found itself.
 registerLoudnessIpc(ipcMain, createLoudnessService({
@@ -455,8 +470,8 @@ function getSplicerService() {
       },
       showItemInFolder: (target) => shell.showItemInFolder(target),
       emit: (event) => {
-        const win = getMainWindow();
-        if (win && !win.isDestroyed()) win.webContents.send('splicer:job', event);
+        // The Splicer is a setup page, so it can be open in the desk window too.
+        sendToAppWindows('splicer:job', event);
       },
     });
   }
@@ -473,8 +488,7 @@ let personalService = null;
  * @param {*} data The event payload.
  */
 function publishPersonalEvent(channel, data) {
-  const win = getMainWindow();
-  if (win && !win.isDestroyed()) win.webContents.send(channel, data);
+  sendToAppWindows(channel, data);
   const bridge = pluginServicesRef && pluginServicesRef.viewerRemoteBridge;
   if (bridge) bridge.publish(channel, data);
 }
@@ -817,7 +831,8 @@ ipcMain.handle('app:getVersion', async () => {
   return app.getVersion();
 });
 
-ipcMain.handle('window:toggleFullscreen', async () => {
+ipcMain.handle('window:toggleFullscreen', async (event) => {
+  if (fromDeskWindow(event)) return false; // the desk setup window never resizes the TV
   const mainWindow = getMainWindow();
   if (!mainWindow) return false;
   mainWindow.setFullScreen(!mainWindow.isFullScreen());
@@ -849,6 +864,7 @@ const pcShutdown = createShutdownController({
 registerShutdownIpc(ipcMain, pcShutdown);
 
 ipcMain.handle('window:setUiScale', async (event, preference) => {
+  if (fromDeskWindow(event)) return 1;
   const mainWindow = getMainWindow();
   if (!mainWindow || mainWindow.isDestroyed() || typeof mainWindow.__setUiScalePreference !== 'function') return 1;
   return mainWindow.__setUiScalePreference(preference);
@@ -905,6 +921,8 @@ ipcMain.handle('window:setTitleBarHidden', async (event, hidden) => {
 // to 'letterbox' mode, or resolution/aspect otherwise no longer needs it).
 const ASPECT_RATIO_VALUES = { '16:9': [16, 9], '4:3': [4, 3] };
 ipcMain.handle('window:setAspectLock', async (event, { aspect } = {}) => {
+  // Setup's display code runs in the desk window too; only the TV follows the video's shape.
+  if (fromDeskWindow(event)) return false;
   const mainWindow = getMainWindow();
   if (!mainWindow) return false;
   if (!aspect || !ASPECT_RATIO_VALUES[aspect]) {

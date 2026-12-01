@@ -1,10 +1,8 @@
 // PROGRAMMING > AIR CHECK — a QA surface over the real pure resolvers. It
 // does not simulate a second schedule; every line comes from the same
 // functions live playback and the guide use.
-import { showTvScreen } from '../app.js';
+import { previewOnTv } from '../app.js';
 import { getChannel, sortedChannels } from '../core/channels.js';
-import { tuneToChannel } from '../playback/core.js';
-import { forceInterstitialPreview } from '../playback/breaks.js';
 import { explainAt } from '../core/schedule-query.js';
 import { S, viewNow } from '../core/state.js';
 import { getDisplayTitle, toDatetimeLocalValue } from '../core/util.js';
@@ -215,12 +213,8 @@ forceBtn?.addEventListener('click', async () => {
   const ch = getChannel(Number(channelEl.value));
   const entry = ((S.config.interstitials && S.config.interstitials.pool) || []).find((item) => item.id === poolEl.value);
   if (!ch || !entry) return;
-  const target = chosenTime();
-  S.timeOffsetMs = target - Date.now();
-  S.setupPreviewActive = true;
-  showTvScreen();
-  await tuneToChannel(ch.number);
-  forceInterstitialPreview(ch, entry);
+  // From the desk setup window this plays on the TV (docs/design/16).
+  await previewOnTv({ channel: ch.number, atMs: chosenTime(), interstitialId: entry.id });
 });
 
 document.querySelector('.setup-subtab-btn[data-subtab="aircheck"]')?.addEventListener('click', () => {

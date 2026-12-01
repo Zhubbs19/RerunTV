@@ -57,6 +57,9 @@
     // the host's own open/save requests (docs/design/15 §5).
     'browsePlaces', 'browseList', 'browseMakeFolder', 'browseClearRecent',
     'setPickerContext', 'onPickerOpen', 'pickerAck', 'pickerResult',
+    // Host-only: setup on the desk monitor (docs/design/16) opens a second
+    // window on this PC; a desk window's previews play on the TV window.
+    'deskSetupOpen', 'deskSetupClose', 'deskSetupStatus', 'onDeskSetupChanged', 'deskPreview', 'onDeskPreview',
     // Host-only: ffmpeg measures files on the host's own disk.
     'getLoudness', 'prefetchLoudness', 'cancelLoudnessPrefetch', 'getLoudnessStatus',
     'getCrop', 'prefetchCrops', 'cancelCropPrefetch', 'getCropStatus',

@@ -20,10 +20,9 @@
 //   SIGN-OFF HOURS / a signed-off area  broadcast hours
 // TV mode (html[data-mode="tv"]) is the same week read-only, driven by the
 // remote: ◄► programs, ▲▼ days, OK explains, red/green (or CH−/CH+) weeks.
-import { showTvScreen } from '../app.js';
+import { previewOnTv } from '../app.js';
 import { GUIDE_BREAK_LABELS } from '../guide/guide.js';
 import { breakMarkEl } from '../timeline/render.js';
-import { tuneToChannel } from '../playback/core.js';
 import { normalizeKey } from '../remote/input.js';
 import { addDays, diffSchedules, explainLayers, proposeEdit, queryDay, startOfDay } from '../core/schedule-query.js';
 import { confirmDialog } from './dialogs.js';
@@ -866,10 +865,7 @@ export function buildOnAirPanel(ch, panelEl, opts = {}) {
     // Same "preview at an instant" route AIR CHECK's FORCE ON TV takes:
     // shift the viewing clock to the program's start, then tune. Date.now()
     // is the deliberate real-time reference the offset is measured from.
-    S.timeOffsetMs = Math.max(entry.start, day.dayStart) - Date.now();
-    S.setupPreviewActive = true;
-    showTvScreen();
-    await tuneToChannel(ch.number);
+    await previewOnTv({ channel: ch.number, atMs: Math.max(entry.start, day.dayStart) });
   }
 
   function showDetail(entry, day) {

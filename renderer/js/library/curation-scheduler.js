@@ -13,7 +13,7 @@ import { renderChannelList } from '../setup/channels.js';
 import { renderInterstitialsList } from '../setup/interstitials.js';
 import { renderAutoCurateList } from '../setup/autocurate.js';
 import { funToastEl, setupScreen } from '../core/dom.js';
-import { autoHideAfter } from '../core/util.js';
+import { autoHideAfter, isBackgroundOwner } from '../core/util.js';
 
 const SCHEDULE_INTERVAL_MS = {
   daily: 24 * 60 * 60 * 1000,
@@ -105,7 +105,7 @@ export function runScheduledCuration() {
 // A LAN viewer never owns config (every save-side window.api method is a
 // no-op there, browser-api-shim.js) and shouldn't be the one deciding when
 // a scheduled profile is "due" either, so it doesn't self-start this at all.
-if (!window.__isViewer) {
+if (isBackgroundOwner()) {
   setTimeout(runScheduledCuration, INITIAL_CHECK_DELAY_MS);
   setInterval(runScheduledCuration, CHECK_INTERVAL_MS);
 }

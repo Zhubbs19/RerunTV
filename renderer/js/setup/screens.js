@@ -245,11 +245,49 @@ async function renderAudioLeveler() {
 export function renderScreenSpeakersSettings() {
   renderScreenPowerAndEdges();
   renderAudioLeveler();
-  Promise.all([renderScreenTarget(), renderTvModeScreen(), renderAudioOutput()]).then(() => {
+  Promise.all([renderScreenTarget(), renderTvModeScreen(), renderAudioOutput(), renderDeskSetupRows()]).then(() => {
     const panel = document.getElementById('screen-speakers-panel');
     if (panel) panel.hidden = [...panel.querySelectorAll('.setting-row')].every((row) => row.hidden);
   });
 }
+
+// ---------- Setup on the desk monitor (docs/design/16) ----------
+const deskScreenSelect = document.getElementById('desk-setup-screen');
+const deskEnabledHelp = document.getElementById('desk-setup-enabled-help');
+const DESK_HELP = 'Open setup in its own window on the computer’s screen while the TV keeps playing. Needs a second screen.';
+
+/**
+ * Fills the Desk monitor list from the connected screens, and says on the
+ * switch's row when there is only one screen (the setting then does nothing).
+ * Hidden on a LAN viewer or control client, which can't open windows here.
+ * @returns {Promise<void>} Resolves once the rows are rendered.
+ */
+async function renderDeskSetupRows() {
+  const rows = ['desk-setup-enabled', 'desk-setup-screen', 'desk-setup-open-from', 'desk-setup-at-launch', 'desk-setup-on-close']
+    .map((id) => document.querySelector(`[data-setting="${id}"]`)).filter(Boolean);
+  const host = !!(window.api && window.api.deskSetupStatus) && !window.__isViewer;
+  rows.forEach((row) => { if (!host) row.hidden = true; });
+  if (!host || !deskScreenSelect) return;
+  const [info, status] = await Promise.all([
+    window.api.listScreens ? window.api.listScreens().catch(() => null) : null,
+    window.api.deskSetupStatus().catch(() => null),
+  ]);
+  const saved = String((S.config.deskSetup && S.config.deskSetup.screen) || 'auto');
+  const options = [{ value: 'auto', text: 'AUTOMATIC' }];
+  ((info && info.screens) || []).forEach((screen) => options.push({ value: String(screen.id), text: screenName(screen) }));
+  if (saved !== 'auto' && !options.some((o) => o.value === saved)) options.push({ value: saved, text: 'SAVED SCREEN (NOT CONNECTED)' });
+  fillSelect(deskScreenSelect, options, saved);
+  if (deskEnabledHelp) {
+    deskEnabledHelp.textContent = status && status.screens < 2
+      ? 'Only one screen is connected, so setup opens on it as usual. Connect the TV as a second screen to use this.'
+      : DESK_HELP;
+  }
+}
+
+deskScreenSelect?.addEventListener('focus', () => renderDeskSetupRows());
+deskScreenSelect?.addEventListener('change', () => {
+  dispatch({ type: 'settings.set', path: ['deskSetup', 'screen'], value: deskScreenSelect.value || 'auto' });
+});
 
 screenTargetSelect?.addEventListener('focus', () => renderScreenTarget());
 screenTargetSelect?.addEventListener('change', async () => {

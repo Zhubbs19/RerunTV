@@ -5,6 +5,7 @@ import { getChannel } from '../core/channels.js';
 import { getRendererService } from '../plugin/host.js';
 import { personalCall } from './state.js';
 import { DVR_WINDOW_DAYS, expandRecordingRequests, recordingConflicts } from './dvr.js';
+import { isBackgroundOwner } from '../core/util.js';
 
 const TICK_MS = 30000;
 let timer = null;
@@ -112,7 +113,7 @@ async function enforceRetention(profile, tapes, deck) {
  * @returns {Promise<void>}
  */
 async function tick() {
-  if (running || window.__isViewer) return;
+  if (running || !isBackgroundOwner()) return;
   const deck = getRendererService('tape-deck');
   if (!deck || typeof deck.record !== 'function') return;
   await updateResumePoints(deck);
@@ -166,7 +167,7 @@ async function tick() {
  * Starts the DVR scheduler on the host: listens for finished tapes and ticks every 30 s.
  */
 export function initDvrScheduler() {
-  if (timer || window.__isViewer) return;
+  if (timer || !isBackgroundOwner()) return;
   window.api.onTapesDone?.((result) => {
     const pending = result?.id ? pendingJobs.get(result.id) : null;
     if (!pending) return;

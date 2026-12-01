@@ -10,6 +10,7 @@ import { reconcileFolderFiles } from './sync-core.js';
 import { applyPlaylistPreservingAir } from './reanchor.js';
 import { describeFilled, fileFieldsFromLocal, fillFilesInPlace, localMetadataPrefs, localPathOf, readLocalMetadata } from './local-metadata.js';
 import { inheritFromCopies, shareAcrossCopies } from './file-copies.js';
+import { isBackgroundOwner } from '../core/util.js';
 const SYNC_PROBE_CONCURRENCY = 4;
 let periodicTimer = null;
 let syncRunning = false;
@@ -126,7 +127,9 @@ function renderResults(rows) {
  * @returns {Promise<?object>} The totals plus `rows`, or `null` when it did not run.
  */
 export async function runLibrarySync({ reason = 'manual' } = {}) {
-  if (syncRunning || window.__isViewer) return null;
+  // A LAN viewer can't reach the disk; the desk setup window can run one by
+  // hand, but startup and periodic runs belong to the TV window alone.
+  if (syncRunning || window.__isViewer || (reason !== 'manual' && !isBackgroundOwner())) return null;
   syncRunning = true;
   const task = beginTask('SYNCING LIBRARY FOLDERS…');
   const status = document.getElementById('library-sync-status');
@@ -314,7 +317,7 @@ function schedulePeriodicSync() {
   clearInterval(periodicTimer);
   periodicTimer = null;
   const prefs = settings();
-  if (!prefs.enabled || window.__isViewer) return;
+  if (!prefs.enabled || !isBackgroundOwner()) return;
   const minutes = Math.max(5, Math.min(1440, Number(prefs.intervalMinutes) || 30));
   periodicTimer = setInterval(() => { runLibrarySync({ reason: 'periodic' }).catch((e) => console.warn('[library-sync] periodic run failed:', e)); }, minutes * 60 * 1000);
 }

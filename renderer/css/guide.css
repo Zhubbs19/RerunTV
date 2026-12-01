@@ -1085,3 +1085,24 @@ body.is-fullscreen .hint-bar {
 .program-reminder-toast > div { flex: 1; display: grid; gap: 3px; }
 .program-reminder-toast strong { color: var(--accent); letter-spacing: 1px; }
 .program-reminder-toast span { color: var(--text); font-family: var(--font-body); }
+
+/* The banner hub's browse cue (tv/banner-hub.js): a tab on top of the banner
+   while ◀▶ browse. Away from the playing channel it turns the accent colour
+   and says PREVIEW, so a browsed banner never looks like a tune. */
+.banner-browse-cue {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: 6px;
+  padding: 4px 10px;
+  background: var(--surface-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted, var(--text));
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 1.5px;
+  white-space: nowrap;
+}
+.banner-browse-cue.is-away { background: var(--accent); border-color: var(--accent); color: #111; }

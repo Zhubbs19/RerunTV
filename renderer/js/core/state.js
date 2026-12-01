@@ -246,6 +246,8 @@ export const S = {
   // S.timeOffsetMs back to 0 on the way out, so a chosen preview date/time
   // never leaks into normal live playback afterward.
   setupPreviewActive: false,
+  // The TV window is showing a preview the desk setup window asked for (docs/design/16).
+  deskPreviewActive: false,
   // Plugin-owned runtime fields used to be declared here even though core
   // never read any of them — each now seeds its own on this shared object
   // from its own renderer.js top level instead, the same pattern
@@ -783,6 +785,12 @@ export function getHostRevision() {
  * @returns {boolean} True when commands were applied.
  */
 export function applyHostUpdate(update) {
+  // Another client saved a whole config (the desk setup window's DONE flush, an
+  // import): no commands to apply, so take the host copy. Our own echo is ignored.
+  if (update && update.resync) {
+    if (update.client && update.client !== clientId) resyncFromHost('host-resync');
+    return false;
+  }
   if (!update || !Number.isInteger(update.revision) || update.revision <= hostRevision) return false;
   // This client's own batch, coming back around. It was applied optimistically
   // before it was ever sent, and not every command is idempotent — an

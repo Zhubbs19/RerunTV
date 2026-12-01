@@ -31,6 +31,7 @@ import {
 } from '../remote/input.js';
 import { createRemoteProfile } from '../remote/profile.js';
 import { S } from '../core/state.js';
+import { sfxRemoteBeep } from '../core/audio.js';
 import { KEY_ACTIONS } from '../core/keymap.js';
 import { gamepadSettings } from './gamepad.js';
 import { closeTimeMachine, enterTimeMachine, exitTimeMachine, returnToLive, scrubProgramBoundary, scrubStep } from '../playback/timemachine.js';
@@ -39,7 +40,7 @@ import { isTvMode, onUsageModeChange } from './usage-mode.js';
 import { isVirtualChannel, triggerVirtualChannelAction, virtualChannelHandlesActions } from '../playback/virtual.js';
 import { bannerHubOpen, bannerKey, openBannerHub } from './banner-hub.js';
 import { moveFocusSpatially, registerModal, topModal } from '../ui/focus.js';
-import { REMOTE_NAV_CLASS, installSetupNav, remoteOnSetup, reportPickerContext, setupShowing } from './setup-nav.js';
+import { REMOTE_NAV_CLASS, installSetupNav, markRemoteNav, remoteOnSetup, reportPickerContext, setupShowing } from './setup-nav.js';
 import { registerOverlaySurface } from '../display/overlay-signal.js';
 import { currentUiMode } from '../cable-guide/mode.js';
 import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
@@ -431,6 +432,7 @@ function setupKeyCapture(event) {
   if (typing && remoteKey === 'ok' && performance.now() - lastTypedAt < TYPING_WINDOW_MS) return;
   if (!remoteOnSetupScreen(remoteKey)) return;
   noteRemoteKey(remoteKey);
+  sfxRemoteBeep(remoteKey, !!event.repeat);
   event.preventDefault();
   event.stopPropagation();
 }
@@ -449,6 +451,7 @@ export function routeKeydown(event) {
   const remoteKey = resolveRemoteKey(raw, normalizeKey(event));
   if (!remoteKey) return false;
   noteRemoteKey(remoteKey);
+  sfxRemoteBeep(remoteKey, !!event.repeat);
   const context = currentContext();
   if (context === 'none') return false;
   // The exit prompt is modal: keys it doesn't use must not reach live TV behind it.
@@ -608,6 +611,9 @@ function nativeInput(evt) {
 function pressRemoteKey(remoteKey, { repeat = false, longPress: held = false } = {}) {
   const evt = { repeat, longPress: held };
   noteRemoteKey(remoteKey);
+  sfxRemoteBeep(remoteKey, repeat);
+  // A remote is driving: focus shows its ring and flash everywhere (overlays.css).
+  markRemoteNav();
   // The setup screen: tv/setup-nav.js moves around it, changes its controls,
   // and Back climbs out a step at a time (docs/design/15). A dialog over it
   // keeps the dialog context below, where Back cancels it.
@@ -757,6 +763,9 @@ export function gamepadInput(evt) {
   const override = profile.overrideFor(rawKeyId(raw));
   let remoteKey = override || automatic;
   if (raw.action === 'up') return remoteKey && endHold(remoteKey) ? 'handled' : 'ignored';
+  // A controller is driving: focus shows its ring and flash everywhere (overlays.css).
+  markRemoteNav();
+  if (remoteKey) sfxRemoteBeep(remoteKey, raw.repeat);
 
   // The time machine: B closes it and keeps watching from the earlier time;
   // Back to live (View) closes it at live. A remote's Back still goes live.

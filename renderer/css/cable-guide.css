@@ -1451,6 +1451,14 @@ html[data-ui="cable-guide"] .time-calendar-box :is(.btn, button):is(:focus-visib
   outline: none;
 }
 
+/* The picked day and time while focus is elsewhere (on GO, say): a solid rim
+   in the highlight colour, so the date being jumped to never looks like any
+   other day. Focus keeps the fill above. */
+html[data-ui="cable-guide"] .time-calendar-box :is(.time-calendar-day, .time-calendar-time).is-selected:not(:focus-visible, :focus) {
+  box-shadow: inset 0 0 0 .2em var(--cg-hilite), var(--cg-lift);
+  color: var(--cg-hilite);
+}
+
 /* The day's schedule: guide cells, the chosen program in the focus fill,
    special programming marked in the highlight colour. */
 html[data-ui="cable-guide"] .time-calendar-box button.time-calendar-program {
@@ -2335,3 +2343,85 @@ html[data-ui="cable-guide"] #setup-screen .setup-nav .setup-help-btn {
 /* The flow canvas scrolls sideways: its scrollbar stays visible (the layout
    hides scrollbars elsewhere), or the steps past the edge look cut off. */
 html[data-ui="cable-guide"] #setup-screen .flow-timeline-canvas { scrollbar-width: thin; scrollbar-color: var(--cg-hilite) transparent; }
+
+/* Time machine Go To on a guide page (playback/time-calendar.js openCouchGoTo):
+   the page's bar, then ‹ value › rows with their name in the channel column's
+   colour, as Listings by Channel draws time | title. */
+html[data-ui="cable-guide"] .cg-page-goto .tg-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2.35em;
+  bottom: 2.2em;
+  display: grid;
+  align-content: start;
+  gap: .25em;
+}
+html[data-ui="cable-guide"] .cg-page-goto .tg-row {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr);
+  align-items: stretch;
+  height: 2.2em;
+  padding: 0;
+  border: 0;
+  border-radius: var(--cg-radius);
+  background: var(--cg-sheen), var(--cg-cell);
+  box-shadow: none;
+  color: var(--cg-cell-text);
+  font: inherit;
+  font-size: 1.2em;
+  text-align: left;
+  text-shadow: var(--cg-text-shadow);
+}
+html[data-ui="cable-guide"] .cg-page-goto .tg-label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 .6em;
+  background: var(--cg-sheen), var(--cg-chcol);
+  color: var(--cg-chcol-text);
+  letter-spacing: .04em;
+  text-shadow: none;
+}
+html[data-ui="cable-guide"] .cg-page-goto .tg-value { display: flex; align-items: center; gap: .5em; min-width: 0; padding: 0 .6em; }
+html[data-ui="cable-guide"] .cg-page-goto .tg-text { flex: 1 1 auto; min-width: 0; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+html[data-ui="cable-guide"] .cg-page-goto .tg-arrow { opacity: .4; }
+html[data-ui="cable-guide"] .cg-page-goto .tg-row:focus {
+  outline: none;
+  background: var(--cg-focus-sheen), var(--cg-focus);
+  box-shadow: var(--cg-focus-glow);
+  color: var(--cg-focus-text);
+  text-shadow: none;
+}
+html[data-ui="cable-guide"] .cg-page-goto .tg-row:focus .tg-arrow { opacity: 1; }
+html[data-ui="cable-guide"] .cg-page-goto .tg-row.is-go:not(:focus) { color: var(--cg-hilite); }
+html[data-ui="cable-guide"] .cg-page-goto .tg-row.is-go .tg-value { justify-content: center; }
+html[data-ui="cable-guide"] .cg-page-goto .tg-row.is-special .tg-text::after { content: ' ★'; color: var(--cg-hilite); }
+html[data-ui="cable-guide"] .cg-page-goto .tg-row.is-special:focus .tg-text::after { color: inherit; }
+html[data-ui="cable-guide"] .cg-page-goto .tg-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  color: var(--cg-text-dim);
+  font-size: .9em;
+  letter-spacing: .04em;
+  text-align: center;
+}
+
+/* The banner hub's browse cue over the Flip Bar: a tab in the time row's
+   colour, the highlight colour once the banner shows another channel. */
+html[data-ui="cable-guide"] .banner-browse-cue {
+  left: 2.9em;
+  margin-bottom: .3em;
+  padding: .2em .7em;
+  border: 0;
+  border-radius: var(--cg-radius);
+  background: var(--cg-sheen), var(--cg-timerow);
+  color: var(--cg-text);
+  font-family: var(--cg-font);
+  font-size: 1.45em;
+  letter-spacing: .04em;
+  text-shadow: var(--cg-text-shadow);
+}
+html[data-ui="cable-guide"] .banner-browse-cue.is-away { background: var(--cg-focus-sheen), var(--cg-focus); color: var(--cg-focus-text); text-shadow: none; }

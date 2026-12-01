@@ -221,6 +221,22 @@ identity theme, leaves it legacy. New installs start on `cable-guide-hd-15`.
 - **Compare with reference screens.** Every cable-guide screen is checked side by side with
   screenshots of the real boxes before it is called done.
 
+## Two windows: the TV and the desk setup window (docs/design/16)
+
+With Picture & Sound › Screen › "Setup on the desk monitor" on, setup opens in a second window
+(`main/ui/desk-setup.js`, the same bundle at `index.html?role=desk`) while the TV window keeps playing.
+
+- **`getMainWindow()` still means the TV window.** Something that answers what a person just did (a
+  dialog, the picker) uses `getActiveWindow()`. Something setup listens to goes through
+  `sendToAppWindows()`. TV-window controls (fullscreen, UI scale, aspect lock) ignore
+  `fromDeskWindow(event)`. All of these are in `main/config/window-ref.js`.
+- **The desk window is just another config-host client.** Its edits are command batches like any
+  window's. A whole-config save broadcasts `{ resync: true, client }` and the other windows resync.
+- **`window.__deskSetup`** is set in `browser-api-shim.js` before any module runs. Background jobs check
+  `isBackgroundOwner()` (`core/util.js`), not `window.__isViewer`, so none runs twice.
+- **Leave setup with `leaveSetupScreen()`, preview with `previewOnTv()`** (app.js), never a bare
+  `showTvScreen()` from a setup action: in the desk window those close it and send the preview to the TV.
+
 ## Setup screen patterns
 
 - **Shell:** sidebar sections, a `#setup-content` scroll pane and a pinned status bar

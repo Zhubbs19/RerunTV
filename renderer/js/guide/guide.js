@@ -238,10 +238,7 @@ export function listReminders() {
  * @param {object} result A program search result `{ channel, entry, title }`.
  */
 export function showProgramInGuide(result) {
-  if (guideGrid.classList.contains('hidden')) {
-    S.guideDocked = false;
-    openGuideGrid();
-  }
+  if (guideGrid.classList.contains('hidden')) openGuideGrid({ full: true });
   jumpToProgramResult(result);
 }
 
@@ -508,12 +505,21 @@ export async function cycleGuideView() {
 if (guideViewBtnEl) guideViewBtnEl.addEventListener('click', () => { cycleGuideView(); });
 
 /**
- * Opens the guide grid at the current time and channel.
+ * Opens the guide grid at the current time and channel, as the mini guide or the
+ * full page per `display.guideOpensAs` (guideOpensFull).
  * Does nothing when there are no channels; the grid itself renders a task later.
+ * @param {object} [opts] Options.
+ * @param {boolean} [opts.full=false] Open the full page whatever the setting says (a search result).
  */
-export function openGuideGrid() {
+export function openGuideGrid({ full = false } = {}) {
   if (sortedChannels().length === 0) return;
-  if (guideGrid.classList.contains('hidden')) guidePreviouslyFocused = document.activeElement;
+  if (guideGrid.classList.contains('hidden')) {
+    guidePreviouslyFocused = document.activeElement;
+    // GUIDE opens as (On Screen › Guide): the full page on a TV, where it is
+    // the screen for browsing from the couch, the mini guide on a desk.
+    // FULL PAGE GUIDE / DOCK GUIDE still switch it while it is open.
+    S.guideDocked = !full && !guideOpensFull();
+  }
   sfxGuideToggle(true);
   clearTimeout(S.guideHideTimer);
   S.guideHideTimer = null;
@@ -612,6 +618,17 @@ export function closeGuideGrid() {
   } else {
     finish();
   }
+}
+
+/**
+ * Whether GUIDE opens the full page rather than the mini guide (`display.guideOpensAs`).
+ * @returns {boolean} True for the full page.
+ */
+function guideOpensFull() {
+  const pick = S.config.display && S.config.display.guideOpensAs;
+  if (pick === 'full') return true;
+  if (pick === 'mini') return false;
+  return isTvMode();
 }
 
 /**

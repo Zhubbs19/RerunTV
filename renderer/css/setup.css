@@ -6178,3 +6178,8 @@ html.remote-nav .setup-remote-hint { display: inline-block; min-width: 0; overfl
 #setup-screen .tagtaxonomy-category-badge { min-height: 24px; padding: 4px 10px; }
 #setup-screen .title-row > input[type="checkbox"] { width: 20px; height: 20px; margin: 2px; cursor: pointer; }
 #setup-screen .color-swatch { min-width: 24px; min-height: 24px; }
+
+/* Setup on the desk monitor (docs/design/16): the TV's own setup says when setup
+   is also open in the desk window (html.desk-setup-open, set from deskSetup:changed). */
+.setup-desk-note { display: none; margin-right: 12px; color: var(--accent); font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
+html.desk-setup-open:not(.desk-setup-window) .setup-desk-note { display: inline-block; }

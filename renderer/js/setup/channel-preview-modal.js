@@ -1,15 +1,14 @@
 // The PREVIEW and PREVIEW ON dialogs opened from the channel list and card.
 // Split out of channels.js; wires its listeners at import time.
-import { showTvScreen } from '../app.js';
+import { previewOnTv } from '../app.js';
 import { alertDialog } from './dialogs.js';
 import { Dialog } from '../ui/dialog.js';
 import { previewOnClient, refreshPersonalClients } from '../personal/state.js';
 import { parseChannelNumber } from '../core/channels.js';
 import {
-  previewBannerEl, previewModalBlockEl, previewModalCancelBtn, previewModalChannelLabelEl, previewModalDatetimeEl,
+  previewModalBlockEl, previewModalCancelBtn, previewModalChannelLabelEl, previewModalDatetimeEl,
   previewModalEl, previewModalGoBtn, previewModalNowBtn, previewModalQuickEl,
 } from '../core/dom.js';
-import { tuneToChannel } from '../playback/core.js';
 import { openTimeCalendar } from '../playback/time-calendar.js';
 import { blockPickerLabel } from './schedule.js';
 import { showScanStatus } from './util.js';
@@ -248,11 +247,7 @@ previewModalGoBtn.addEventListener('click', () => {
     alertDialog('That date/time isn\'t valid.');
     return;
   }
-  S.timeOffsetMs = targetMs - Date.now();
-  S.setupPreviewActive = true;
   closePreviewModal();
-  showTvScreen();
-  tuneToChannel(chNumber);
-  previewBannerEl.textContent = `SETUP PREVIEW — CH ${chNumber} @ ${formatPreviewBannerTime(targetMs)} — PRESS S TO RETURN`;
-  previewBannerEl.classList.remove('hidden');
+  // From the desk setup window this plays on the TV (docs/design/16).
+  previewOnTv({ channel: chNumber, atMs: targetMs, banner: `SETUP PREVIEW — CH ${chNumber} @ ${formatPreviewBannerTime(targetMs)} — PRESS S TO RETURN` });
 });

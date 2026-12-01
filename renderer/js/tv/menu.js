@@ -36,7 +36,7 @@ import {
 import { confirmPcShutdown, pcShutdownEnabled } from '../playback/pc-power.js';
 import { getClientId, MONTHS, S, WEEKDAYS, viewNow } from '../core/state.js';
 import { isPreviewingTvMode, isTvMode, setTvPreview, setUsageModePreference } from './usage-mode.js';
-import { commitEntry, cycleSapMode, pushDigit, recallQuickJump, saveQuickJump, showSetupScreen } from '../app.js';
+import { commitEntry, cycleSapMode, openSetupOnDesk, pushDigit, recallQuickJump, saveQuickJump, showSetupScreen } from '../app.js';
 import { subChannelsEnabled } from '../core/channels.js';
 import { tvSetupItems } from './setup.js';
 import { openLearnMode, openRemoteTest } from '../remote/test.js';
@@ -319,6 +319,10 @@ function tvRootItems() {
     section('SETUP', 'TV MENU · SETUP', () => [
       ...tvSetupItems(section),
       { label: 'OPEN FULL SETUP', run: () => showSetupScreen() },
+      // Setup on the desk monitor (docs/design/16): opens it there whatever
+      // "Open setup there from" says; the TV keeps playing.
+      ...(S.config.deskSetup && S.config.deskSetup.enabled
+        ? [{ label: 'SETUP ON THE DESK', run: () => openSetupOnDesk('button') }] : []),
     ]),
     section('SYSTEM', 'TV MENU · SYSTEM', () => [
       { label: 'SLEEP TIMER', keepOpen: true, run: () => cycleSleepTimer() },

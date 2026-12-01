@@ -89,8 +89,11 @@ const REPEATING = new Set(['up', 'down', 'left', 'right', 'volUp', 'volDown']);
 export const STICK_DEADZONE = 0.5;
 export const DEADZONE_MIN = 0.2;
 export const DEADZONE_MAX = 0.9;
-export const REPEAT_DELAY_MS = 400;
-export const REPEAT_RATE_MS = 120;
+// A held direction waits, then steps about six times a second: quick enough for
+// a long list, slow enough that each step reads on screen like a cable box's
+// cursor rather than skating past (120 ms felt too snappy from the couch).
+export const REPEAT_DELAY_MS = 450;
+export const REPEAT_RATE_MS = 160;
 
 /**
  * What a control does, given the saved assignments.

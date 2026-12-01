@@ -10,7 +10,7 @@ const { compareConfigs, configSummary } = require('./diff');
 const { migrateRenamedPlugins } = require('./renamed-plugins');
 const crypto = require('crypto');
 const { createChangeAnnouncer, createConfigHost, REMOTE_DENIED_SETTINGS } = require('./host');
-const { getMainWindow } = require('./window-ref');
+const { getAppWindows } = require('./window-ref');
 const { showOpenDialog, showSaveDialog } = require('../ui/pickers');
 const { atomicWriteFileSync } = require('../util/atomic-write');
 const { DB_FILE, DB_FILES, snapshotDb } = require('../util/db');
@@ -882,8 +882,9 @@ const configHost = createConfigHost({
   load: loadConfig,
   save: saveConfig,
   broadcast: (update) => {
-    const win = getMainWindow();
-    if (win && !win.isDestroyed()) win.webContents.send('config:applied', update);
+    // Every app window is a client of the host: the TV window and, when it is
+    // open, the desk setup window (docs/design/16).
+    getAppWindows().forEach((win) => win.webContents.send('config:applied', update));
     configAppliedListeners.forEach((listener) => {
       try { listener(update); } catch (e) { console.warn('[config-host] applied listener failed:', e.message); }
     });

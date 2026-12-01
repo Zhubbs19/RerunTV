@@ -6,7 +6,7 @@
 //
 // Desktop is unchanged: Enter still just flashes the banner.
 import { isHiddenForProfile } from '../personal/state.js';
-import { getChannel, sortedChannels } from '../core/channels.js';
+import { formatChannelNumber, getChannel, sortedChannels } from '../core/channels.js';
 import { guideOverlay, tvScreen } from '../core/dom.js';
 import { showGuideOverlay } from '../guide/guide.js';
 import { showDetailsOverlay } from './details.js';
@@ -82,7 +82,25 @@ function showFor(number) {
   clearTimeout(S.guideHideTimer);
   S.guideHideTimer = null;
   guideOverlay.classList.remove('hidden');
+  showBrowseCue(number);
   armIdleClose();
+}
+
+/**
+ * The strip over the banner while the hub is open. Browsing changes the banner
+ * but not the picture, so once it shows another channel the strip says which
+ * one is still playing and what OK does, the way a box's preview banner did.
+ * @param {number} number The channel the banner shows.
+ */
+function showBrowseCue(number) {
+  const cue = document.getElementById('banner-browse-cue');
+  if (!cue) return;
+  const away = number !== openedOn;
+  cue.classList.toggle('is-away', away);
+  cue.textContent = away
+    ? `PREVIEW · STILL WATCHING CH ${formatChannelNumber(openedOn)} · OK WATCH CH ${formatChannelNumber(number)}`
+    : '◀ ▶ BROWSE CHANNELS · ▼ OPTIONS';
+  cue.classList.remove('hidden');
 }
 
 /**
@@ -102,6 +120,8 @@ export function closeBannerHub() {
   browsing = null;
   openedOn = null;
   guideOverlay.classList.add('hidden');
+  const cue = document.getElementById('banner-browse-cue');
+  if (cue) cue.classList.add('hidden');
 }
 
 /**

@@ -1,7 +1,7 @@
 import { HOST_ONLY_SECTIONS, coerceSettingValue, remoteEditable, settingAtPath } from './core/settings-registry.js';
 import { S, setConfigNormalizer, viewNow, saveConfigNow, resetUndoBaseline, bumpConfigGeneration, POWER_ON_ANIM_MS, commitConfigPatch, commitInPlace, dispatch, canPlay } from './core/state.js';
 import { runConfigMigrations } from './core/config-schema.js';
-import { randomInterstitialId, getDisplayTitle, settingNumber } from './core/util.js';
+import { randomInterstitialId, getDisplayTitle, settingNumber, isBackgroundOwner } from './core/util.js';
 import {
   setupScreen, tvScreen, player, staticCanvas, crtContainer, crtToggleFlash, guideGrid, guideSearchEl,
   channelEntryEl, stationIdBarEl, triviaCardEl, channelFilterEl, shortcutsOverlayEl, detailsOverlayEl,
@@ -557,7 +557,9 @@ installFilePicker();
 installTvSuggestion(() => document.documentElement.dataset.mode || 'desktop');
 // Phase E platforms (docs/design/01): game controllers anywhere, and a
 // Samsung/LG TV browser's key registration and standby-on-hide.
-installGamepad({ send: gamepadInput, settings: () => gamepadSettings(S.config) });
+// Not in the desk setup window (docs/design/16): that is the mouse-and-keyboard
+// window, and a controller press belongs to the TV.
+if (!window.__deskSetup) installGamepad({ send: gamepadInput, settings: () => gamepadSettings(S.config) });
 // Hints show the controller's buttons while it is the last thing used.
 installPadGlyphs({ config: () => S.config });
 installTvPlatform(window, document, {
@@ -567,7 +569,106 @@ installTvPlatform(window, document, {
 // An explicit route back to live TV for remote clients. Escape remains a
 // context-sensitive "back" key inside Setup, so overloading it as an exit
 // would make text fields, dialogs, and nested setup panels unpredictable.
-window.addEventListener('reruntv:watch-tv', () => showTvScreen());
+window.addEventListener('reruntv:watch-tv', () => leaveSetupScreen());
+
+/**
+ * Leaves setup: back to live TV, or in the desk setup window (docs/design/16)
+ * closes that window, since the TV is already playing on its own screen.
+ * @returns {Promise<void>}
+ */
+export async function leaveSetupScreen() {
+  if (window.__deskSetup) {
+    if (window.api && window.api.deskSetupClose) await window.api.deskSetupClose();
+    return;
+  }
+  await showTvScreen();
+}
+
+/**
+ * A setup preview (PREVIEW, ON AIR's Watch from here, AIR CHECK's force on TV):
+ * channel `channel` at `atMs` with a banner. From the desk setup window it plays
+ * on the TV window instead (docs/design/16); `then` runs on whichever window plays it.
+ * @param {object} req The preview.
+ * @param {number} req.channel The channel number.
+ * @param {number} req.atMs The moment to preview, epoch ms.
+ * @param {string} [req.banner] The preview banner's text, or '' for none.
+ * @param {?string} [req.interstitialId] An interstitial to force on once tuned (AIR CHECK).
+ * @returns {Promise<boolean>} True when it played here, false when it went to the TV.
+ */
+export async function previewOnTv({ channel, atMs, banner = '', interstitialId = null }) {
+  if (window.__deskSetup && window.api && window.api.deskPreview) {
+    await window.api.deskPreview({ channel, atMs, banner, interstitialId });
+    return false;
+  }
+  // Date.now() is the deliberate real-time reference the offset is measured from.
+  S.timeOffsetMs = atMs - Date.now();
+  S.setupPreviewActive = true;
+  await showTvScreen();
+  await tuneToChannel(channel);
+  if (banner) {
+    previewBannerEl.textContent = banner;
+    previewBannerEl.classList.remove('hidden');
+  }
+  if (interstitialId) {
+    const ch = (S.config.channels || []).find((c) => c.number === channel);
+    const entry = ((S.config.interstitials && S.config.interstitials.pool) || []).find((item) => item.id === interstitialId);
+    if (ch && entry) {
+      const { forceInterstitialPreview } = await import('./playback/breaks.js');
+      forceInterstitialPreview(ch, entry);
+    }
+  }
+  return true;
+}
+
+// The TV window plays a preview the desk setup window asked for. With setup
+// open on the TV as well, it stays in setup: the desk is where it was asked.
+if (!window.__deskSetup && window.api && window.api.onDeskPreview) {
+  window.api.onDeskPreview((req) => {
+    if (!req || S.isSetupOpen) return;
+    const banner = `${(req.banner || `SETUP PREVIEW — CH ${req.channel}`).replace(/ — PRESS S TO RETURN$/, '')} — FROM THE DESK · PRESS S FOR LIVE`;
+    previewOnTv({ channel: req.channel, atMs: req.atMs != null ? req.atMs : Date.now(), banner, interstitialId: req.interstitialId })
+      .then(() => { S.deskPreviewActive = true; })
+      .catch(() => {});
+  });
+  // When the desk window closes: keep watching, or end its preview and go back to live.
+  if (window.api.onDeskSetupChanged) {
+    window.api.onDeskSetupChanged((status) => {
+      document.documentElement.classList.toggle('desk-setup-open', !!(status && status.open));
+      const onClose = S.config.deskSetup && S.config.deskSetup.onClose;
+      if (status && !status.open && onClose === 'live' && S.deskPreviewActive) endDeskPreview();
+    });
+  }
+}
+
+/**
+ * Opens setup in the desk setup window when "Setup on the desk monitor" is on
+ * and "Open setup there from" allows it (docs/design/16).
+ * @param {string} [via='auto'] `auto` (S, a menu, the setup button) or `button` (SETUP ON THE DESK, always allowed).
+ * @returns {Promise<boolean>} True when the desk window opened (or came forward).
+ */
+export async function openSetupOnDesk(via = 'auto') {
+  const desk = S.config.deskSetup || {};
+  if (!desk.enabled || !window.api || !window.api.deskSetupOpen) return false;
+  const from = desk.openFrom || 'keyboard';
+  if (via !== 'button') {
+    if (from === 'button') return false;
+    // A remote or controller in hand (TV mode, or one just pressed) keeps setup on the TV.
+    if (from === 'keyboard' && (isTvMode() || document.documentElement.classList.contains(REMOTE_NAV_CLASS))) return false;
+  }
+  const result = await Promise.resolve(window.api.deskSetupOpen()).catch(() => null);
+  return !!(result && result.ok);
+}
+
+/**
+ * Ends a preview the desk setup window started on the TV and goes back to live,
+ * on the channel the preview tuned.
+ */
+function endDeskPreview() {
+  S.deskPreviewActive = false;
+  S.setupPreviewActive = false;
+  previewBannerEl.classList.add('hidden');
+  returnToLive();
+}
 // Universal remote: every button press the phone page sends arrives here as
 // {key, shift} and is fed through the exact same handler real keystrokes
 // use — digit-entry buffering, guide-grid interception, wake-on-any-key,
@@ -986,6 +1087,12 @@ guideSearchEl.addEventListener('input', () => {
  * @returns {Promise<void>}
  */
 export async function showSetupScreen() {
+  // S during a preview the desk window started ends it (back to live) instead of
+  // opening setup here; setup is already open on the desk.
+  if (S.deskPreviewActive && !window.__deskSetup) { endDeskPreview(); return; }
+  // Setup on the desk monitor (docs/design/16): from a keyboard and mouse (by
+  // default) it opens in the desk window and the TV keeps playing.
+  if (!window.__deskSetup && !window.__isViewer && !S.isSetupOpen && await openSetupOnDesk('auto')) return;
   if (!S.config.channels || S.config.channels.length === 0) {
     try {
       const fresh = await window.api.loadConfig();
@@ -1587,34 +1694,46 @@ async function init() {
   resetUndoBaseline();
   applyHintBarState();
   applyKeyHints();
-  askAboutDisplaySizes();
+  // The desk setup window (docs/design/16) is only setup: the TV window owns the
+  // display prompts, the update notice, the drift watchdog, media keys, the
+  // companion pushes and the wake lock.
+  const tvOwner = !window.__deskSetup;
+  if (tvOwner) askAboutDisplaySizes();
   // Any plugin's own periodic/self-starting behavior (a random-alert
   // schedule, a poll loop, etc.) self-starts from its own module top-level
   // code once loadPlugins()'s dynamic imports resolve, rather than being
   // kicked off from here.
-  initUpdateNotice();
+  if (tvOwner) initUpdateNotice();
   initLibrarySync();
   // Runs on a viewer too: a LAN viewer resolves the same schedule against
   // the same clock and can drift for exactly the same reasons (its device
   // sleeping, a slow stream off the host), so it wants the same correction.
-  startScheduleDriftWatchdog();
+  if (tvOwner) startScheduleDriftWatchdog();
   // Media keys on a keyboard and the OS now-playing overlay, mapped to
   // channel up/down — the honest equivalent of next/previous track on a box
   // with no tracks. See initMediaSession (playback-broadcast-fx.js).
-  initMediaSession((delta) => changeChannel(delta));
-  // Host only — a viewer has no companion server listening for these.
-  if (!window.__isViewer) startCompanionLineupPushes();
+  if (tvOwner) initMediaSession((delta) => changeChannel(delta));
+  // Host only — a viewer has no companion server listening for these, and the
+  // desk window leaves them to the TV window.
+  if (isBackgroundOwner()) startCompanionLineupPushes();
   // The set boots powered on, so claim the wake lock now rather than waiting
   // for the first powerOn() — which only ever fires on a transition out of
   // standby and would otherwise never run at all in a normal session.
-  applyDisplayWakeLock();
+  if (tvOwner) applyDisplayWakeLock();
 
   // A LAN viewer (browser-api-shim.js, window.__isViewer) always boots
   // straight to live playback — there's no first-run "add a channel" setup
   // flow on a read-only device, and Setup being reachable at all there is
   // just for looking, not editing (every window.api setup/save method is a
   // no-op in that shim).
-  if (window.__controlClient) {
+  if (window.__deskSetup) {
+    // The desk setup window (docs/design/16): DONE closes it, the TV is already playing.
+    const done = document.getElementById('done-btn');
+    if (done) { done.textContent = 'CLOSE'; done.title = 'Close the desk setup window (Ctrl+Enter)'; }
+    document.documentElement.classList.add('desk-setup-window');
+    document.title = 'RerunTV Setup';
+  }
+  if (window.__controlClient || window.__deskSetup) {
     // The LAN control panel (docs/design/06 §3): the setup shell, and nothing
     // playing. Same bundle as the viewer, but it boots to the editor and never
     // auto-tunes — the point of it is to change the lineup from another room,
@@ -1668,7 +1787,7 @@ async function init() {
     // a TV that's still off at boot puts it straight back in standby.
     await showTvScreen();
   }
-  if (!window.__isViewer && !window.__controlClient) { installTvScreen(); installPcPower(); }
+  if (isBackgroundOwner() && !window.__controlClient) { installTvScreen(); installPcPower(); }
 }
 
 // Keeps a LAN viewer's channel/block/interstitial data in sync with edits

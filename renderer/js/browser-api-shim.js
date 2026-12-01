@@ -14,6 +14,11 @@
 // immediately when the parser reaches it, so window.api/window.__isViewer
 // are guaranteed to exist before any of app.js's imports run.
 (function () {
+  // The desk setup window (docs/design/16): the same bundle loaded with
+  // ?role=desk boots straight into setup and owns no background jobs. Set here,
+  // in the classic script that runs before any module, because some modules
+  // check it as they load.
+  window.__deskSetup = /(?:^|[?&])role=desk(?:&|$)/.test(window.location.search);
   if (window.api) return; // Electron's preload already provided the real one
   const contract = window.RCBApiContract;
   if (!contract) throw new Error('window.api contract must load before browser-api-shim.js');

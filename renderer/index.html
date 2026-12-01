@@ -1068,6 +1068,15 @@
               <div class="setting-row-control"><input type="number" id="sleep-fade-seconds" min="5" max="120" step="5" value="25"> <span class="setting-row-unit">s</span></div>
               <p class="setting-row-help">How long the sound fades out before the sleep timer turns the TV off.</p>
             </div>
+<div class="setting-row" data-setting="remote-beep" data-synonyms="beep click remote button press feedback sound controller">
+              <label class="setting-row-label" for="remote-beep">Remote button sound</label>
+              <div class="setting-row-control"><select id="remote-beep">
+                <option value="off">Off</option>
+                <option value="beep">Beep</option>
+                <option value="click">Click</option>
+              </select></div>
+              <p class="setting-row-help">A short beep or click each time a remote or controller button is pressed, as some cable boxes made. Channel and volume buttons keep their own sounds.</p>
+            </div>
 <div class="setting-row" data-setting="daypart-chime">
               <label class="setting-row-label" for="daypart-chime-enabled">Daypart chime</label>
               <div class="setting-row-control"><input type="checkbox" id="daypart-chime-enabled"></div>
@@ -1087,6 +1096,38 @@
               <label class="setting-row-label" for="screen-target-select">Show on screen</label>
               <div class="setting-row-control"><select id="screen-target-select"></select></div>
               <p class="setting-row-help" id="screen-target-help">RerunTV opens on this screen, and goes back to it when it reconnects, like after the TV wakes up.</p>
+            </div>
+            <div class="setting-row" data-setting="desk-setup-enabled" data-synonyms="desk monitor second window setup pc computer screen configure while watching">
+              <label class="setting-row-label" for="desk-setup-enabled">Setup on the desk monitor</label>
+              <div class="setting-row-control"><input type="checkbox" id="desk-setup-enabled"></div>
+              <p class="setting-row-help" id="desk-setup-enabled-help">Open setup in its own window on the computer’s screen while the TV keeps playing. Needs a second screen.</p>
+            </div>
+            <div class="setting-row" data-setting="desk-setup-screen" data-depends-on="desk-setup-enabled" data-synonyms="desk monitor screen display which second">
+              <label class="setting-row-label" for="desk-setup-screen">Desk monitor</label>
+              <div class="setting-row-control"><select id="desk-setup-screen"><option value="auto">AUTOMATIC</option></select></div>
+              <p class="setting-row-help">The screen the setup window opens on. Automatic picks a screen that isn’t the TV’s.</p>
+            </div>
+            <div class="setting-row" data-setting="desk-setup-open-from" data-depends-on="desk-setup-enabled" data-synonyms="desk setup remote keyboard mouse open">
+              <label class="setting-row-label" for="desk-setup-open-from">Open setup there from</label>
+              <div class="setting-row-control"><select id="desk-setup-open-from">
+                <option value="keyboard">KEYBOARD AND MOUSE ONLY</option>
+                <option value="everything">EVERYTHING</option>
+                <option value="button">ONLY THE SETUP ON THE DESK BUTTON</option>
+              </select></div>
+              <p class="setting-row-help">With keyboard and mouse only, a remote or controller still opens setup on the TV.</p>
+            </div>
+            <div class="setting-row" data-setting="desk-setup-at-launch" data-depends-on="desk-setup-enabled" data-synonyms="desk setup launch start open automatically">
+              <label class="setting-row-label" for="desk-setup-at-launch">Open it when RerunTV starts</label>
+              <div class="setting-row-control"><input type="checkbox" id="desk-setup-at-launch"></div>
+              <p class="setting-row-help">Open the desk setup window as soon as RerunTV starts, beside the TV.</p>
+            </div>
+            <div class="setting-row" data-setting="desk-setup-on-close" data-depends-on="desk-setup-enabled" data-synonyms="desk setup close preview live return">
+              <label class="setting-row-label" for="desk-setup-on-close">When the desk window closes</label>
+              <div class="setting-row-control"><select id="desk-setup-on-close">
+                <option value="stay">KEEP WATCHING</option>
+                <option value="live">RETURN THE TV TO LIVE</option>
+              </select></div>
+              <p class="setting-row-help">Keep the TV on whatever it is showing, or end a preview the desk started and go back to live.</p>
             </div>
             <div class="setting-row" data-setting="tv-mode-screen" data-synonyms="tv mode remote layout couch second screen hdmi">
               <label class="setting-row-label" for="tv-mode-screen-select">TV mode on</label>
@@ -1470,6 +1511,15 @@
               <label class="setting-row-label" for="guide-specials-top-enabled">Special channels at the top</label>
               <div class="setting-row-control"><input type="checkbox" id="guide-specials-top-enabled"></div>
               <p class="setting-row-help">List plugin channels above the lineup instead of in number order.</p>
+            </div>
+            <div class="setting-row" data-setting="guide-opens-as" data-synonyms="guide full page mini guide docked listings grid rows couch">
+              <label class="setting-row-label" for="guide-opens-as">GUIDE opens as</label>
+              <div class="setting-row-control"><select id="guide-opens-as">
+                <option value="auto">Automatic</option>
+                <option value="mini">Mini guide</option>
+                <option value="full">Full page</option>
+              </select></div>
+              <p class="setting-row-help">The mini guide over the picture, or the full page of listings with the picture in a corner. Automatic opens the full page on a TV and the mini guide on a desk.</p>
             </div>
             <div class="setting-row" data-setting="guide-live-preview" data-synonyms="picture in picture pip preview">
               <label class="setting-row-label" for="guide-live-preview-enabled">Live picture in the full guide</label>
@@ -2324,6 +2374,7 @@
           <span class="setup-status-spacer"></span>
           <!-- What the remote's buttons do on the focused control (tv/setup-nav.js); shown only while a remote drives setup. -->
           <span id="setup-remote-hint" class="setup-remote-hint" aria-hidden="true"></span>
+          <span class="setup-desk-note">SETUP IS ALSO OPEN ON THE DESK MONITOR</span>
           <button id="done-btn" class="btn btn-primary" title="Back to live TV (Ctrl+Enter)">START WATCHING &#9654;</button>
         </div>
       </div>
@@ -2849,6 +2900,8 @@
         <div class="guide-bar" data-slot="guide-progress"><div class="guide-bar-fill" id="guide-bar-fill" data-slot="guide-progress-fill"></div></div>
       </div>
       <div class="guide-mute hidden" id="guide-mute">MUTED</div>
+      <!-- The banner hub's browse cue (tv/banner-hub.js): which channel is still playing, and what OK does. -->
+      <div class="banner-browse-cue hidden" id="banner-browse-cue" aria-live="polite"></div>
       <!-- The Flip Bar: the banner on the cable-guide layout only (cable-guide.css). -->
       <div class="cg-flip">
         <div class="cg-flip-top">

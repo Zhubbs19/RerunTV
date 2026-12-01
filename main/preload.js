@@ -153,6 +153,15 @@ contextBridge.exposeInMainWorld('api', {
   onPickerOpen: (cb) => ipcRenderer.on('picker:open', (event, request) => cb(request)),
   pickerAck: (id) => ipcRenderer.send('picker:ack', id),
   pickerResult: (id, answer) => ipcRenderer.send('picker:result', id, answer),
+  // Setup on the desk monitor (docs/design/16, main/ui/desk-setup.js): open or
+  // close the desk window, whether one is open, and a desk window's preview,
+  // which main hands to the TV window.
+  deskSetupOpen: () => ipcRenderer.invoke('deskSetup:open'),
+  deskSetupClose: () => ipcRenderer.invoke('deskSetup:close'),
+  deskSetupStatus: () => ipcRenderer.invoke('deskSetup:status'),
+  onDeskSetupChanged: (cb) => ipcRenderer.on('deskSetup:changed', (event, status) => cb(status)),
+  deskPreview: (request) => ipcRenderer.invoke('deskSetup:preview', request),
+  onDeskPreview: (cb) => ipcRenderer.on('deskSetup:preview', (event, request) => cb(request)),
   // Fires with { id, label } whenever the window ends up on a different
   // screen, for "TV mode on" (usage-mode.js).
   onScreenChange: (cb) => ipcRenderer.on('window:screenChanged', (event, ref) => cb(ref)),

@@ -490,6 +490,9 @@ function finishStartupUpdate(installing) {
 function sendStatus(getMainWindow, payload) {
   const win = getMainWindow();
   if (win && !win.isDestroyed()) win.webContents.send('updates:status', payload);
+  // The Updates panel can be open in the desk setup window too (docs/design/16).
+  const desk = require('../config/window-ref').getDeskWindow();
+  if (desk && desk !== win && !desk.webContents.isDestroyed()) desk.webContents.send('updates:status', payload);
 }
 
 const GITHUB_OWNER = 'Zhubbs19';

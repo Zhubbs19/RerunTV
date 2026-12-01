@@ -22,8 +22,9 @@ import { Menu } from '../ui/menu.js';
 import { openChoicePicker, openColorPicker, openDateTimePicker } from '../ui/tv-pickers.js';
 import { LONG_SELECT, backStep, setupHint, stepInputValue, toDateTimeLocal, zoneExit } from './setup-nav-model.js';
 
-// html class while a remote is driving the setup screen: shows the focus ring
-// and the hint line. The mouse clears it (tv/input.js).
+// html class while a remote or controller is driving: on the setup screen it shows
+// the focus ring and the hint line, and everywhere the focus flash
+// (overlays.css). The mouse clears it (tv/input.js).
 export const REMOTE_NAV_CLASS = 'remote-nav';
 
 const DIRECTIONS = new Set(['up', 'down', 'left', 'right']);

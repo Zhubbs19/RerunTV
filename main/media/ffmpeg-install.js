@@ -207,11 +207,16 @@ async function installFfmpeg(onProgress) {
 function registerFfmpegInstallIpc(ipcMain, { getMainWindow }) {
   ipcMain.handle('ffmpeg:installInfo', () => getPlatformInstallInfo());
   let installInFlight = false;
-  ipcMain.handle('ffmpeg:install', async () => {
+  ipcMain.handle('ffmpeg:install', async (event) => {
     if (installInFlight) return { error: 'An ffmpeg install is already running.' };
     installInFlight = true;
+    // Progress goes to the window that asked (the TV or the desk setup window).
+    const target = event && event.sender;
     const win = getMainWindow();
-    const sendProgress = (data) => { if (win && !win.isDestroyed()) win.webContents.send('ffmpeg:installProgress', data); };
+    const sendProgress = (data) => {
+      if (target && !target.isDestroyed()) target.send('ffmpeg:installProgress', data);
+      else if (win && !win.isDestroyed()) win.webContents.send('ffmpeg:installProgress', data);
+    };
     try {
       const installedPath = await installFfmpeg(sendProgress);
       return { path: installedPath };

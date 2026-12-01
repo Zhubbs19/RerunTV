@@ -4,6 +4,16 @@ What changed in RerunTV, newest first. This is the list the app shows under HELP
 It is generated from `renderer/js/setup/help.js` by `node scripts/release-notes.js --changelog`, so edit it there.
 Each GitHub release lists the entries that are new since the release before it.
 
+## 2026-12-04
+
+- Setup can open on your computer’s own screen while the TV keeps playing. Switch on Setup on the desk monitor (PICTURE & SOUND › SCREEN) and S, the setup button or a menu opens setup in its own window on a screen that isn’t the TV’s. Changes show up on the TV as you make them, PREVIEW plays on the TV (press S there to go back to live), and CLOSE puts the window away. With a remote or controller in hand, setup still opens on the TV. Its settings choose the screen, what opens it, whether it opens when RerunTV starts, and whether closing it takes the TV back to live; the TV menu’s SETUP has a SETUP ON THE DESK button.
+- The time machine’s Go To works with a remote. With a remote or controller, PICK A DATE opens as a page of rows you change with ◀ ▶: the day, the hour, the program (◀ ▶ step from show to show, and ◀ first goes back to the start of the one you’re in) and the channel. CH ▲ or RB moves a month ahead, CH ▼ or LB a month back, and OK on any row goes there. On the HD and Classic skins it is a guide page with the live picture in the corner. With a mouse and keyboard the month calendar opens as before.
+- On the month calendar, moving with a remote picks the day as you go, so the schedule beside it is for the day you’re on; stepping onto a greyed day from the next or previous month turns the page, and OK on a day goes there. The picked day keeps a yellow outline once you move to the time or the GO button.
+- Moving around with a remote or controller is easier to follow: the spot you land on flashes for a moment, the way a cable box redraws its highlight, and holding a direction steps a little more slowly. On the plain themes the TV menu marks where you are with a solid bar.
+- Browsing channels in the banner (◀ ▶ after OK) now says so: a tab over the banner reads PREVIEW, which channel is still playing, and that OK switches to the one shown.
+- GUIDE opens as (GUIDE & TIME MACHINE › GUIDE, or the TV menu’s SETUP › GUIDE & ON SCREEN): Automatic opens the full page of listings on a TV, with more channels, the program’s description and the live picture in the corner, and the mini guide on a desk. You can pick either one.
+- Remote button sound (PICTURE & SOUND › SOUND): a short beep or click each time you press a remote or controller button, as some cable boxes made. Channel and volume buttons keep their own sounds. It is off unless you turn it on.
+
 ## 2026-12-03
 
 - The guide no longer gets stuck when a channel’s schedule block ends partway through a movie. ▶ used to stop at that point (on a holiday channel, the first night of its daily blocks) because the guide listed the movie the folder picked back up from where it would have started, on top of the block’s last show. It now starts at the block’s end in the guide, the program details and the channel’s ON AIR schedule.

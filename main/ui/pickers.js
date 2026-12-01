@@ -17,7 +17,7 @@
 //   windows  always the Windows dialog (the setting turned off)
 const { dialog, ipcMain } = require('electron');
 const path = require('path');
-const { getMainWindow } = require('../config/window-ref');
+const { getActiveWindow, isAppWindowContents } = require('../config/window-ref');
 
 // How long the window has to say it opened the picker before the Windows
 // dialog is used instead (a reloading or hung renderer must never strand a pick).
@@ -67,9 +67,19 @@ function toRequest(mode, options = {}) {
  * @returns {object} `{ showOpenDialog, showSaveDialog, setRemoteContext, handleResult, handleAck }`.
  */
 function createPickers({ getConfig, getBrowse = () => null, native = null }) {
-  const nativeOpen = native ? native.open : (opts) => dialog.showOpenDialog(getMainWindow(), opts);
-  const nativeSave = native ? native.save : (opts) => dialog.showSaveDialog(getMainWindow(), opts);
-  let remote = false;
+  // Dialogs and the picker go to the window the person is using (docs/design/16):
+  // the desk setup window when it has focus, else the TV window.
+  const nativeOpen = native ? native.open : (opts) => dialog.showOpenDialog(getActiveWindow(), opts);
+  const nativeSave = native ? native.save : (opts) => dialog.showSaveDialog(getActiveWindow(), opts);
+  // Whether a remote is in use, per window (the TV can be remote-driven while
+  // the desk window is at a mouse); `fallbackRemote` for a window that hasn't said.
+  let fallbackRemote = false;
+  const remoteByWindow = new Map();
+  const remoteNow = () => {
+    const win = getActiveWindow();
+    const id = win && !win.isDestroyed() ? win.webContents.id : null;
+    return id != null && remoteByWindow.has(id) ? remoteByWindow.get(id) : fallbackRemote;
+  };
   let nextId = 1;
   const pending = new Map();
 
@@ -103,7 +113,7 @@ function createPickers({ getConfig, getBrowse = () => null, native = null }) {
    * @returns {Promise<object>} The Electron-shaped result.
    */
   function viaWindow(mode, options) {
-    const win = getMainWindow();
+    const win = getActiveWindow();
     if (!win || win.isDestroyed()) return runNative(mode, options);
     const request = toRequest(mode, options);
     const browse = getBrowse();
@@ -133,7 +143,7 @@ function createPickers({ getConfig, getBrowse = () => null, native = null }) {
    */
   async function showOpenDialog(options = {}) {
     const pref = ((getConfig() || {}).controls || {}).filePicker || 'auto';
-    const result = choosePicker(pref, remote) === 'rerun' ? await viaWindow('open', options) : await runNative('open', options);
+    const result = choosePicker(pref, remoteNow()) === 'rerun' ? await viaWindow('open', options) : await runNative('open', options);
     rememberPick(toRequest('open', options), result);
     return result;
   }
@@ -145,7 +155,7 @@ function createPickers({ getConfig, getBrowse = () => null, native = null }) {
    */
   async function showSaveDialog(options = {}) {
     const pref = ((getConfig() || {}).controls || {}).filePicker || 'auto';
-    const result = choosePicker(pref, remote) === 'rerun' ? await viaWindow('save', options) : await runNative('save', options);
+    const result = choosePicker(pref, remoteNow()) === 'rerun' ? await viaWindow('save', options) : await runNative('save', options);
     rememberPick(toRequest('save', options), result);
     return result;
   }
@@ -178,7 +188,10 @@ function createPickers({ getConfig, getBrowse = () => null, native = null }) {
   return {
     showOpenDialog,
     showSaveDialog,
-    setRemoteContext: (value) => { remote = !!value; },
+    setRemoteContext: (value, windowId = null) => {
+      if (windowId == null) fallbackRemote = !!value;
+      else remoteByWindow.set(windowId, !!value);
+    },
     handleAck,
     handleResult,
   };
@@ -195,11 +208,8 @@ let instance = null;
  */
 function registerPickerIpc({ getConfig, getBrowse }) {
   instance = createPickers({ getConfig, getBrowse });
-  const fromWindow = (event) => {
-    const win = getMainWindow();
-    return !!win && !win.isDestroyed() && event.sender === win.webContents;
-  };
-  ipcMain.on('picker:context', (event, ctx) => { if (fromWindow(event)) instance.setRemoteContext(ctx && ctx.remote); });
+  const fromWindow = (event) => isAppWindowContents(event.sender);
+  ipcMain.on('picker:context', (event, ctx) => { if (fromWindow(event)) instance.setRemoteContext(ctx && ctx.remote, event.sender.id); });
   ipcMain.on('picker:ack', (event, id) => { if (fromWindow(event)) instance.handleAck(id); });
   ipcMain.on('picker:result', (event, id, answer) => { if (fromWindow(event)) instance.handleResult(id, answer); });
   ipcMain.handle('browse:places', (event) => (fromWindow(event) ? getBrowse().places() : []));
@@ -214,7 +224,7 @@ function registerPickerIpc({ getConfig, getBrowse }) {
  * @returns {Promise<{canceled: boolean, filePaths: string[]}>} The result.
  */
 function showOpenDialog(options) {
-  if (!instance) return dialog.showOpenDialog(getMainWindow(), options);
+  if (!instance) return dialog.showOpenDialog(getActiveWindow(), options);
   return instance.showOpenDialog(options);
 }
 
@@ -224,7 +234,7 @@ function showOpenDialog(options) {
  * @returns {Promise<{canceled: boolean, filePath?: string}>} The result.
  */
 function showSaveDialog(options) {
-  if (!instance) return dialog.showSaveDialog(getMainWindow(), options);
+  if (!instance) return dialog.showSaveDialog(getActiveWindow(), options);
   return instance.showSaveDialog(options);
 }
 

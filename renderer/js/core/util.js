@@ -345,6 +345,17 @@ export function foundCreditsLead(file, config) {
 }
 
 /**
+ * Whether this window runs the box's background jobs (DVR timers, curation,
+ * library sync, companion pushes): the TV window only, never a LAN viewer or
+ * the desk setup window (docs/design/16), so none of them runs twice.
+ * @returns {boolean} True in the TV window.
+ */
+export function isBackgroundOwner() {
+  if (typeof window === 'undefined') return true;
+  return !window.__isViewer && !window.__deskSetup;
+}
+
+/**
  * A feature config block (static-effect, test-pattern, ...) is "on" unless
  * it exists and explicitly says otherwise — no config at all still means
  * enabled (the feature's own default), same as a config block that exists

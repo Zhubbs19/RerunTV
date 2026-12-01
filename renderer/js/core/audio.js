@@ -186,6 +186,29 @@ export function sfxGuideToggle(opening) {
   playTone({ freq: opening ? 650 : 480, duration: 55, type: 'sine', gain: 0.1 });
 }
 
+// Buttons with a sound of their own: no extra beep on top.
+const OWN_SOUND_KEYS = new Set(['chUp', 'chDown', 'volUp', 'volDown', 'mute', 'power']);
+// When the last remote beep played (UI gesture timing), so one press reaching
+// two input paths (a controller's press and the remote router) beeps once.
+let lastBeepAt = -Infinity;
+/**
+ * The remote button sound (`display.remoteBeep`): a short square-wave beep or a
+ * relay click per press, as some cable boxes made. A held button stays quiet
+ * after its first press, and a custom BUTTON sound plays in its place.
+ * @param {string} remoteKey The RemoteKey pressed.
+ * @param {boolean} [repeat=false] True for a held button's repeat.
+ */
+export function sfxRemoteBeep(remoteKey, repeat = false) {
+  const kind = S.config && S.config.display && S.config.display.remoteBeep;
+  if (!kind || kind === 'off' || repeat || OWN_SOUND_KEYS.has(remoteKey)) return;
+  const now = performance.now();
+  if (now - lastBeepAt < 40) return;
+  lastBeepAt = now;
+  if (playConfiguredSound('button')) return;
+  if (kind === 'click') playNoiseBurst({ duration: 14, gain: 0.14, filterFreq: 2600 });
+  else playTone({ freq: 1180, duration: 30, type: 'square', gain: 0.045 });
+}
+
 /**
  * Dayparting transition chime — a short two-note sting when the schedule
  * crosses into a genuinely different block (see scheduleBlockBoundaryRetune,

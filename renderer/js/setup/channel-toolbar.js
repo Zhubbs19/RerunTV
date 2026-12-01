@@ -1,7 +1,7 @@
 // The CHANNELS tab toolbar and box-wide buttons: ADD CHANNEL, the list filter,
 // RESCAN ALL, config/settings export and import, DONE and restore-from-disk.
 // Split out of channels.js; wires its listeners at import time.
-import { applyConfigDefaults, showTvScreen } from '../app.js';
+import { applyConfigDefaults, leaveSetupScreen, showTvScreen } from '../app.js';
 import { mergeChannelPackage, normalizeChannelPackage } from '../library/channel-package.js';
 import { applySettingsBundle, buildSettingsBundle, readSettingsBundle } from '../library/settings-bundle.js';
 import { applyAspectMode, applyCrtState, applyHintBarState, applyPictureMode, applyVolume } from '../playback/power.js';
@@ -314,7 +314,8 @@ doneBtn.addEventListener('click', async () => {
     return;
   }
   resetUndoBaseline();
-  showTvScreen();
+  // Back to live TV, or closes the desk setup window (docs/design/16).
+  leaveSetupScreen();
 });
 
 const configRestoreAutoBtn = document.getElementById('config-restore-auto-btn');

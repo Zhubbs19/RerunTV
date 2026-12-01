@@ -98,6 +98,11 @@ function Copy-UserDataConfig {
     if (-not (Test-Path -LiteralPath (Join-Path $DestDir 'channels.json'))) {
         throw "Copy produced no channels.json in $DestDir - the source config did not come across."
     }
+    # A test must never be able to turn the PC off: a driver that pressed Back on live
+    # TV walked into the exit prompt and on to SHUT DOWN PC's countdown (2026-11-30).
+    $configPath = Join-Path $DestDir 'channels.json'
+    & node -e "const fs=require('fs');const p=process.argv[1];const c=JSON.parse(fs.readFileSync(p,'utf8'));c.pcPower=Object.assign({},c.pcPower,{enabled:false,shutDownWithBox:false});fs.writeFileSync(p,JSON.stringify(c,null,2));" $configPath
+    if ($LASTEXITCODE -ne 0) { throw "Could not switch PC shutdown off in the test copy ($configPath)." }
 }
 
 function Stop-OurElectronProcesses {
