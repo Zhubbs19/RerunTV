@@ -303,6 +303,10 @@ the guide also scrolls backward into the past.
 - **Household profiles and DVR** — per-person favorites, reminders, resume points and history;
   RECORD ONCE / RECORD SERIES from the guide with quota, keep and simulated-tuner limits; a
   shared watch session across screens; a PIN parental lock
+- **On Demand and DVR screens** — rent titles from your own library the way a cable box did
+  (pretend prices, nothing charged): movies and shows by category, per-channel premium shelves,
+  show packages, previews, and My Rentals with Resume and Restart, played on CH 1000 with pause
+  and skip. DVR screens list recordings, future recordings and Set a Recording
 - **Video Splicer** (LIBRARY › SPLICER) — cut a taped or ripped compilation into separate
   episode, commercial and bumper clips by finding black frames, silence, hard picture
   changes or a recurring logo card. A cut editor with a player and timeline lets you
