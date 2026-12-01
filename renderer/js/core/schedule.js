@@ -1240,6 +1240,15 @@ export function getChannelSchedule(ch, windowStart, windowEnd) {
     const source = resolveActiveSource(ch, segStart);
     const walked = walkSourceSchedule(source, segStart, segEnd);
     if (walked.truncated) truncated = true;
+    const prev = entries[entries.length - 1];
+    if (prev && walked.length && sameAiring(prev, walked[0])) {
+      // Both sides of the boundary air the same airing (a block handing over to a copy
+      // of itself): one program, not two.
+      prev.end = walked[0].end;
+      walked.shift();
+    } else {
+      clipToSourceStart(ch, walked, segStart, segStart > windowStart);
+    }
     entries.push(...walked);
     // A non-advancing boundary would spin to the cap; step past it instead.
     segStart = segEnd > segStart ? segEnd : windowEnd;
@@ -1256,3 +1265,54 @@ export function getChannelSchedule(ch, windowStart, windowEnd) {
 }
 
 const SAFETY_SEGMENTS = 30;
+
+// Two sources' walks of one airing agree on its start only to float noise (each walks
+// from its own anchor), so "same start" is within a millisecond.
+const SAME_AIRING_MS = 1;
+
+/**
+ * True when two entries are the same airing of the same file (same file, same start).
+ * @param {object} a A schedule entry.
+ * @param {object} b A schedule entry.
+ * @returns {boolean} Whether they are one airing.
+ */
+function sameAiring(a, b) {
+  const aStart = a.fileStart != null ? a.fileStart : a.start;
+  return !!(a.file && b.file && a.file.path === b.file.path && Math.abs(aStart - b.start) < SAME_AIRING_MS);
+}
+
+/**
+ * Starts a segment's first entry where its source took over, not where its file began.
+ * A source picked up mid-file (the folder resuming after a block) walks back to the file's
+ * real start, which lies inside the previous source's airtime: the entry overlapped the
+ * previous program, and the guide's ▶ jumped back into it and cycled there. The file's real
+ * start is kept as `fileStart` for anything that maps a time into the video.
+ * @param {object} ch The channel config.
+ * @param {Array<object>} walked The segment's entries, changed in place.
+ * @param {number} segStart Where the segment starts, in ms.
+ * @param {boolean} atBoundary True when segStart is itself a source change.
+ */
+function clipToSourceStart(ch, walked, segStart, atBoundary) {
+  const first = walked[0];
+  if (!first || !(first.start < segStart)) return;
+  let takeover = null;
+  if (atBoundary) takeover = segStart;
+  else {
+    // The window's first segment: the file may have started under another source,
+    // possibly one that ended exactly at the window start (a day listing at midnight).
+    // The takeover is the last source change before the window whose earlier side was
+    // airing something else; a change between two sources airing this same airing
+    // (a block handing over to a copy of itself) doesn't start it.
+    let cur = first.start;
+    for (let n = 0; n < SAFETY_SEGMENTS; n++) {
+      const b = nextSourceBoundary(ch, cur, segStart);
+      if (!(b <= segStart) || !(b > cur)) break;
+      const before = walkSourceSchedule(resolveActiveSource(ch, b - 1), b - 1, b)[0];
+      if (!before || !sameAiring(before, first)) takeover = b;
+      cur = b;
+    }
+  }
+  if (takeover == null || !(takeover > first.start)) return;
+  first.fileStart = first.start;
+  first.start = takeover;
+}

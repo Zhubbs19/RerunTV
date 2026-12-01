@@ -448,9 +448,11 @@ export function addBreakHereCommands(ch, program, atMs, displayTitle) {
   // A percent of the VIDEO: when the show's breaks are in its air time (shows
   // pause for breaks, fit to time slots), the click is mapped through its plan.
   const plan = program.file && program.file.fit;
+  // fileStart: an airing picked up mid-file after a block lists from the block's start.
+  const fileStart = program.fileStart != null ? program.fileStart : program.start;
   const percent = plan
-    ? roundPercent((mapFitAir(plan, Math.max(0, atMs - program.start) / 1000).contentS / Math.max(1, plan.contentS)) * 100)
-    : roundPercent(((atMs - program.start) / Math.max(1, program.end - program.start)) * 100);
+    ? roundPercent((mapFitAir(plan, Math.max(0, atMs - fileStart) / 1000).contentS / Math.max(1, plan.contentS)) * 100)
+    : roundPercent(((atMs - fileStart) / Math.max(1, program.end - fileStart)) * 100);
   if (percent <= 1 || percent >= 99) return { disabled: 'Too close to the start or end of the show; breaks there already come between programs.' };
   const { layers } = explainLayers(ch, atMs);
   const winner = layers.find((l) => l.group === 'breaks' && l.role === 'wins');

@@ -146,11 +146,9 @@ export function queryDay(ch, dayStart, { breaks = true } = {}) {
 
 // Programs cut at a day edge come back as two entries: the first ends at
 // midnight, the second starts where the first really started (walkSourceSchedule
-// back-dates an in-progress file to its true start). getChannelSchedule cuts
-// the same way at every source boundary inside a day, and when both sides of
-// that boundary resolve to the same airing (a one-day copy of a block, say)
-// the halves are one program too. So any entry that repeats the previous
-// one's file and start is folded into it.
+// back-dates an in-progress file to its true start, and getChannelSchedule only
+// moves that start up to a source change that began the airing). So any entry
+// that repeats the previous one's file and start is folded into it.
 //
 // "Same start" is within a millisecond, not exact: each day computes its
 // start from its own midnight through float modulo arithmetic over the whole

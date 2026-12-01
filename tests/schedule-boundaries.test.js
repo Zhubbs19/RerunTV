@@ -88,3 +88,46 @@ test('boundarySlot: ordinal wraps cleanly across the loop point', async () => {
   assert.equal(first.ordinal, 3);
   assert.ok(first.fileStartMs === A + total && last.fileEndMs === A + total);
 });
+
+test('getChannelSchedule: a source picked up mid-file starts at the takeover, never overlapping', async () => {
+  // CH 67's guide stuck on 12/1: after a block ended, the folder resumed mid-movie and the entry
+  // was listed from the movie's real start, overlapping the block's last program, so ▶ cycled.
+  const sched = await load('core/schedule.js');
+  const long = Array.from({ length: 3 }, (_, i) => ({ path: `m${i}.mp4`, duration: 7013 }));
+  const ch = chan({
+    files: long,
+    blocks: [{
+      id: 'hi', priority: 5, anchor: new Date(2026, 9, 1).getTime(), files: files(2),
+      trigger: { type: 'dayOfWeek', startHour: 14, endHour: 16 },
+    }],
+  });
+  const at16 = new Date(2026, 9, 10, 16, 0, 0, 0).getTime();
+  for (const from of [new Date(2026, 9, 10, 10).getTime(), new Date(2026, 9, 10, 16, 5).getTime()]) {
+    const entries = sched.getChannelSchedule(ch, from, from + 10 * HOUR);
+    for (let i = 1; i < entries.length; i++) {
+      assert.ok(entries[i].start >= entries[i - 1].end - 1, `entry ${i} overlaps the one before it`);
+    }
+    const resumed = entries.find((e) => e.start <= at16 && e.end > at16);
+    assert.equal(resumed.start, at16, 'the resumed movie is listed from the block end');
+    assert.ok(resumed.fileStart < at16, 'its real start is kept as fileStart');
+  }
+});
+
+test('getChannelSchedule: an airing carried across a boundary by an identical block stays one entry', async () => {
+  const sched = await load('core/schedule.js');
+  const long = Array.from({ length: 3 }, (_, i) => ({ path: `m${i}.mp4`, duration: 7013 }));
+  const anchor = new Date(2026, 9, 1).getTime();
+  const ch = chan({
+    blocks: [
+      { id: 'a', priority: 5, anchor, files: long, trigger: { type: 'dayOfWeek', startHour: 14, endHour: 16 } },
+      { id: 'b', priority: 5, anchor, files: long, trigger: { type: 'dayOfWeek', startHour: 16, endHour: 18 } },
+    ],
+  });
+  const at16 = new Date(2026, 9, 10, 16, 0, 0, 0).getTime();
+  for (const from of [new Date(2026, 9, 10, 13).getTime(), at16]) {
+    const entries = sched.getChannelSchedule(ch, from, from + 4 * HOUR);
+    const spanning = entries.filter((e) => e.start <= at16 && e.end >= at16);
+    assert.equal(spanning.length, 1, 'one entry for the airing at the handover');
+    assert.ok(spanning[0].start < at16 && spanning[0].fileStart === undefined, 'listed from its real start');
+  }
+});
