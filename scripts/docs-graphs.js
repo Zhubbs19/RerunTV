@@ -662,10 +662,14 @@ async function renderAll(dir, names, dotCommand) {
  * @returns {string} The inline SVG.
  */
 function inlineSvg(svg, prefix) {
-  return svg
-    .replace(/<\?xml[^>]*>\s*/, '')
-    .replace(/<!DOCTYPE[^>]*>\s*/, '')
-    .replace(/<!--[\s\S]*?-->\s*/g, '')
+  let text = svg.replace(/<\?xml[^>]*>\s*/, '').replace(/<!DOCTYPE[^>]*>\s*/, '');
+  // Repeat until no comment is left, since removing one can join the pieces of another.
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(/<!--[\s\S]*?-->\s*/g, '');
+  } while (text !== previous);
+  return text
     .replace(/\sid="/g, ` id="${prefix}`)
     .replace(/<svg\b/, '<svg class="rtv-graph" role="img"')
     .trim();

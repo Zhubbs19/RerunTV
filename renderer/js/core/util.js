@@ -524,11 +524,18 @@ export function mulberry32(seed) {
  */
 function releaseHtmlToText(html) {
   const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-  return html
+  let text = html
     .replace(/<h[1-6][^>]*>/gi, '\n## ')
     .replace(/<li[^>]*>/gi, '\n- ')
-    .replace(/<br\s*\/?>|<\/(p|h[1-6]|li|ul|ol|div)>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
+    .replace(/<br\s*\/?>|<\/(p|h[1-6]|li|ul|ol|div)>/gi, '\n');
+  // Strip the remaining tags until none are left: one pass can leave a tag behind when
+  // removing an inner one joins the pieces of an outer one (`<scr<b>ipt>`).
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(/<[^>]*>?/g, '');
+  } while (text !== previous);
+  return text
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code) => {
       if (code[0] !== '#') return entities[code.toLowerCase()] ?? match;
       const n = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);

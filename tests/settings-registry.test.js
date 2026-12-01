@@ -15,7 +15,17 @@ const root = path.join(__dirname, '..');
 const load = () => import(pathToFileURL(path.join(root, 'renderer', 'js', 'core', 'settings-registry.js')).href);
 const html = fs.readFileSync(path.join(root, 'renderer', 'index.html'), 'utf8');
 
-const decode = (s) => String(s || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#9654;/g, '▶').replace(/\s+/g, ' ').trim();
+// Strips tags (repeating until none are left) and decodes entities, `&amp;` last so `&amp;lt;`
+// stays the text `&lt;` instead of being unescaped twice.
+const decode = (s) => {
+  let text = String(s || '');
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(/<[^>]*>?/g, '');
+  } while (text !== previous);
+  return text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#9654;/g, '▶').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+};
 
 function blockEnd(start) {
   const re = /<div\b|<\/div>/g;
