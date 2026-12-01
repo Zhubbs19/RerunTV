@@ -1156,7 +1156,7 @@ function buildChannelRow(ch, windowEnd, selRef, minMs = microProgramMs()) {
     }
 
     const { entry } = cell;
-    const genreStyle = guideGenreStyleForFile(entry.file, S.config, document.documentElement.dataset.theme);
+    const genreStyle = guideGenreStyleForFile(entry.file, S.config, document.documentElement.dataset.theme, { defaultEnabled: cableGuide(), guess: cableGuide(), channel: ch });
     if (genreStyle) {
       block.classList.add('guide-entry-genre');
       block.dataset.genre = genreStyle.key;
@@ -1510,6 +1510,8 @@ export function renderGuideGrid() {
   if (sortedChannels().length === 0) { closeGuideGrid(); return; }
   guideBrandClockEl.textContent = guideClock(new Date(viewNow()), !!(S.config.display && S.config.display.clock24));
   if (cableGuide()) document.getElementById('guide-brand-messages')?.classList.toggle('hidden', !(currentMessageCount() > 0));
+  // Rail logos are opt-in on the cable-guide layout (cable-guide.css).
+  guideGrid.classList.toggle('cg-rail-logos', !!(S.config.display && S.config.display.guideRailLogos));
   const rows = currentGuideRows();
   if (rows.length === 0) {
     guideTimeHeaderEl.innerHTML = '';
@@ -1552,7 +1554,11 @@ export function renderGuideGrid() {
   // corner clock for it (cable-guide.css), so paging days always shows which.
   const dayLabel = guideDayLabel(S.guideWindowStart, viewNow());
   const offToday = dayLabel !== 'Today';
-  const dayText = offToday ? `${dayLabel.slice(0, 3)} ${new Date(S.guideWindowStart).getMonth() + 1}/${new Date(S.guideWindowStart).getDate()}` : dayLabel;
+  // Today reads as the weekday, the way the boxes printed it: in full on HD,
+  // three letters on Classic.
+  const weekday = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(S.guideWindowStart).getDay()];
+  const todayText = document.documentElement.dataset.guideLayout === 'classic' ? weekday.slice(0, 3) : weekday;
+  const dayText = offToday ? `${dayLabel.slice(0, 3)} ${new Date(S.guideWindowStart).getMonth() + 1}/${new Date(S.guideWindowStart).getDate()}` : todayText;
   guideTimeHeaderEl.innerHTML = `<div${offToday ? ' class="guide-th-otherday"' : ''}><span class="guide-th-day">${dayText}</span>`
     + `<span class="guide-th-now">${guideClock(new Date(viewNow()), !!(S.config.display && S.config.display.clock24), true)}</span></div>` + Array.from(
     { length: guideSlots() },

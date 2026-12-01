@@ -2,7 +2,7 @@
 // guide genre colours and the theme browser overlay. Split out of settings.js.
 import { applyTheme } from '../display/themes.js';
 import { S, dispatch } from '../core/state.js';
-import { themePackEntries } from '../plugin/host.js';
+import { getThemePack, themePackEntries } from '../plugin/host.js';
 import { themeCheckBadge, themeCheckResult } from '../display/theme-check.js';
 import { Badge } from '../ui/button.js';
 import { DEFAULT_GUIDE_GENRES, defaultGuideGenreColor, guideGenreThemeConfig, normalizeGuideGenre } from '../guide/genres.js';
@@ -49,6 +49,15 @@ function activeGuideGenreThemeId() {
 }
 
 /**
+ * Whether genre colours start on for a theme: the cable-guide skins colour categories the way their boxes did.
+ * @param {string} themeId The theme id.
+ * @returns {boolean} True for a theme pack that turns on the cable-guide layout.
+ */
+function genreColorsDefault(themeId) {
+  return getThemePack(themeId)?.ui === 'cable-guide';
+}
+
+/**
  * Lists the genres to show in the palette editor: the defaults, the theme's own colours and every genre tagged on a channel file.
  * @param {object} themeConfig The theme's guide genre config (`enabled`, `colors`).
  * @returns {string[]} Normalized genre keys, sorted.
@@ -70,7 +79,7 @@ function guideGenreKeys(themeConfig) {
  */
 function updateGuideGenreTheme(mutator) {
   const themeId = activeGuideGenreThemeId();
-  const current = guideGenreThemeConfig(S.config, themeId);
+  const current = guideGenreThemeConfig(S.config, themeId, genreColorsDefault(themeId));
   const next = { enabled: current.enabled, colors: { ...current.colors } };
   mutator(next);
   dispatch({ type: 'settings.set', path: ['display', 'guideGenreStyles', themeId], value: next });
@@ -86,7 +95,7 @@ export function renderGuideGenreSettings() {
   const list = document.getElementById('guide-genre-color-list');
   if (!enabled || !label || !list) return;
   const themeId = activeGuideGenreThemeId();
-  const config = guideGenreThemeConfig(S.config, themeId);
+  const config = guideGenreThemeConfig(S.config, themeId, genreColorsDefault(themeId));
   enabled.checked = config.enabled;
   label.textContent = `EDITING PALETTE FOR ${themeSelect.selectedOptions[0]?.textContent || themeId}`;
   list.innerHTML = '';

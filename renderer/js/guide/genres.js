@@ -83,14 +83,39 @@ export function guideGenreTextColor(background) {
  * Reads a theme's genre-colour settings.
  * @param {object} config The box config.
  * @param {string} themeId The theme id.
+ * @param {boolean} [defaultEnabled=false] Whether colours are on for a theme with no saved setting (the cable-guide skins, whose boxes always coloured categories).
  * @returns {object} `{ enabled, colors }`, where `colors` maps genre to colour.
  */
-export function guideGenreThemeConfig(config, themeId) {
+export function guideGenreThemeConfig(config, themeId, defaultEnabled = false) {
   const entry = config?.display?.guideGenreStyles?.[themeId];
   return {
-    enabled: entry?.enabled === true,
+    enabled: entry && typeof entry.enabled === 'boolean' ? entry.enabled : defaultEnabled,
     colors: entry?.colors && typeof entry.colors === 'object' ? entry.colors : {},
   };
+}
+
+// Words in a network or channel name that a cable listing would file under Kids.
+const KIDS_NETWORKS = /\b(kids?|children'?s|toons?|cartoons?|junior|jr)\b/i;
+
+/**
+ * Guesses the cable-listing category (movie, kids, sports, news) of a file that has no genre, from what it does carry.
+ * Order: a TMDB movie match or a movie tag, then the TVmaze network, tags and the channel's name.
+ * @param {object} file The channel file.
+ * @param {?object} [channel] The channel it airs on.
+ * @returns {?string} `'movie'`, `'kids'`, `'sports'`, `'news'`, or `null` when nothing says.
+ */
+export function guideCategoryForFile(file, channel = null) {
+  if (!file) return null;
+  const tags = (Array.isArray(file.tags) ? file.tags : []).map(normalizeGuideGenre).join(' ');
+  if (file.tmdb?.mediaType === 'movie' || /(^|[\s_-])movies?($|[\s_-])/.test(tags)) return 'movie';
+  const network = String(file.tvmaze?.network || '');
+  const name = String(channel?.name || '');
+  if (KIDS_NETWORKS.test(network) || /(^|[\s_-])(kids|cartoons?|animation)($|[\s_-])/.test(tags)) return 'kids';
+  if (/(^|[\s_-])sports?($|[\s_-])/.test(tags) || /\bsports?\b/i.test(name)) return 'sports';
+  if (/(^|[\s_-])news($|[\s_-])/.test(tags) || /\bnews\b/i.test(name)) return 'news';
+  if (KIDS_NETWORKS.test(name)) return 'kids';
+  if (/\bmovies?\b/i.test(name)) return 'movie';
+  return null;
 }
 
 /**
@@ -98,13 +123,17 @@ export function guideGenreThemeConfig(config, themeId) {
  * @param {object} file The channel file.
  * @param {object} config The box config.
  * @param {string} themeId The theme id.
+ * @param {object} [opts] Options.
+ * @param {boolean} [opts.defaultEnabled=false] Colours are on when the theme has no saved setting.
+ * @param {boolean} [opts.guess=false] Fall back to `guideCategoryForFile` when the file has no genre.
+ * @param {?object} [opts.channel] The channel, for the guess.
  * @returns {?object} `{ key, background, foreground }`, or `null` when genre colours are off or the file has no genre.
  */
-export function guideGenreStyleForFile(file, config, themeId) {
-  const themeConfig = guideGenreThemeConfig(config, themeId);
+export function guideGenreStyleForFile(file, config, themeId, { defaultEnabled = false, guess = false, channel = null } = {}) {
+  const themeConfig = guideGenreThemeConfig(config, themeId, defaultEnabled);
   if (!themeConfig.enabled) return null;
   const genres = Array.isArray(file?.facets?.genre) ? file.facets.genre : [];
-  const key = genres.map(normalizeGuideGenre).find(Boolean);
+  const key = genres.map(normalizeGuideGenre).find(Boolean) || (guess ? guideCategoryForFile(file, channel) : null);
   if (!key) return null;
   const custom = themeConfig.colors[key];
   const background = /^#[\da-f]{6}$/i.test(custom || '') ? custom : defaultGuideGenreColor(key);

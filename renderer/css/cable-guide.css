@@ -6,9 +6,9 @@
 
    Rules the layout keeps: one body size, hierarchy by colour and position,
    focus as a filled bar with no motion, help for the focused item in the
-   header only. Depth comes from the skin: --cg-sheen and --cg-focus-sheen are
-   gradient layers painted over every bar and cell, --cg-lift drops panels,
-   buttons and the picture off the page, --cg-focus-glow rings the focus.
+   header only. Both skins are flat, as the boxes were: --cg-sheen and
+   --cg-focus-sheen (image layers over bars and cells), --cg-lift (panel
+   shadow) and --cg-focus-glow stay as hooks but are `none` in both packs.
    Structural differences between the skins key on html[data-guide-layout]
    ("hd" | "classic"), never on a theme id; colours come from the --cg-*
    tokens each skin pack sets.
@@ -65,10 +65,10 @@ html[data-ui="cable-guide"][data-mode="desktop"] { --grid-units: 84; }
   --cg-overlay: rgba(1, 1, 1, .92);
   --cg-badge-bg: #efefef;
   --cg-badge-text: #111111;
-  --cg-sheen: linear-gradient(180deg, rgba(255, 255, 255, .22) 0 1px, rgba(255, 255, 255, .09) 1px, rgba(255, 255, 255, .02) 50%, rgba(0, 0, 0, .38) 100%);
-  --cg-focus-sheen: linear-gradient(180deg, rgba(255, 255, 255, .32) 0 1px, rgba(255, 255, 255, .14) 1px, rgba(255, 255, 255, 0) 60%, rgba(0, 0, 0, .2) 100%);
-  --cg-lift: 0 .25em .8em rgba(0, 0, 0, .7);
-  --cg-focus-glow: 0 0 .55em rgba(58, 154, 214, .6);
+  --cg-sheen: none;
+  --cg-focus-sheen: none;
+  --cg-lift: none;
+  --cg-focus-glow: none;
 }
 
 /* No scrollbars anywhere on this layout: the boxes it copies never drew one.
@@ -396,6 +396,10 @@ html[data-ui="cable-guide"] .guide-grid .guide-info-desc {
   overflow: hidden;
   line-height: 1.25;
 }
+/* Neither box drew a search line (with its view pill and dates) or a key-hint
+   line on the listings: search is the Main Menu's page, which / opens. The
+   rules below stay for the elements' own sizing if this is ever lifted. */
+html[data-ui="cable-guide"] .guide-grid.guide-grid :is(.guide-search-row, .guide-hint) { display: none; }
 /* Search, view and dates: one slim line along the header's foot. */
 html[data-ui="cable-guide"] .guide-grid .guide-search-row {
   position: absolute;
@@ -490,6 +494,9 @@ html[data-ui="cable-guide"] .guide-grid .guide-row {
   height: var(--guide-row-height);
   overflow: hidden;
   background: var(--cg-gap);
+  /* The divider under the row fills the row gap, which would otherwise show
+     the page through (navy on Classic, where the box drew grey lines). */
+  box-shadow: 0 var(--guide-row-gap) 0 var(--cg-gap);
 }
 html[data-ui="cable-guide"] .guide-grid .guide-row-chan,
 html[data-ui="cable-guide"] .guide-grid .guide-row.active-row .guide-row-chan {
@@ -502,21 +509,22 @@ html[data-ui="cable-guide"] .guide-grid .guide-row.active-row .guide-row-chan {
 }
 html[data-ui="cable-guide"] .guide-grid .guide-row-chan > :not(.grc-text) { display: none; }
 
-/* Channel logos in the rail. Once any channel in the lineup has an icon, the
+/* Channel logos in the rail (On Screen › Guide › Channel logos in the guide,
+   off by default: the boxes printed only number and call letters). Once any channel in the lineup has an icon, the
    rail widens and every row keeps a logo slot (empty for a channel without
    one, so numbers and call letters still line up). HD: number | logo | call
    letters on one line. Classic: the logo beside the stacked number and call
    letters. */
-html[data-ui="cable-guide"] .guide-grid:has(.guide-row-chan > .channel-badge > img) { --guide-chan-col: 15.4em; }
-html[data-ui="cable-guide"] .guide-grid:has(.guide-row-chan > .channel-badge > img) .guide-row-chan {
+html[data-ui="cable-guide"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) { --guide-chan-col: 15.4em; }
+html[data-ui="cable-guide"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) .guide-row-chan {
   display: grid;
   grid-template-columns: 3.9em 3.6em minmax(0, 1fr);
   align-items: center;
 }
-html[data-ui="cable-guide"] .guide-grid:has(.guide-row-chan > .channel-badge > img) .grc-text { display: contents; }
-html[data-ui="cable-guide"] .guide-grid:has(.guide-row-chan > .channel-badge > img) .grc-num { grid-column: 1; grid-row: 1; padding-right: .5em; }
-html[data-ui="cable-guide"] .guide-grid:has(.guide-row-chan > .channel-badge > img) .grc-name { grid-column: 3; grid-row: 1; }
-html[data-ui="cable-guide"] .guide-grid:has(.guide-row-chan > .channel-badge > img) .guide-row-chan > .channel-badge {
+html[data-ui="cable-guide"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) .grc-text { display: contents; }
+html[data-ui="cable-guide"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) .grc-num { grid-column: 1; grid-row: 1; padding-right: .5em; }
+html[data-ui="cable-guide"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) .grc-name { grid-column: 3; grid-row: 1; }
+html[data-ui="cable-guide"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) .guide-row-chan > .channel-badge {
   grid-column: 2;
   grid-row: 1;
   display: flex;
@@ -533,14 +541,14 @@ html[data-ui="cable-guide"] .guide-grid:has(.guide-row-chan > .channel-badge > i
 html[data-ui="cable-guide"] .guide-grid .guide-row-chan > .channel-badge:not(:has(> img)) { visibility: hidden; }
 html[data-ui="cable-guide"] .guide-grid .guide-row-chan > .channel-badge > .badge-num { display: none; }
 html[data-ui="cable-guide"] .guide-grid .guide-row-chan > .channel-badge > img { width: 100%; height: 100%; object-fit: contain; }
-html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid:has(.guide-row-chan > .channel-badge > img) { --guide-chan-col: 14em; }
-html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid:has(.guide-row-chan > .channel-badge > img) .guide-row-chan {
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) { --guide-chan-col: 14em; }
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) .guide-row-chan {
   grid-template-columns: 4.4em minmax(0, 1fr);
   grid-template-rows: 1fr 1fr;
 }
-html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid:has(.guide-row-chan > .channel-badge > img) .guide-row-chan > .channel-badge { grid-column: 1; grid-row: 1 / span 2; width: 3.8em; }
-html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid:has(.guide-row-chan > .channel-badge > img) .grc-num { grid-column: 2; grid-row: 1; align-self: end; padding: 0; }
-html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid:has(.guide-row-chan > .channel-badge > img) .grc-name { grid-column: 2; grid-row: 2; align-self: start; }
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) .guide-row-chan > .channel-badge { grid-column: 1; grid-row: 1 / span 2; width: 3.8em; }
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) .grc-num { grid-column: 2; grid-row: 1; align-self: end; padding: 0; }
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) .grc-name { grid-column: 2; grid-row: 2; align-self: start; }
 
 /* A channel's logo beside its number and call letters elsewhere: the Flip
    Bar, a program page's channel line, Listings by Channel. */
@@ -606,7 +614,9 @@ html[data-ui="cable-guide"] .guide-grid .guide-entry.guide-entry-genre:not(.sel)
 }
 html[data-ui="cable-guide"] .guide-grid .guide-entry:hover { background: var(--cg-sheen), var(--cg-cell); }
 html[data-ui="cable-guide"] .guide-grid .guide-entry.past { opacity: 1; color: var(--cg-text-dim); }
-html[data-ui="cable-guide"] .guide-grid .guide-entry.cont::before {
+/* "<" for a program that started before the window: the HD-era box drew it, the SD-era
+   guide Classic copies never did. */
+html[data-ui="cable-guide"][data-guide-layout="hd"] .guide-grid .guide-entry.cont::before {
   content: '<';
   flex: 0 0 auto;
   margin-right: .35em;
@@ -657,7 +667,8 @@ html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .guide-sear
 /* Classic's bold face runs wider: the hint line would lose its last key. */
 html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .guide-hint { gap: 0 1.1em; font-size: calc(100cqw / var(--grid-units) * .8); }
 html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .guide-timeheader { --time-row-scale: 1.3; }
-html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .guide-entry {
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .guide-entry,
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .guide-entry.guide-entry-genre:not(.sel) {
   white-space: normal;
   line-height: 1.05;
   font-size: 1.3em;
@@ -1192,11 +1203,13 @@ html[data-ui="cable-guide"] .cg-row.focus .cg-value {
   box-shadow: var(--cg-focus-glow);
 }
 html[data-ui="cable-guide"] .cg-row.focus .cg-arrow { color: var(--cg-text); }
+/* Right under the last button, as on the boxes, not at the page's foot. */
+html[data-ui="cable-guide"] .cg-menu-items { anchor-name: --cg-menu-items; }
 html[data-ui="cable-guide"] .cg-more {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 2.4em;
+  top: calc(anchor(--cg-menu-items bottom) + .5em);
   text-align: center;
   font-size: 1.12em;
 }
@@ -1246,6 +1259,8 @@ html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-quick-title {
 }
 html[data-ui="cable-guide"][data-guide-layout="classic"] :is(.cg-menu-btn, .cg-row) { font-size: 1.28em; }
 html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-menu-grid { grid-template-rows: repeat(5, 2.3em); }
+/* The SD boxes' buttons carry a heavy pale rim. */
+html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-btn:not(.focus, :focus-visible) { box-shadow: inset 0 0 0 .14em var(--cg-btn-rim); }
 html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-quick { padding-top: 0; }
 
 /* ======================================================================

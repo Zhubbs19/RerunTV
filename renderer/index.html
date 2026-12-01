@@ -1468,7 +1468,7 @@
         </div>
 <div class="setup-subtab-panel" data-subtab-panel="guidegrid">
         <div class="settings-grid">
-<div class="panel" id="guide-settings-panel" data-simple-settings data-reset-keys='[["display","guideSlots"],["display","guideSlotMinutes"],["display","guideChannelNames"],["display","guideMergeShorts"],["display","searchGroupByTitle"],["display","guideSpecialsAtTop"],["display","guideLivePreview"],["display","programInfoCredits"],["display","guideCardDuration"],["reminderLeadMinutes"]]'>
+<div class="panel" id="guide-settings-panel" data-simple-settings data-reset-keys='[["display","guideSlots"],["display","guideSlotMinutes"],["display","guideChannelNames"],["display","guideRailLogos"],["display","guideMergeShorts"],["display","searchGroupByTitle"],["display","guideSpecialsAtTop"],["display","guideLivePreview"],["display","programInfoCredits"],["display","guideCardDuration"],["reminderLeadMinutes"]]'>
           <div class="panel-toggle">GUIDE</div>
           <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="guide-slots" data-synonyms="guide slots columns hours" data-simple-settings>
@@ -1496,6 +1496,11 @@
                 <option value="short">Abbreviated call letters</option>
               </select></div>
               <p class="setting-row-help">Show each channel's call letters in the guide, like "TMC", instead of its full name.</p>
+            </div>
+            <div class="setting-row" data-setting="guide-rail-logos" data-synonyms="channel logos icons network logo rail listings">
+              <label class="setting-row-label" for="guide-rail-logos">Channel logos in the guide</label>
+              <div class="setting-row-control"><input type="checkbox" id="guide-rail-logos"></div>
+              <p class="setting-row-help">Show each channel's logo beside its number in the cable-guide listings. The real boxes printed only the number and call letters.</p>
             </div>
             <div class="setting-row" data-setting="guide-merge-shorts" data-synonyms="bumpers shorts short programs merge group cartoons clutter">
               <label class="setting-row-label" for="guide-merge-shorts-enabled">Group shorts and bumpers</label>

@@ -95,7 +95,7 @@ export function openByChannelPage(startNumber = S.currentNumber) {
         entries = entries.slice(firstNow);
         const theme = document.documentElement.dataset.theme;
         listEl.innerHTML = entries.map((e, i) => {
-          const genre = guideGenreStyleForFile(e.file, S.config, theme);
+          const genre = guideGenreStyleForFile(e.file, S.config, theme, { defaultEnabled: true, guess: true, channel: ch });
           const mark = reminded(e, ch) ? '<span class="cg-bychan-mark" aria-label="Reminder set">●</span>' : '';
           return `<button type="button" class="cg-bychan-row${genre ? ' guide-entry-genre' : ''}" data-index="${i}" role="listitem"${genre ? ` data-genre="${escapeHtml(genre.key)}" style="--guide-genre-bg:${escapeHtml(genre.background)}"` : ''}>`
             + `<span class="cg-bychan-time">${escapeHtml(guideClock(new Date(e.start), clock24(), true))}</span>`

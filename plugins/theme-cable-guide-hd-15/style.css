@@ -7,8 +7,8 @@ html[data-theme="cable-guide-hd-15"] {
   --cg-weight: 400;
   --cg-weight-strong: 700;
   --cg-text-shadow: none;
-  --cg-page: linear-gradient(180deg, #0c0e10 0%, #010101 100%);
-  --cg-header: linear-gradient(180deg, #1d2125 0%, #0a0b0d 100%);
+  --cg-page: #010101;
+  --cg-header: #010101;
   --cg-header-rule: #2a2931;
   --cg-text: #ececec;
   --cg-text-dim: #a4a8ad;
@@ -20,7 +20,7 @@ html[data-theme="cable-guide-hd-15"] {
   --cg-chcol-text: #ececec;
   --cg-gap: #000000;
   --cg-timerow: #15181b;
-  --cg-btn: #464d52;
+  --cg-btn: #4a5255;
   --cg-btn-rim: transparent;
   --cg-focus: #207baa;
   --cg-focus-text: #ffffff;
@@ -32,15 +32,15 @@ html[data-theme="cable-guide-hd-15"] {
   --cg-cat-kids: #56bdde;
   --cg-cat-news: #d9a441;
   --cg-rec: #fe463a;
-  --cg-dialog: linear-gradient(180deg, #24282c 0%, #0d0f11 100%);
+  --cg-dialog: #010101;
   --cg-dialog-rim: #3a3d4e;
   --cg-overlay: rgba(1, 1, 1, .92);
   --cg-badge-bg: #efefef;
   --cg-badge-text: #111111;
-  --cg-sheen: linear-gradient(180deg, rgba(255, 255, 255, .22) 0 1px, rgba(255, 255, 255, .09) 1px, rgba(255, 255, 255, .02) 50%, rgba(0, 0, 0, .38) 100%);
-  --cg-focus-sheen: linear-gradient(180deg, rgba(255, 255, 255, .32) 0 1px, rgba(255, 255, 255, .14) 1px, rgba(255, 255, 255, 0) 60%, rgba(0, 0, 0, .2) 100%);
-  --cg-lift: 0 .25em .8em rgba(0, 0, 0, .7);
-  --cg-focus-glow: 0 0 .55em rgba(58, 154, 214, .6);
+  --cg-sheen: none;
+  --cg-focus-sheen: none;
+  --cg-lift: none;
+  --cg-focus-glow: none;
 
   --surface-0: #010101; --surface-1: #0b0c0e; --surface-2: #303539; --surface-3: #464d52;
   --surface-panel: #1c2023;
@@ -49,7 +49,7 @@ html[data-theme="cable-guide-hd-15"] {
   --accent-2: #3a9ad6; --accent-2-rgb: 58, 154, 214;
   --danger: #ff6b5b; --danger-rgb: 255, 107, 91;
   --focus-ring: #3a9ad6; --focus-halo: #010101;
-  --control-bg: #464d52; --control-text: #ececec;
+  --control-bg: #4a5255; --control-text: #ececec;
   --selected-bg: #207baa; --selected-text: #ffffff;
   --font-display: 'Roboto Condensed', 'Archivo Narrow', system-ui, sans-serif;
   --font-ui: 'Roboto Condensed', 'Archivo Narrow', system-ui, sans-serif;
