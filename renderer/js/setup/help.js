@@ -568,6 +568,12 @@ if (helpPrintManualBtn) {
 }
 
 const CHANGELOG = [
+  { date: '2026-12-05', items: [
+    'The HD and Classic skins look more like the cable boxes they copy: flat colours with no shine, Classic’s blues and yellow matched to the real screens, a thin grey line between the guide’s rows, and the day of the week in place of Today. The guide colours its programs by kind the way those boxes did (movies, sports, kids, news), guessing from a show’s details, tags or channel name when it has no genre. Turn the colours off with Color programs by genre (GUIDE & TIME MACHINE › GUIDE).',
+    'The listings no longer show the search line, the hint bar or the arrows at the end of each channel, which the real guides didn’t have. Channel logos in the guide (GUIDE & TIME MACHINE › GUIDE, or the TV menu’s CHANNEL LOGOS) puts logos down the channel column; it is off unless you turn it on.',
+    'Guide and menu size (GUIDE & TIME MACHINE › GUIDE, or the TV menu’s GUIDE SIZE) makes the HD and Classic guide, menus, program info and search bigger or smaller, from 50% to 200%, and the live picture stays in its box. In a window on a computer screen, about 140% gives the proportions of a TV.',
+    'The header at the top of setup on the HD and Classic skins has even spacing, and moving between settings no longer shifts the page.',
+  ] },
   { date: '2026-12-04', items: [
     'Setup can open on your computer’s own screen while the TV keeps playing. Switch on Setup on the desk monitor (PICTURE & SOUND › SCREEN) and S, the setup button or a menu opens setup in its own window on a screen that isn’t the TV’s. Changes show up on the TV as you make them, PREVIEW plays on the TV (press S there to go back to live), and CLOSE puts the window away. With a remote or controller in hand, setup still opens on the TV. Its settings choose the screen, what opens it, whether it opens when RerunTV starts, and whether closing it takes the TV back to live; the TV menu’s SETUP has a SETUP ON THE DESK button.',
     'The time machine’s Go To works with a remote. With a remote or controller, PICK A DATE opens as a page of rows you change with ◀ ▶: the day, the hour, the program (◀ ▶ step from show to show, and ◀ first goes back to the start of the one you’re in) and the channel. CH ▲ or RB moves a month ahead, CH ▼ or LB a month back, and OK on any row goes there. On the HD and Classic skins it is a guide page with the live picture in the corner. With a mouse and keyboard the month calendar opens as before.',

@@ -4,6 +4,13 @@ What changed in RerunTV, newest first. This is the list the app shows under HELP
 It is generated from `renderer/js/setup/help.js` by `node scripts/release-notes.js --changelog`, so edit it there.
 Each GitHub release lists the entries that are new since the release before it.
 
+## 2026-12-05
+
+- The HD and Classic skins look more like the cable boxes they copy: flat colours with no shine, Classic’s blues and yellow matched to the real screens, a thin grey line between the guide’s rows, and the day of the week in place of Today. The guide colours its programs by kind the way those boxes did (movies, sports, kids, news), guessing from a show’s details, tags or channel name when it has no genre. Turn the colours off with Color programs by genre (GUIDE & TIME MACHINE › GUIDE).
+- The listings no longer show the search line, the hint bar or the arrows at the end of each channel, which the real guides didn’t have. Channel logos in the guide (GUIDE & TIME MACHINE › GUIDE, or the TV menu’s CHANNEL LOGOS) puts logos down the channel column; it is off unless you turn it on.
+- Guide and menu size (GUIDE & TIME MACHINE › GUIDE, or the TV menu’s GUIDE SIZE) makes the HD and Classic guide, menus, program info and search bigger or smaller, from 50% to 200%, and the live picture stays in its box. In a window on a computer screen, about 140% gives the proportions of a TV.
+- The header at the top of setup on the HD and Classic skins has even spacing, and moving between settings no longer shifts the page.
+
 ## 2026-12-04
 
 - Setup can open on your computer’s own screen while the TV keeps playing. Switch on Setup on the desk monitor (PICTURE & SOUND › SCREEN) and S, the setup button or a menu opens setup in its own window on a screen that isn’t the TV’s. Changes show up on the TV as you make them, PREVIEW plays on the TV (press S there to go back to live), and CLOSE puts the window away. With a remote or controller in hand, setup still opens on the TV. Its settings choose the screen, what opens it, whether it opens when RerunTV starts, and whether closing it takes the TV back to live; the TV menu’s SETUP has a SETUP ON THE DESK button.
