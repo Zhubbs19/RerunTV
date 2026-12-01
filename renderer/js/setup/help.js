@@ -223,6 +223,13 @@ const HELP_GUIDE = [
     'Its other settings: DESK MONITOR picks the screen; OPEN SETUP THERE FROM chooses keyboard and mouse only (a remote or controller still opens setup on the TV), everything, or only the SETUP ON THE DESK button in the TV menu; OPEN IT WHEN RERUNTV STARTS keeps it beside the TV from the start; WHEN THE DESK WINDOW CLOSES keeps the TV on what it is showing or takes it back to live.',
     'NOTE: These settings can only be changed on the computer itself, not from the companion app or another device.',
   ] },
+  { group: 'SECTION 6 — HOUSEHOLD, LIBRARY & SYSTEM', title: '6.16 On Demand and the DVR Screens', body: [
+    'ON DEMAND (Main Menu, Quick Menu, TV menu, or CH 1000) rents titles from your media library the way a cable box did. Browse NEW RELEASES, MOVIES and TV SHOWS by category, PREMIUM CHANNELS (each of your channels\' titles, included with the channel), KIDS, CATEGORIES and A-Z. OK on a title shows its details; ORDER starts it at once.',
+    'MY RENTALS keeps each rental until it runs out (24 hours unless you change it), so you can stop and come back with RESUME or RESTART. A show\'s episodes can also be ordered together as a package, and WATCH A PREVIEW plays part of a title before you order it. NOTE: Prices are pretend. Nothing is ever charged.',
+    'While a rental plays, OK or Space pauses, ◀ ▶ skip back 10 seconds or ahead 30, and Back stops. Rentals belong to the selected profile, and its rating limits apply.',
+    'DVR (same menus) lists MY RECORDINGS, with how full the DVR is (◀ ▶ sort by date or title), FUTURE RECORDINGS (OK cancels one) and SET A RECORDING, where ◀ ▶ pick a channel and a program. Recording needs the Tape Deck plug-in.',
+    'Its settings are under GUIDE & TIME MACHINE › GUIDE › ON DEMAND: switch it off, the rental period, prices, how new a New Release is, and the preview length.',
+  ] },
   { group: 'SECTION 7 — SPECIAL & VIRTUAL CHANNELS', title: '7.1 The Built-In Channels', body: [
     'Alongside your own channels, the box comes with a few special built-in ones — a program guide, a community bulletin board, a weather channel, a party channel, and more. Each one is its own plugin, and you can turn any of them on or off from the PLUG-INS tab, even the ones that come on by default.',
     'CH1 PREVIEW GUIDE is a scrolling program guide, like an old cable listings channel. CH2 PUBLIC ACCESS shows rotating community bulletin slides.',
@@ -568,6 +575,13 @@ if (helpPrintManualBtn) {
 }
 
 const CHANGELOG = [
+  { date: '2026-12-06', items: [
+    'On Demand: rent movies and shows from your own media library and watch them whenever you like, the way a cable box’s On Demand worked. Open it from the Main Menu, the Quick Menu or the TV menu, or tune to its channel (CH 1000). Browse New Releases, Movies and TV Shows by category, Premium Channels (each of your channels’ titles, included with the channel), Kids, Categories and A-Z; order a title and it starts at once, and My Rentals keeps it, with Resume and Restart, until its rental runs out. Prices are pretend: nothing is ever charged.',
+    'While a rental plays, OK or Space pauses, ◀ ▶ skip back 10 seconds or ahead 30, and Back stops and returns to the title, with a progress bar like the box’s. A show’s episodes can also be ordered together as a package, and a title you haven’t rented has Watch a Preview with Order Now.',
+    'On the HD skin, the channel banner has an On Demand button when the show on now is in your library; it opens that title in On Demand.',
+    'New DVR screens: My Recordings (with how full the DVR is and sorting by date or title), Future Recordings, and Set a Recording, where you pick a channel and a program. Recordings play with the same pause and skip controls. They need the Tape Deck plug-in.',
+    'On Demand has its own settings under GUIDE & TIME MACHINE › GUIDE › ON DEMAND (and in the TV menu): switch it off, choose the rental period, show prices or make everything free, how new a New Release is, and how long previews run.',
+  ] },
   { date: '2026-12-05', items: [
     'The HD and Classic skins look more like the cable boxes they copy: flat colours with no shine, Classic’s blues and yellow matched to the real screens, a thin grey line between the guide’s rows, and the day of the week in place of Today. The guide colours its programs by kind the way those boxes did (movies, sports, kids, news), guessing from a show’s details, tags or channel name when it has no genre. Turn the colours off with Color programs by genre (GUIDE & TIME MACHINE › GUIDE).',
     'The listings no longer show the search line, the hint bar or the arrows at the end of each channel, which the real guides didn’t have. Channel logos in the guide (GUIDE & TIME MACHINE › GUIDE, or the TV menu’s CHANNEL LOGOS) puts logos down the channel column; it is off unless you turn it on.',

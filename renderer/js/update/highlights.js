@@ -11,6 +11,7 @@ import { currentUiMode } from '../cable-guide/mode.js';
 import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
 
 export const HIGHLIGHTS = [
+  { id: 'on-demand', title: 'Rent movies and shows On Demand', text: 'Browse your library by category, order a title and watch it whenever you like, with pause, Resume and My Rentals. The DVR has its own screens too. Choose the rental period, prices and previews here.', tab: 'guidetm', subtab: 'guidegrid', setting: 'ondemand-enabled', since: '0.2.0-beta.50' },
   { id: 'desk-setup', title: 'Set up at your desk while the TV plays', text: 'Setup on the desk monitor opens setup in its own window on your computer’s screen, and your changes show up on the TV as you make them. Switch it on here.', tab: 'display', subtab: 'screen', setting: 'desk-setup-enabled', since: '0.2.0-beta.48' },
   { id: 'couch-go-to', title: 'Go to any day with a remote', text: 'With a remote or controller, the time machine’s PICK A DATE is a page of rows: the day, the hour, the show and the channel. ◀ ▶ change them, OK goes.', tab: 'guidetm', subtab: 'timemachine', since: '0.2.0-beta.48' },
   { id: 'couch-setup', title: 'Set up from the couch', text: 'Channel Setup and a new file and folder picker work with your phone remote, a game controller or a TV remote through a USB IR receiver. Choose when the new picker opens here.', tab: 'audio', subtab: 'device', setting: 'file-picker', since: '0.2.0-beta.44' },

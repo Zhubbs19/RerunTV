@@ -4,6 +4,14 @@ What changed in RerunTV, newest first. This is the list the app shows under HELP
 It is generated from `renderer/js/setup/help.js` by `node scripts/release-notes.js --changelog`, so edit it there.
 Each GitHub release lists the entries that are new since the release before it.
 
+## 2026-12-06
+
+- On Demand: rent movies and shows from your own media library and watch them whenever you like, the way a cable box’s On Demand worked. Open it from the Main Menu, the Quick Menu or the TV menu, or tune to its channel (CH 1000). Browse New Releases, Movies and TV Shows by category, Premium Channels (each of your channels’ titles, included with the channel), Kids, Categories and A-Z; order a title and it starts at once, and My Rentals keeps it, with Resume and Restart, until its rental runs out. Prices are pretend: nothing is ever charged.
+- While a rental plays, OK or Space pauses, ◀ ▶ skip back 10 seconds or ahead 30, and Back stops and returns to the title, with a progress bar like the box’s. A show’s episodes can also be ordered together as a package, and a title you haven’t rented has Watch a Preview with Order Now.
+- On the HD skin, the channel banner has an On Demand button when the show on now is in your library; it opens that title in On Demand.
+- New DVR screens: My Recordings (with how full the DVR is and sorting by date or title), Future Recordings, and Set a Recording, where you pick a channel and a program. Recordings play with the same pause and skip controls. They need the Tape Deck plug-in.
+- On Demand has its own settings under GUIDE & TIME MACHINE › GUIDE › ON DEMAND (and in the TV menu): switch it off, choose the rental period, show prices or make everything free, how new a New Release is, and how long previews run.
+
 ## 2026-12-05
 
 - The HD and Classic skins look more like the cable boxes they copy: flat colours with no shine, Classic’s blues and yellow matched to the real screens, a thin grey line between the guide’s rows, and the day of the week in place of Today. The guide colours its programs by kind the way those boxes did (movies, sports, kids, news), guessing from a show’s details, tags or channel name when it has no genre. Turn the colours off with Color programs by genre (GUIDE & TIME MACHINE › GUIDE).

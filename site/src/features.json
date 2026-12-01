@@ -100,5 +100,11 @@
     "ch": "21",
     "title": "Keyboard controls",
     "summary": "Every key on the box, from changing channel and opening the guide to the time machine, captions, the sleep timer and quick-jump slots."
+  },
+  {
+    "slug": "on-demand",
+    "ch": "22",
+    "title": "On Demand & DVR",
+    "summary": "Rent movies and shows from your own library the way a cable box did: shelves by category, premium channels, packages, previews and My Rentals with Resume. Plus DVR screens for your recordings."
   }
 ]
