@@ -130,6 +130,13 @@ const HELP_GUIDE = [
     'This setup screen changes too: it shows the setting you are on and what it does at the top, instead of a line of help under every row.',
     'TIP: In a desktop window the layout uses smaller type, so the guide fits about twice as many channels. TV mode keeps type you can read from across the room.',
   ] },
+  { group: 'SECTION 5 — PICTURE & SOUND, ON SCREEN, GUIDE & TIME MACHINE', title: '5.4 Watching With a Remote or Controller', body: [
+    'Everything on the TV screen works with a remote or a game controller. Wherever you move, the spot you land on flashes briefly, the way a cable box redraws its highlight, so you can follow it from across the room.',
+    'GUIDE OPENS AS (GUIDE & TIME MACHINE › GUIDE) chooses what GUIDE shows first: the mini guide over the picture, or the full page of listings with the picture in a corner. AUTOMATIC opens the full page in TV mode and the mini guide at a desk. FULL PAGE GUIDE and DOCK GUIDE in the TV menu switch it while the guide is open.',
+    'In the time machine, PICK A DATE opens as a page of rows when you are using a remote: DAY, TIME, PROGRAM and CHANNEL. ◀ ▶ change the row you are on (on PROGRAM they step from show to show, and ◀ first goes back to the start of the one you are in), CH ▲ or RB moves a month ahead, CH ▼ or LB a month back, and OK on any row goes there. With a mouse and keyboard the month calendar opens instead.',
+    'Browsing channels in the banner (OK, then ◀ ▶) shows a tab reading PREVIEW, which channel is still playing, and OK WATCH. The picture stays on the channel you were watching until you press OK.',
+    'REMOTE BUTTON SOUND (PICTURE & SOUND › SOUND) adds a short beep or click to every remote or controller press. Channel and volume buttons keep their own sounds. It is off unless you turn it on.',
+  ] },
   { group: 'SECTION 6 — HOUSEHOLD, LIBRARY & SYSTEM', title: '6.1 Volume Controls', body: [
     'The box has two separate volume levels — CONTENT (your shows) and COMMERCIAL/BUMPER — both set as a percentage you can adjust live with the +/- keys. Turn up the commercial volume if your ads always sound quiet, or down if they blast.',
     'NOTE: Any individual channel or block can set its own volume, which always overrides the two sliders above.',
@@ -209,6 +216,12 @@ const HELP_GUIDE = [
     'STEP 2: In the editor, add, nudge or drop cuts, merge clips, name them, and say where each one goes. It can also find commercials that aired twice. Then choose SPLIT THESE CLIPS.',
     'STEP 3: Send the clips straight into RerunTV: episodes onto a channel, commercials and bumpers into the ad pool. COMBINE CLIPS does the opposite and joins clips into one file.',
     'NOTE: The Splicer needs FFmpeg (see the FFmpeg Transcode plugin). Runs wait in a queue and carry on while you do other things.',
+  ] },
+  { group: 'SECTION 6 — HOUSEHOLD, LIBRARY & SYSTEM', title: '6.15 Setup on the Desk Monitor', body: [
+    'If the TV is a second screen on your computer, setup can open on the computer’s own screen while the TV keeps playing. Switch on SETUP ON THE DESK MONITOR (PICTURE & SOUND › SCREEN). It needs two screens; with one, setup opens as usual.',
+    'S, the setup button or a menu then opens setup in its own window on a screen that is not the TV’s. Changes show up on the TV as you make them. PREVIEW and WATCH FROM HERE play on the TV with a FROM THE DESK banner; press S on the TV to go back to live. CLOSE (or WATCH TV) puts the window away.',
+    'Its other settings: DESK MONITOR picks the screen; OPEN SETUP THERE FROM chooses keyboard and mouse only (a remote or controller still opens setup on the TV), everything, or only the SETUP ON THE DESK button in the TV menu; OPEN IT WHEN RERUNTV STARTS keeps it beside the TV from the start; WHEN THE DESK WINDOW CLOSES keeps the TV on what it is showing or takes it back to live.',
+    'NOTE: These settings can only be changed on the computer itself, not from the companion app or another device.',
   ] },
   { group: 'SECTION 7 — SPECIAL & VIRTUAL CHANNELS', title: '7.1 The Built-In Channels', body: [
     'Alongside your own channels, the box comes with a few special built-in ones — a program guide, a community bulletin board, a weather channel, a party channel, and more. Each one is its own plugin, and you can turn any of them on or off from the PLUG-INS tab, even the ones that come on by default.',
