@@ -55,7 +55,7 @@ function defaultState(config = {}, history = []) {
     favorites: (config.channels || []).filter((channel) => channel.favorite).map((channel) => channel.number),
     hiddenChannels: [], quickJumpSlots: clone(config.quickJumpSlots || {}),
     reminders: clone(config.reminders || []), airChecks: clone(config.airChecks || []),
-    recordingRequests: [], recordings: {}, resumePoints: {}, history: clone(history),
+    recordingRequests: [], recordings: {}, resumePoints: {}, rentals: {}, history: clone(history),
     dvrPolicy: { quotaGb: 0, keepEpisodes: 0, deleteWatchedAfterDays: 7, tunerLimit: 0 },
     theme: null, era: null,
   };
@@ -89,6 +89,7 @@ function normalizeProfile(raw, fallback = {}) {
       recordingRequests: Array.isArray(state.recordingRequests) ? state.recordingRequests : [],
       recordings: state.recordings && typeof state.recordings === 'object' ? state.recordings : {},
       resumePoints: state.resumePoints && typeof state.resumePoints === 'object' ? state.resumePoints : {},
+      rentals: state.rentals && typeof state.rentals === 'object' ? state.rentals : {},
       dvrPolicy: {
         quotaGb: Math.max(0, Number(state.dvrPolicy?.quotaGb) || 0),
         keepEpisodes: Math.max(0, Math.floor(Number(state.dvrPolicy?.keepEpisodes) || 0)),
@@ -313,6 +314,33 @@ function createPersonalService({ dir, getConfig = () => ({}), getLegacyHistory =
         positionMs: Math.max(0, cmd.positionMs), durationMs: Math.max(0, Number(cmd.durationMs) || 0),
         watched: !!cmd.watched, updatedAt: now(),
       };
+    } else if (cmd.type === 'rental.order') {
+      // On Demand (docs/design/17). The rental window runs on real time: a
+      // rental is something the viewer did, not something that aired.
+      // A package (`itemIds`) rents every title in it at once, under one order.
+      const ids = (Array.isArray(cmd.itemIds) ? cmd.itemIds : [cmd.itemId])
+        .map((id) => String(id || '').slice(0, 120)).filter(Boolean).slice(0, 2000);
+      if (!ids.length) throw new Error('A rental needs a title.');
+      const hours = Math.min(168, Math.max(1, Math.round(Number(cmd.hours) || 24)));
+      const orderedAt = now();
+      const packageName = cmd.packageName ? String(cmd.packageName).slice(0, 200) : null;
+      ids.forEach((itemId, i) => {
+        profile.state.rentals[itemId] = {
+          title: String((Array.isArray(cmd.titles) ? cmd.titles[i] : cmd.title) || '').slice(0, 200),
+          // A package's price is the order's, kept on its first title.
+          priceCents: i === 0 ? Math.max(0, Math.round(Number(cmd.priceCents) || 0)) : 0,
+          orderedAt, expiresAt: orderedAt + hours * 3600000,
+          ...(packageName ? { packageName } : {}),
+        };
+      });
+      // Expired rentals are dropped as new ones come in, with their resume points.
+      for (const [id, rental] of Object.entries(profile.state.rentals)) {
+        if (!(rental.expiresAt > orderedAt)) { delete profile.state.rentals[id]; delete profile.state.resumePoints[`vod:${id}`]; }
+      }
+    } else if (cmd.type === 'rental.return') {
+      const itemId = String(cmd.itemId || '').slice(0, 120);
+      delete profile.state.rentals[itemId];
+      delete profile.state.resumePoints[`vod:${itemId}`];
     } else if (cmd.type === 'history.append') {
       profile.state.history.push({ ...clone(cmd.entry || {}), at: Number(cmd.entry && cmd.entry.at) || now() });
       profile.state.history = profile.state.history.slice(-2000);

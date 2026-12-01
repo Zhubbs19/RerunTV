@@ -71,3 +71,26 @@ test('presence lists active screens for handoff and expires stale ones', async (
   clients = await service.call('presence', { action: 'list' });
   assert.deepEqual(clients, []);
 });
+
+test('On Demand rentals run for the rental period on the service clock and clear their resume point when returned', async (t) => {
+  const { root, service } = fixture(); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  await service.call('listProfiles');
+  let profile = await service.call('getProfile', { id: 'everyone' });
+  const order = await service.call('command', { profileId: 'everyone', baseRevision: profile.revision, command: { type: 'rental.order', itemId: 'itm_1', title: 'A Movie', hours: 48, priceCents: 399 } });
+  const rental = order.profile.state.rentals.itm_1;
+  assert.equal(rental.title, 'A Movie');
+  assert.equal(rental.priceCents, 399);
+  assert.equal(rental.expiresAt - rental.orderedAt, 48 * 3600000);
+  profile = order.profile;
+  profile = (await service.call('command', { profileId: 'everyone', baseRevision: profile.revision, command: { type: 'resume.set', key: 'vod:itm_1', positionMs: 5000 } })).profile;
+  const returned = await service.call('command', { profileId: 'everyone', baseRevision: profile.revision, command: { type: 'rental.return', itemId: 'itm_1' } });
+  assert.equal(returned.profile.state.rentals.itm_1, undefined);
+  assert.equal(returned.profile.state.resumePoints['vod:itm_1'], undefined);
+  await assert.rejects(service.call('command', { profileId: 'everyone', command: { type: 'rental.order' } }), /needs a title/);
+  const latest = await service.call('getProfile', { id: 'everyone' });
+  const pkg = await service.call('command', { profileId: 'everyone', baseRevision: latest.revision, command: { type: 'rental.order', itemIds: ['e1', 'e2'], titles: ['One', 'Two'], hours: 24, priceCents: 499, packageName: 'Show: Complete Collection' } });
+  assert.deepEqual(Object.keys(pkg.profile.state.rentals).sort(), ['e1', 'e2']);
+  assert.equal(pkg.profile.state.rentals.e1.priceCents, 499);
+  assert.equal(pkg.profile.state.rentals.e2.priceCents, 0, 'a package is priced once');
+  assert.equal(pkg.profile.state.rentals.e2.packageName, 'Show: Complete Collection');
+});

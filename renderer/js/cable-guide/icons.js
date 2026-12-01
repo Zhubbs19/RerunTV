@@ -23,6 +23,12 @@ export const ICONS = Object.freeze({
   clock: '<path d="M10 1a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 16a7 7 0 1 1 0-14 7 7 0 0 1 0 14zm.5-11H9v5.2l4.5 2.7.8-1.2-3.8-2.3z"/>',
   recent: '<path d="M10 2a8 8 0 1 1-7.4 5h2.2A6 6 0 1 0 10 4v3L5.5 3.5 10 0z"/><path d="M9 6h2v4.4l3 1.8-1 1.7-4-2.4z"/>',
   skip: '<path d="M2 4l8 6-8 6zm8 0 8 6-8 6z"/>',
+  // On Demand and DVR (docs/design/17).
+  delete: '<path d="M4.3 2.9 10 8.6l5.7-5.7 1.4 1.4L11.4 10l5.7 5.7-1.4 1.4-5.7-5.7-5.7 5.7-1.4-1.4L8.6 10 2.9 4.3z"/>',
+  cancel: '<path d="M10 1a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 10a7 7 0 0 1 11.2-5.6L4.4 14.2A7 7 0 0 1 3 10zm7 7a7 7 0 0 1-4.2-1.4l9.8-9.8A7 7 0 0 1 10 17z"/>',
+  preview: '<path d="M10 4C5.5 4 2 7.5 1 10c1 2.5 4.5 6 9 6s8-3.5 9-6c-1-2.5-4.5-6-9-6zm0 10a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/>',
+  ondemand: '<path d="M1 3h18v14H1zm2 2v10h14V5z"/><path d="M8 7v6l5-3z"/>',
+  dvr: '<path d="M1 5h18v10H1zm2 2v6h14V7z"/><circle cx="6" cy="10" r="1.6" class="cg-icon-rec"/><path d="M10 9h5v2h-5z"/>',
   audio: '<path d="M2 7h4l5-4v14l-5-4H2zm11.5-.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2zm2.8-2.8a9 9 0 0 1 0 12.6l-1.4-1.4a7 7 0 0 0 0-9.8z"/>',
 });
 

@@ -4,7 +4,7 @@
 // card timer are shared; this only fills the cable-guide half.
 //
 // Top line: title (highlight colour), number + call letters, clock. Below:
-// Info / Guide buttons on the left, the time range with a rating badge and
+// Info / Guide (and On Demand, for a library title) buttons on the left, the time range with a rating badge and
 // the description on the right.
 import { S, viewNow } from '../core/state.js';
 import { getChannelSchedule } from '../core/schedule.js';
@@ -14,6 +14,7 @@ import { channelCallLetters } from '../guide/model.js';
 import { virtualChannelInfo, isVirtualChannel } from '../playback/virtual.js';
 import { guideClock, guideRange } from './model.js';
 import { setChannelLogo } from './header.js';
+import { onDemandEnabled } from '../ondemand/player.js';
 
 /**
  * Looks up an element by id.
@@ -24,7 +25,7 @@ const el = (id) => document.getElementById(id);
 const parts = {
   title: el('flip-title'), chan: el('flip-chan'), logo: el('flip-logo'), clock: el('flip-clock'),
   range: el('flip-range'), rating: el('flip-rating'), desc: el('flip-desc'),
-  info: el('flip-info'), guide: el('flip-guide'),
+  info: el('flip-info'), guide: el('flip-guide'), onDemand: el('flip-ondemand'),
 };
 
 let shown = null; // { number, ch, entry } on the bar right now
@@ -49,6 +50,18 @@ export function installFlipBar({ onInfo, onGuide }) {
   parts.info.dataset.wired = 'true';
   parts.info.addEventListener('click', () => { if (shown && shown.entry) onInfo(shown); });
   parts.guide.addEventListener('click', () => onGuide());
+  // The HD banner's On Demand button: the airing program's own title in On
+  // Demand (docs/design/17). Loaded on first press, so the banner never
+  // imports the On Demand screens up front.
+  if (parts.onDemand) {
+    parts.onDemand.addEventListener('click', async () => {
+      const item = shown && shown.entry && shown.entry.file.item;
+      if (!item) return;
+      document.getElementById('guide-overlay')?.classList.add('hidden');
+      const { openOnDemand } = await import('../ondemand/pages.js');
+      openOnDemand({ infoFor: item });
+    });
+  }
 }
 
 /**
@@ -86,5 +99,7 @@ export function fillFlipBar(number, ch) {
   parts.rating.textContent = rating || '';
   parts.rating.classList.toggle('hidden', !rating);
   parts.info.disabled = !entry;
+  // On Demand is offered when what is airing is a library title.
+  if (parts.onDemand) parts.onDemand.classList.toggle('hidden', !(entry && entry.file.item && onDemandEnabled()));
   shown = { number, ch, entry };
 }

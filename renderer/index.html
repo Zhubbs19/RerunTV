@@ -1553,6 +1553,41 @@
             </div>
           </div>
         </div>
+<div class="panel" id="ondemand-settings-panel" data-reset-keys='[["onDemand","enabled"],["onDemand","rentalHours"],["onDemand","showPrices"],["onDemand","newReleaseDays"],["onDemand","previewSeconds"]]'>
+          <div class="panel-toggle">ON DEMAND</div>
+          <div class="panel-body setting-rows">
+            <div class="setting-row" data-setting="ondemand-enabled" data-synonyms="on demand vod rent rental movies library watch any time">
+              <label class="setting-row-label" for="ondemand-enabled">On Demand</label>
+              <div class="setting-row-control"><input type="checkbox" id="ondemand-enabled" checked></div>
+              <p class="setting-row-help">Rent movies and shows from your media library in the menus and on the On Demand channel.</p>
+            </div>
+            <div class="setting-row" data-setting="ondemand-rental-hours" data-depends-on="ondemand-enabled" data-synonyms="on demand rental period hours expire expiry">
+              <label class="setting-row-label" for="ondemand-rental-hours">Rental period</label>
+              <div class="setting-row-control"><select id="ondemand-rental-hours">
+                <option value="24">24 hours</option>
+                <option value="48">48 hours</option>
+                <option value="72">3 days</option>
+                <option value="168">1 week</option>
+              </select></div>
+              <p class="setting-row-help">How long a rented title stays in My Rentals. Watch it as often as you like until then.</p>
+            </div>
+            <div class="setting-row" data-setting="ondemand-show-prices" data-depends-on="ondemand-enabled" data-synonyms="on demand price cost free order buy">
+              <label class="setting-row-label" for="ondemand-show-prices">Show prices</label>
+              <div class="setting-row-control"><input type="checkbox" id="ondemand-show-prices" checked></div>
+              <p class="setting-row-help">Titles show a pretend price and ask you to order them. Nothing is ever charged. Off makes everything free.</p>
+            </div>
+            <div class="setting-row" data-setting="ondemand-new-days" data-depends-on="ondemand-enabled" data-synonyms="on demand new releases recent added">
+              <label class="setting-row-label" for="ondemand-new-days">New releases</label>
+              <div class="setting-row-control"><input type="number" id="ondemand-new-days" min="1" max="365" step="1" value="30"> <span class="setting-row-unit">days</span></div>
+              <p class="setting-row-help">Titles added to the library within this many days are New Releases.</p>
+            </div>
+            <div class="setting-row" data-setting="ondemand-preview-seconds" data-depends-on="ondemand-enabled" data-synonyms="on demand preview trailer sample">
+              <label class="setting-row-label" for="ondemand-preview-seconds">Preview length</label>
+              <div class="setting-row-control"><input type="number" id="ondemand-preview-seconds" min="0" max="600" step="15" value="60"> <span class="setting-row-unit">s</span></div>
+              <p class="setting-row-help">How much of a title Watch a Preview plays before offering to order it. 0 turns previews off.</p>
+            </div>
+          </div>
+        </div>
         <div class="panel span-full" data-reset-keys='[["reminderAutoTune"],["reminderNotify"]]'>
           <div class="panel-toggle">PROGRAM REMINDERS</div>
           <span class="panel-status">Reminders set from the guide's program search (open the guide with G, then press / and search). Each one fires once and clears itself a few minutes after its program ends. REMINDER LEAD TIME above controls how early.</span>
@@ -2923,6 +2958,7 @@
         <div class="cg-flip-acts">
           <button type="button" class="cg-btn" id="flip-info">Info</button>
           <button type="button" class="cg-btn" id="flip-guide">Guide</button>
+          <button type="button" class="cg-btn cg-flip-ondemand hidden" id="flip-ondemand"><span class="cg-flip-on">ON</span>On Demand</button>
         </div>
         <div class="cg-flip-meta"><span class="cg-flip-range" id="flip-range"></span><span class="cg-badge" id="flip-rating"></span></div>
         <div class="cg-flip-desc" id="flip-desc"></div>

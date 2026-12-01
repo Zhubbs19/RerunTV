@@ -22,6 +22,9 @@ import { cgMenuFocus, cgMenuKey, cgMenuMode, closeCgMenu, openQuickMenu, renderM
 import { openSearchPage } from '../cable-guide/search-page.js';
 import { openByChannelPage } from '../cable-guide/by-channel.js';
 import { openMessagesPage } from '../cable-guide/messages.js';
+import { openOnDemand } from '../ondemand/pages.js';
+import { openDvr } from '../ondemand/dvr-pages.js';
+import { onDemandEnabled } from '../ondemand/player.js';
 import { getRendererService, interruptEntries, registerCoreHook } from '../plugin/host.js';
 import {
   currentProgramStart, enterTimeMachine, exitTimeMachine, jumpToBreakEnd, restartCurrentShow, returnToLive, timeMachineAvailable, timeMachineGoTo,
@@ -256,6 +259,17 @@ function handoffItems() {
 }
 
 /**
+ * On Demand and the DVR screens (docs/design/17), as menu items.
+ * @returns {Array<object>} The items; On Demand only while it is switched on.
+ */
+function onDemandItems() {
+  return [
+    ...(onDemandEnabled() ? [{ label: 'ON DEMAND', help: 'Rent movies and shows from your library and watch them any time.', run: () => openOnDemand() }] : []),
+    { label: 'DVR', help: 'Your recordings, what is set to record, and setting a recording.', run: () => openDvr() },
+  ];
+}
+
+/**
  * Builds the TV-mode root menu: guide actions, the guide, cable-guide pages, the time machine and the sections.
  * @returns {Array<object>} The menu items.
  */
@@ -272,6 +286,7 @@ function tvRootItems() {
     // Second, so from live TV "yesterday same time" is Play/Pause, ▼, OK, OK,
     // OK — docs/design/11 §5.
     { ...timeMachineMenuItem(), help: 'Go back in time and watch what aired then.' },
+    ...onDemandItems(),
     section('CHANNELS', 'TV MENU · CHANNELS', () => [
       { label: 'CH ▲', run: () => changeChannel(1) },
       { label: 'CH ▼', run: () => changeChannel(-1) },
@@ -371,6 +386,7 @@ function actions() {
     // Directly under the first item, so from live TV "yesterday same time" is
     // Play/Pause, ▼, OK, OK (and OK again to play) — docs/design/11 §5.
     timeMachineMenuItem(),
+    ...onDemandItems(),
     { label: 'INFO', run: () => showDetailsForCurrentChannel() },
     { label: 'START OVER', run: () => restartCurrentShow() },
     { label: 'SKIP BREAK', run: () => skipCurrentBreak() },
@@ -428,6 +444,8 @@ function quickTiles() {
     { icon: 'start', label: 'Start Over', help: 'Watch this show from the start', run: () => restartCurrentShow() },
     { icon: 'recent', label: 'Recent', help: 'The channels you watched last', run: () => toggleRecentChannels() },
     { icon: 'favorite', label: 'Favourites', help: 'Next favourite channel', run: () => changeFavoriteChannel(1) },
+    ...(onDemandEnabled() ? [{ icon: 'ondemand', label: 'On Demand', help: 'Order programs On Demand', run: () => openOnDemand() }] : []),
+    { icon: 'dvr', label: 'DVR', help: 'View your DVR recordings or schedule', run: () => openDvr() },
     { icon: 'search', label: 'Search', help: 'Find a show by name', run: () => openSearchPage() },
     { icon: 'skip', label: 'Skip Break', help: 'Jump past this commercial break', run: () => skipCurrentBreak() },
     { icon: 'audio', label: 'Audio', help: `Stereo, mono or SAP (now ${String(S.sapMode || 'stereo').toUpperCase()})`, run: () => cycleSapMode() },
