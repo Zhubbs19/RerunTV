@@ -9,6 +9,10 @@
 //   - buildChannelBreaksPage: a channel's BREAKS tab.
 //   - buildCreditsExtras: the END CREDITS rows that have no box value (the
 //     squeeze layout, the up-next panel and its backdrop).
+//   - buildAdAirsExtras: the Which ads card's list of this channel's ads, each with how often it
+//     airs here (core/ad-weights.js, docs/design/19 §14.1).
+import { S } from '../core/state.js';
+import { AIRS_LEVELS, airsLabel, entryAirs } from '../core/ad-weights.js';
 import { cardsIn, overrideValue, settingById } from '../core/settings-registry.js';
 import { SettingRow } from '../ui/field.js';
 import { OverrideRow } from './override-row.js';
@@ -134,3 +138,72 @@ export function buildCreditsExtras(ch, redraw) {
     }
   };
 }
+
+/**
+ * The Which ads card's list of ads for a channel or block, each with how often it airs there:
+ * "As the pool says" (the ad's own level, shown), or Handpicked, Often, Normal, Rarely or Never
+ * here. Writes `owner.adWeights[entry.id]`.
+ * @param {object} owner The channel or block config.
+ * @param {object} [opts] Options.
+ * @param {string} [opts.level='channel'] 'channel' or 'block'.
+ * @param {?object} [opts.channel] For a block: its channel (which ads are its).
+ * @param {Function} [opts.onChange] Called after each saved change.
+ * @returns {Function} An `extras` function for buildCardRows.
+ */
+export function buildAdAirsExtras(owner, { level = 'channel', channel = null, onChange } = {}) {
+  return (rows) => {
+    const ch = level === 'block' ? channel : owner;
+    const pool = (S.config.interstitials && S.config.interstitials.pool) || [];
+    const ads = pool.filter((e) => e && e.type === 'commercial' && e.id != null
+      && (e.channelAffinity === 'any' || (ch && e.channelAffinity === ch.number)));
+    const who = level === 'block' ? 'block' : 'channel';
+    const own = (owner.adWeights && typeof owner.adWeights === 'object') ? owner.adWeights : {};
+    const set = Object.keys(own).filter((id) => ads.some((e) => String(e.id) === id)).length;
+    const details = document.createElement('details');
+    details.className = 'ad-airs-list';
+    details.id = `${who}-ad-airs-${level === 'block' ? owner.id : owner.number}`;
+    const summary = document.createElement('summary');
+    summary.textContent = `EACH AD ON THIS ${who.toUpperCase()} (${ads.length}${set ? `, ${set} SET HERE` : ''})`;
+    details.appendChild(summary);
+    const search = Object.assign(document.createElement('input'), { type: 'search', placeholder: 'Find an ad…', className: 'ad-airs-search' });
+    search.setAttribute('aria-label', 'Find an ad');
+    details.appendChild(search);
+    const list = document.createElement('div');
+    list.className = 'setting-rows ad-airs-rows';
+    details.appendChild(list);
+    const nameOf = (e) => e.label || e.name || (e.file && e.file.path ? basenameNoExt(e.file.path) : String(e.id));
+    const draw = () => {
+      const q = search.value.trim().toLowerCase();
+      list.replaceChildren(...ads.filter((e) => !q || nameOf(e).toLowerCase().includes(q)).slice(0, 200).map((e) => {
+        const select = document.createElement('select');
+        select.id = `${details.id}-${e.id}`;
+        const poolLevel = entryAirs(e);
+        select.appendChild(new Option(`As the pool says (${poolLevel.airs === 'custom' ? `×${poolLevel.weight}` : airsLabel(poolLevel.airs).toLowerCase()})`, ''));
+        AIRS_LEVELS.filter(([id]) => id !== 'custom').forEach(([id, label]) => select.appendChild(new Option(label, id)));
+        const mine = own[e.id];
+        select.value = typeof mine === 'string' ? mine : '';
+        select.addEventListener('change', () => {
+          if (!owner.adWeights || typeof owner.adWeights !== 'object') owner.adWeights = {};
+          if (select.value) owner.adWeights[e.id] = select.value; else delete owner.adWeights[e.id];
+          if (!Object.keys(owner.adWeights).length) delete owner.adWeights;
+          commitOwnerFields(owner, ['adWeights']);
+          if (onChange) onChange();
+        });
+        const row = SettingRow({ key: select.id, label: nameOf(e), control: select, help: '' });
+        if (select.value) row.classList.add('is-overridden');
+        return row;
+      }));
+    };
+    search.addEventListener('input', draw);
+    details.addEventListener('toggle', () => { if (details.open && !list.childElementCount) draw(); }, { once: false });
+    // Full width below the card's rows: the list needs room for ad names.
+    const block = document.createElement('div');
+    block.className = 'ad-airs-block';
+    const help = document.createElement('p');
+    help.className = 'setting-row-help ad-airs-help';
+    help.textContent = `How often each ad airs on this ${who}. Handpicked ads lead their break; Never here leaves an ad out of this ${who}. Each ad’s own level is set in Breaks › Pool.`;
+    block.append(details, help);
+    rows.after(block);
+  };
+}
+

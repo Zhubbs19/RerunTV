@@ -17,8 +17,9 @@
 // scheme risks as the config keeps growing.
 
 import { migrateShuffleSwitch } from './play-order.js';
+import { randomInterstitialId } from './util.js';
 
-export const CONFIG_SCHEMA_VERSION = 2;
+export const CONFIG_SCHEMA_VERSION = 3;
 
 // Per-channel reshapes (docs/design/19 G10), append-only: each one is idempotent and runs, in
 // order, on every channel when config loads (MIGRATIONS[1] below) and on every channel that
@@ -56,6 +57,13 @@ const MIGRATIONS = {
   // 1 -> 2: channel fields get their own migration list (CHANNEL_MIGRATIONS).
   1: (config) => {
     (config.channels || []).forEach(migrateChannel);
+    return config;
+  },
+  // 2 -> 3: every ad pool entry has a stable id, because a channel's or block's own "how often each
+  // ad airs" (adWeights, core/ad-weights.js) is keyed on it.
+  2: (config) => {
+    const pool = config.interstitials && Array.isArray(config.interstitials.pool) ? config.interstitials.pool : [];
+    pool.forEach((entry) => { if (entry && typeof entry === 'object' && (entry.id == null || entry.id === '')) entry.id = randomInterstitialId(); });
     return config;
   },
 };

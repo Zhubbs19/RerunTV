@@ -50,7 +50,13 @@ export const FIT_DEFAULTS = Object.freeze({
   creditsMaxSqueezeSeconds: 180,
   creditsLayout: 'side', // 'side' | 'right' | 'corner' | 'banner' (playback/broadcast-fx.js)
   creditsAudio: 'mute', // 'mute' | 'keep' | 'lower' while the credits run fast
+  // Breaks filled to the second (docs/design/19 §14): size each break to a length the pool can fill,
+  // and let the end credits make up the difference (movies with a known credits start, by default).
+  solveBreaks: true,
+  creditsAbsorb: 'movies', // 'movies' | 'any' | 'never'
 });
+
+export const CREDITS_ABSORB = ['movies', 'any', 'never'];
 
 export const CREDITS_AUDIO = ['mute', 'keep', 'lower'];
 
@@ -119,6 +125,8 @@ export function normalizeFitConfig(raw) {
     creditsMaxSqueezeSeconds: clampNum(r.creditsMaxSqueezeSeconds, 0, 1800, d.creditsMaxSqueezeSeconds),
     creditsLayout: ['side', 'right', 'corner', 'banner'].includes(r.creditsLayout) ? r.creditsLayout : d.creditsLayout,
     creditsAudio: CREDITS_AUDIO.includes(r.creditsAudio) ? r.creditsAudio : d.creditsAudio,
+    solveBreaks: r.solveBreaks !== false,
+    creditsAbsorb: CREDITS_ABSORB.includes(r.creditsAbsorb) ? r.creditsAbsorb : d.creditsAbsorb,
   };
 }
 
@@ -219,6 +227,72 @@ function spreadBreakPoints(file, body, n, snapWindowMs) {
 }
 
 /**
+ * Whether a file's end credits may make up the seconds a pool-sized break needs (BREAKS › FIT TO TIME
+ * SLOTS › "Let end credits make up the last seconds"): its credits start must be known (typed on the
+ * file or found), not the channel's default lead.
+ * @param {object} file The playlist file.
+ * @param {object} cfg The normalized fit config.
+ * @param {number} leadUsed The credits length the plan uses, in seconds (0 when none).
+ * @returns {boolean} True when they may.
+ */
+function creditsAbsorbs(file, cfg, leadUsed) {
+  if (!(leadUsed > 0) || cfg.creditsAbsorb === 'never') return false;
+  const known = (file.creditsLeadS != null && file.creditsLeadS !== '') || !!foundCreditsLead(file, S.config);
+  return known && (cfg.creditsAbsorb === 'any' || isMovie(file));
+}
+
+/**
+ * Sizes a slot's breaks to lengths the pool can fill (docs/design/19 §14). Each break moves to the
+ * nearest fillable length; the program takes up the difference, never running slower than real time:
+ * a break made longer is paid for by speeding the credits (when allowed), then the program, within
+ * their limits; a break made shorter first undoes program speed-up, then credits speed-up. A break that
+ * can't move within what's left keeps its length (exact fill then reports the gap).
+ * @param {Array<number>} lengths The breaks' lengths, in seconds (the last one takes what's left).
+ * @param {Array<number>} reach Fillable lengths in ms, ascending.
+ * @param {object} room How many seconds each side can give or take: `creditsUp`, `creditsDown`,
+ *   `compressUp`, `compressDown`.
+ * @returns {?{lengths: Array<number>, credits: number, compress: number}} The new lengths and the change
+ *   to credits and program squeeze (seconds), or null when nothing moved.
+ */
+export function sizeBreaksToPool(lengths, reach, room) {
+  const up = Math.max(0, room.creditsUp) + Math.max(0, room.compressUp);
+  const down = Math.max(0, room.compressDown) + Math.max(0, room.creditsDown);
+  const nearest = (ms) => {
+    let lo = 0;
+    let hi = reach.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (reach[mid] < ms) lo = mid + 1; else hi = mid;
+    }
+    return { above: reach[lo] >= ms ? reach[lo] : null, below: reach[lo] <= ms ? reach[lo] : (lo > 0 ? reach[lo - 1] : null) };
+  };
+  let delta = 0; // seconds of break added (positive) or taken away (negative) so far
+  let moved = false;
+  const out = lengths.map((len) => {
+    if (!(len > 0)) return len;
+    const { above, below } = nearest(len * 1000);
+    const options = [above, below].filter((r) => r != null && r > 0).map((r) => r / 1000 - len)
+      .filter((d) => delta + d <= up + 1e-9 && delta + d >= -down - 1e-9)
+      .sort((a, b) => Math.abs(a) - Math.abs(b));
+    if (!options.length || Math.abs(options[0]) < 1e-6) return len;
+    delta += options[0];
+    moved = true;
+    return len + options[0];
+  });
+  if (!moved) return null;
+  let credits = 0;
+  let compress = 0;
+  if (delta > 0) {
+    credits = Math.min(delta, Math.max(0, room.creditsUp));
+    compress = delta - credits;
+  } else if (delta < 0) {
+    compress = -Math.min(-delta, Math.max(0, room.compressDown));
+    credits = delta - compress;
+  }
+  return { lengths: out, credits, compress };
+}
+
+/**
  * The plan for one program starting cursorS seconds into a grid-aligned loop.
  * Returns null when the file airs as is: zero length, or shorter than
  * minProgramMinutes (a run of shorts is fitted as a group, by whichever full
@@ -228,9 +302,11 @@ function spreadBreakPoints(file, body, n, snapWindowMs) {
  * @param {number} cursorS Seconds into the loop where the program starts.
  * @param {boolean} isLast Whether this is the loop's last file with a length.
  * @param {object} cfg The normalized fit config (fitConfigFor).
+ * @param {?Array<number>} [reach] Break lengths the pool can fill exactly, in ms, ascending
+ *   (fitBreakReach); with it, each break is sized to one of them (sizeBreaksToPool).
  * @returns {?object} The plan (slotS, contentS, airS, mode, trimmed, savedS, rates, creditsAtS, breakS and segments), or null.
  */
-export function planFit(file, cursorS, isLast, cfg) {
+export function planFit(file, cursorS, isLast, cfg, reach = null) {
   const d = fileDurationS(file);
   if (d <= 0) return null;
   if (!isLast && d < cfg.minProgramMinutes * 60) return null;
@@ -272,10 +348,10 @@ export function planFit(file, cursorS, isLast, cfg) {
     creditsSave += fromCredits;
     compressSave = Math.max(0, trimNeeded - fromCredits);
   }
-  const rateCredits = creditsSave > 0 ? leadUsed / (leadUsed - creditsSave) : 1;
-  const rateBody = compressSave > 0 ? body / (body - compressSave) : 1;
-  const airS = body / rateBody + leadUsed / rateCredits;
-  const breakTotal = Math.max(0, slot - airS);
+  let rateCredits = creditsSave > 0 ? leadUsed / (leadUsed - creditsSave) : 1;
+  let rateBody = compressSave > 0 ? body / (body - compressSave) : 1;
+  let airS = body / rateBody + leadUsed / rateCredits;
+  let breakTotal = Math.max(0, slot - airS);
 
   // Break layout. 'spread' puts n-1 breaks inside the program at even points
   // and the last one after it (before the next program); 'end' puts all the
@@ -287,6 +363,24 @@ export function planFit(file, cursorS, isLast, cfg) {
   }
   const breakLen = Math.floor(breakTotal / n);
   const points = spreadBreakPoints(file, body, n, cfg.snapWindowMs);
+  let breakLens = points.map(() => breakLen);
+  if (reach && reach.length && cfg.solveBreaks && breakTotal > 0) {
+    const sized = sizeBreaksToPool([...breakLens, breakTotal - breakLen * points.length], reach, {
+      creditsUp: creditsAbsorbs(file, cfg, leadUsed) ? creditsMax - creditsSave : 0,
+      creditsDown: creditsAbsorbs(file, cfg, leadUsed) ? creditsSave - forced : 0,
+      compressUp: compressMax - compressSave,
+      compressDown: compressSave,
+    });
+    if (sized) {
+      creditsSave += sized.credits;
+      compressSave += sized.compress;
+      rateCredits = creditsSave > 0 ? leadUsed / (leadUsed - creditsSave) : 1;
+      rateBody = compressSave > 0 ? body / (body - compressSave) : 1;
+      airS = body / rateBody + leadUsed / rateCredits;
+      breakTotal = Math.max(0, slot - airS);
+      breakLens = sized.lengths.slice(0, points.length);
+    }
+  }
   const segments = [];
   let air = 0;
   let content = 0;
@@ -304,7 +398,7 @@ export function planFit(file, cursorS, isLast, cfg) {
   };
   points.forEach((at, i) => {
     pushContent(at, rateBody);
-    pushBreak(breakLen, i);
+    pushBreak(breakLens[i], i);
   });
   pushContent(body, rateBody);
   if (leadUsed > 0) {
@@ -369,21 +463,22 @@ let fitCacheGen = -1;
  * as is stays the same object). Uses the per-array cache above.
  * @param {Array<object>} files The source's files.
  * @param {object} cfg The normalized fit config.
+ * @param {?Array<number>} [reach] Fillable break lengths in ms (fitBreakReach), for sizing breaks.
  * @returns {Array<object>} The files as they air.
  */
-export function fittedFiles(files, cfg) {
+export function fittedFiles(files, cfg, reach = null) {
   if (S.configGeneration !== fitCacheGen) {
     fitCache = new WeakMap();
     fitCacheGen = S.configGeneration;
   }
-  const sig = JSON.stringify(cfg);
+  const sig = JSON.stringify(cfg) + (reach ? `|reach:${reach.length}:${reach[reach.length - 1]}:${reach[Math.floor(reach.length / 2)]}` : '');
   const hit = fitCache.get(files);
   if (hit && hit.sig === sig) return hit.files;
   let lastIdx = -1;
   files.forEach((f, i) => { if (fileDurationS(f) > 0) lastIdx = i; });
   let cursor = 0;
   const out = files.map((f, i) => {
-    const plan = planFit(f, cursor, i === lastIdx, cfg);
+    const plan = planFit(f, cursor, i === lastIdx, cfg, reach);
     if (!plan) {
       cursor += fileDurationS(f);
       return f;
@@ -419,7 +514,22 @@ export function applyFit(ch, source) {
   if (!source || !source.files || !source.files.length || !source.anchor) return source;
   const cfg = fitConfigFor(ch, source.block);
   if (!cfg) return source;
-  return { ...source, files: fittedFiles(source.files, cfg), anchor: alignToGrid(source.anchor, cfg.gridMinutes), fit: cfg };
+  const reach = cfg.solveBreaks && breakReachProvider ? breakReachProvider(ch, source.block || null, cfg) : null;
+  return { ...source, files: fittedFiles(source.files, cfg, reach), anchor: alignToGrid(source.anchor, cfg.gridMinutes), fit: cfg };
+}
+
+// What lengths a channel's fitted breaks can be filled to exactly. The ad pool lives in
+// core/interstitials.js, which imports this file, so it hands the function in at load
+// (setBreakReachProvider) instead of this file importing it back.
+let breakReachProvider = null;
+
+/**
+ * Sets the function that says which break lengths a channel's pool can fill (interstitials.js
+ * fitBreakReach).
+ * @param {?Function} fn (ch, block, cfg) => fillable lengths in ms, ascending, or null.
+ */
+export function setBreakReachProvider(fn) {
+  breakReachProvider = typeof fn === 'function' ? fn : null;
 }
 
 /**

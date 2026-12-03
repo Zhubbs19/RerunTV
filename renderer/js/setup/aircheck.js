@@ -6,6 +6,8 @@ import { getChannel, sortedChannels } from '../core/channels.js';
 import { explainAt } from '../core/schedule-query.js';
 import { S, viewNow } from '../core/state.js';
 import { getDisplayTitle, toDatetimeLocalValue } from '../core/util.js';
+import { adAirs, airsLabel } from '../core/ad-weights.js';
+import { settingFor } from '../core/settings-registry.js';
 
 const channelEl = document.getElementById('aircheck-channel');
 const datetimeEl = document.getElementById('aircheck-datetime');
@@ -152,6 +154,48 @@ function renderPool(ch, block) {
 }
 
 /**
+ * m:ss for a length in ms.
+ * @param {number} ms The length.
+ * @returns {string} e.g. "2:05".
+ */
+function mmss(ms) {
+  const total = Math.round(ms / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/**
+ * How the break on screen is filled (docs/design/19 §14): its length, the spots in it, and what
+ * isn't an ad (a generated promo, a placeholder card); plus how often the airing ad airs here and
+ * where that was set (§14.1).
+ * @param {object} ch The channel.
+ * @param {?object} block The block airing, or null.
+ * @param {object} brk The resolved break (resolveBreakAt).
+ * @returns {?Array<string>} [value, detail] for the row, or null for a break with no segments.
+ */
+export function describeBreakFill(ch, block, brk) {
+  const segs = brk.segments || [];
+  if (!segs.length) return null;
+  const start = brk.breakStart != null ? brk.breakStart : (brk.fitBreakStart != null ? brk.fitBreakStart : segs[0].windowStart);
+  const end = brk.breakEnd != null ? brk.breakEnd : (brk.fitBreakEnd != null ? brk.fitBreakEnd : segs[segs.length - 1].windowEnd);
+  const ads = segs.filter((sg) => sg.type === 'commercial' && sg.entry && !sg.entry.generated);
+  const generatedMs = segs.filter((sg) => sg.entry && sg.entry.generated && sg.type === 'commercial').reduce((n, sg) => n + (sg.windowEnd - sg.windowStart), 0);
+  const placeholderMs = segs.filter((sg) => sg.type === 'fitPlaceholder').reduce((n, sg) => n + (sg.windowEnd - sg.windowStart), 0);
+  const extras = [];
+  if (generatedMs) extras.push(`${mmss(generatedMs)} generated promo`);
+  if (placeholderMs) extras.push(`${mmss(placeholderMs)} placeholder`);
+  const value = `${mmss(end - start)} · ${ads.length} spot${ads.length === 1 ? '' : 's'}${extras.length ? ` + ${extras.join(' + ')}` : ', exact'}`;
+  const parts = [];
+  if (brk.entry && brk.type === 'commercial' && !brk.entry.generated) {
+    const use = settingFor('commercials-weights', { ch, block, config: S.config }) !== false;
+    const a = adAirs(brk.entry, ch, block, use);
+    const where = { block: 'set on this block', channel: 'set on this channel', pool: 'the pool’s setting', off: 'AIRS is off here' }[a.layer];
+    parts.push(`This ad airs ${a.airs === 'custom' ? `×${a.weight}` : airsLabel(a.airs).toLowerCase()} (${where}).`);
+  }
+  if (settingFor('commercials-exact-fill', { ch, block, config: S.config }) === false) parts.push('Exact fill is off here.');
+  return [value, parts.join(' ') || 'Every spot in the break, from its first second to its last.'];
+}
+
+/**
  * Resolves the chosen channel at the chosen moment and shows one row per resolver stage.
  */
 function render() {
@@ -168,6 +212,8 @@ function render() {
     ['AD POLICY', info.activeCommercials.commercials && info.activeCommercials.commercials.timing ? String(info.activeCommercials.commercials.timing).toUpperCase() : 'DISABLED', reasonForCommercials(info.activeCommercials)],
     ['OUTPUT', info.resolvedBreak ? `${String(info.resolvedBreak.type).toUpperCase()}${info.resolvedBreak.entry ? ` · ${info.resolvedBreak.entry.id}` : ''}` : 'PROGRAM CONTENT', info.resolvedBreak ? `Window ${new Date(info.resolvedBreak.windowStart).toLocaleTimeString()}–${new Date(info.resolvedBreak.windowEnd).toLocaleTimeString()}.` : (info.slot ? `Current file window ends ${new Date(info.slot.fileEndMs).toLocaleTimeString()}.` : 'No interstitial window currently resolves.')],
   ];
+  const fill = info.resolvedBreak ? describeBreakFill(ch, info.source.block, info.resolvedBreak) : null;
+  if (fill) rows.push(['BREAK', fill[0], fill[1]]);
   rows.forEach(([label, value, detail]) => {
     const row = document.createElement('div');
     row.className = 'aircheck-row';

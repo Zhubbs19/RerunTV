@@ -15,6 +15,7 @@ import { episodeLabel, formatAirDate, programDetails } from '../library/program-
 import { currentUiMode } from '../cable-guide/mode.js';
 import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
 import { hideDetailsPage, showDetailsPage } from '../cable-guide/details-page.js';
+import { AD_ACTIONS, adLevelOn, adName, adOnScreen, stepAdLevel } from './ad-airs-actions.js';
 
 let detailsPreviouslyFocused = null;
 
@@ -160,6 +161,8 @@ function populateDetails(file, ctx) {
   if (ctx.airTime) metaParts.push(ctx.airTime);
   if (ctx.why) metaParts.push(ctx.why);
   detailsMetaEl.textContent = metaParts.join('   ·   ');
+  // The cable-guide page draws its own (as tiles beside Back), so the card's strip is legacy only.
+  renderAdStrip(currentUiMode() === CABLE_GUIDE_UI ? null : (ctx.ad || null));
 
   detailsDescriptionEl.textContent = (file && file.description && file.description.trim())
     ? file.description.trim()
@@ -215,6 +218,36 @@ function populateDetails(file, ctx) {
 }
 
 /**
+ * During a commercial: the ad on screen, how often it airs on this channel, and AIR MORE / AIR LESS /
+ * NEVER HERE (tv/ad-airs-actions.js). Removed when no ad is on screen.
+ * @param {?{ch: object, entry: object}} ad The ad on screen and its channel, or null.
+ */
+function renderAdStrip(ad) {
+  let strip = document.getElementById('details-ad');
+  if (!ad) { if (strip) strip.remove(); return; }
+  if (!strip) {
+    strip = document.createElement('div');
+    strip.id = 'details-ad';
+    strip.className = 'details-ad';
+    detailsMetaEl.after(strip);
+  }
+  const text = document.createElement('div');
+  text.className = 'details-ad-text';
+  const draw = () => { text.textContent = `ON NOW: ${adName(ad.entry).toUpperCase()}   ·   AIRS ${adLevelOn(ad.ch, ad.entry).label.toUpperCase()} ON THIS CHANNEL`; };
+  draw();
+  const buttons = AD_ACTIONS.map(([how, label]) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'btn details-ad-btn', textContent: label });
+    b.dataset.adAction = how;
+    b.addEventListener('click', (e) => { e.stopPropagation(); stepAdLevel(ad.ch, ad.entry, how); draw(); });
+    return b;
+  });
+  const row = document.createElement('div');
+  row.className = 'details-ad-actions';
+  row.append(...buttons);
+  strip.replaceChildren(text, row);
+}
+
+/**
  * Opens the DETAILS card for a file, as a program info page in the cable-guide layout, and focuses it.
  * @param {?object} file The file entry.
  * @param {object} [ctx] Context: `channelNumber`, `channelName`, `airTime` and `why`, all optional.
@@ -258,5 +291,6 @@ export function showDetailsForCurrentChannel() {
   if (!pos || !pos.file) return;
   let why = '';
   try { why = describeWhyAiring(explainLayers(ch, viewNow())); } catch { /* the card still shows without it */ }
-  showDetailsOverlay(pos.file, { channelNumber: ch.number, channelName: ch.name, why });
+  const adEntry = adOnScreen(ch);
+  showDetailsOverlay(pos.file, { channelNumber: ch.number, channelName: ch.name, why, ad: adEntry ? { ch, entry: adEntry } : null });
 }

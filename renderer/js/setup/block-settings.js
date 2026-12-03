@@ -5,7 +5,7 @@
 // policy (block.commercials: its timing mode, set points and pod size) is the
 // last card of Ad breaks. One button clears everything the block sets.
 import { SETTINGS, overrideValue } from '../core/settings-registry.js';
-import { buildCardRows, onlyChanged, onlyChangedFilter } from './break-cards.js';
+import { buildAdAirsExtras, buildCardRows, onlyChanged, onlyChangedFilter } from './break-cards.js';
 import { buildCommercialsPanel } from './ad-panels.js';
 import { buildStationIdBlockPanel } from './station-ident.js';
 import { commitOwnerFields } from './util.js';
@@ -98,7 +98,10 @@ export function buildBlockSettingsPanel(block, panelEl, ch, onChange, commitAds)
       buildStationIdBlockPanel(block, body, ch, after, { filter });
     } else {
       const home = BLOCK_PAGES.find(([id]) => id === page)[2];
-      const drawn = buildCardRows(body, block, home, { level: 'block', channel: ch, filter, onChange: after });
+      const drawn = buildCardRows(body, block, home, {
+        level: 'block', channel: ch, filter, onChange: after,
+        extras: page === 'ads' ? { 'which-ads': buildAdAirsExtras(block, { level: 'block', channel: ch, onChange: after }) } : {},
+      });
       if (page === 'ads') {
         // The block's own ad policy, the last card of Ad breaks.
         const heading = document.createElement('div');

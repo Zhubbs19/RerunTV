@@ -494,7 +494,7 @@ registerCommand('settings.set', {
 // Per-channel fields that are a plain value with no side effects beyond being
 // read. Anything that reorders files, re-anchors, or renumbers is not here.
 const CHANNEL_FIELDS = {
-  playOrder: 'play order', restartHour: 'daily restart', overlayLayouts: 'on-screen layout', seasonStart: 'season start',
+  playOrder: 'play order', restartHour: 'daily restart', overlayLayouts: 'on-screen layout', seasonStart: 'season start', adWeights: 'how often each ad airs',
   favorite: 'favorite', quickAccess: 'remote quick-tap', vhsQuality: 'VHS', vhsWearLoops: 'wear loops',
   hideFormatDisclaimer: 'format disclaimer', hideRatingBug: 'rating icon', hideEpisodeStatus: 'repeat icon',
   hideDaypartChime: 'daypart chime', hideLocalAvailGlitch: 'local avail glitch',

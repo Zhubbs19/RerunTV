@@ -404,6 +404,51 @@ fitted does the same against the pod length and leaves the remainder as a short 
   the solver at airing time. It is seeded by when the break airs, the way the variety swaps are today, so
   a loop's length never changes and a position stays a single modulo.
 
+**Built 2026-12-03 (doc 20 phase 1, first slice):**
+- **The solver and AIRS levels.** `core/ad-fill.js` (`fillToLength`, `reachableLengths`) and
+  `core/ad-weights.js` (`entryAirs`, `adAirs`). `pickDeterministic` takes weights, including fractional
+  ones; whole-number weights pick exactly as before.
+- **Where exact fill applies.** It's used wherever a break has a length to fill:
+  - fitted breaks (`buildFitPod`, fillers and ads solved together; a placeholder only for a true
+    remainder);
+  - "Fill each break to about" pods (`buildPod`).
+  A break built from a count of ads has no length to fill, so it's unchanged.
+- **Where solving happens.** It happens where the break is built, not at airing time: a planned pod
+  is solved once at plan time (seeded by its place in the loop, so the plan stays pass-independent),
+  and airing-time variety stays as same-length swaps.
+- **Handpicked ads:**
+  - they lead their pod;
+  - variety swaps never move them away and never swap one in;
+  - the `handpicked-limits` plan shaper keeps them to their hourly at-most and at-least per program hour;
+  - a fitted break keeps the limit by share (`handpickedLeadsHere`).
+- **Settings and screens.** The settings are `commercials-exact-fill`, `commercials-exact-tolerance`,
+  `commercials-weights`, `commercials-handpicked-max` and `commercials-handpicked-min`. The pool
+  editor's AIRS choice (with an ad's own limits), and a channel's and block's "How often each ad airs"
+  list (`owner.adWeights`).
+- **Tests.** `tests/ad-fill.test.js`.
+
+**Second slice, built 2026-12-03:**
+- **Fitted breaks sized to the pool** (`program-fit-solveBreaks`, on).
+  - `fitBreakReach` (interstitials.js) works out every break total the pool can fill: untagged ads,
+    fillers, and the bump-in and bump-out lengths on offer. It hands that to `core/fit.js` through
+    `setBreakReachProvider`.
+  - `planFit` moves each break to the nearest such total with `sizeBreaksToPool`.
+  - The difference is paid by the credits first (`program-fit-creditsAbsorb`: movies with a known
+    credits start, by default), then a slightly faster program, within the existing limits. Never
+    slower than real time.
+- **At airing time,** `buildFitPod` tries other bumper pairs when the first pair leaves a middle that
+  can't be filled exactly. A few seconds left over become a generated promo of exactly that length
+  (3–30 s) when the channel airs generated spots.
+- **Pool entry ids:** config schema 3 gives every pool entry an id.
+- **Air Check** has a BREAK row ("2:00 · 5 spots, exact", and how the airing ad's level was set).
+- **The info card** shows the ad on screen during a commercial, with AIR MORE / AIR LESS / NEVER HERE
+  (`tv/ad-airs-actions.js`), in both layouts.
+- Tests are in `tests/ad-fill.test.js`.
+
+**Still open:** G8's table of generated spots (the remainder promo uses the existing promo entry).
+The AIR MORE / AIR LESS / NEVER HERE tiles stay on the cable-guide info page: the user kept them on
+2026-12-03, as an agreed exception to the cable-guide reference rule.
+
 ### 14.1 How often each ad airs: weights and handpicked ads
 
 **Today:** a pool entry has a WEIGHT (a whole number, 1 and up) that `pickDeterministic` uses by putting

@@ -82,6 +82,14 @@ Rules that follow from it:
   generated network promo (type `commercial`, `kind: 'promo'`). They are real schedule time, so they're in the
   plan like any spot, and only in a pod that has ads. Playback draws them (`playback/station-ident.js`) in the
   channel's generated station ID look; station IDs themselves stay text-only over the program.
+- **Breaks filled to the second** (docs/design/19 §14, `core/ad-fill.js`): where a break has a length to fill
+  (a fitted break, or "Fill each break to about"), `fillToLength` picks the ads that add up to it, seeded, so
+  every lookup agrees. **How often each ad airs** is `core/ad-weights.js` (`adAirs`: block, then channel
+  `adWeights[entryId]`, then the entry's own `airs`/`weight`). Pass a channel's weights to
+  `pickDeterministic(list, seed, slot, weightOf)` (`adWeigher(ch, block)` in interstitials.js); a handpicked
+  ref carries `lead: true` and is never swapped. A fitted channel's breaks are sized to what its pool can fill
+  (`fitBreakReach`, handed to `core/fit.js` via `setBreakReachProvider` because fit.js can't import
+  interstitials.js back); the credits, then the program, make up the difference, never slower than real time.
 - **A file's plan is a pipeline** (`planFile`, docs/design/19 G6): `PLAN_CONTRIBUTORS` add pods in order
   (cadence, tag-forced roll, up-next, station ID and trivia between programs), each pod's position goes
   through `PLAN_POSITION_SHAPERS` (clamp to the body, first-break minimum, edge snap), then `PLAN_SHAPERS`

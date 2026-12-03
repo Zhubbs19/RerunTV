@@ -13,6 +13,7 @@ import { createGuideHeader } from './header.js';
 import { iconSvg } from './icons.js';
 import { guideRange, menuLabel, programDescription, programHeading } from './model.js';
 import { hidePictureBox, showPictureBox } from './picture-box.js';
+import { AD_ACTIONS, adLevelOn, adName, stepAdLevel } from '../tv/ad-airs-actions.js';
 
 let page = null;
 let header = null;
@@ -57,7 +58,23 @@ export function showDetailsPage(overlay, { title, file, ctx, onBack }) {
     page.querySelector('.cg-frame').prepend(header.el);
     overlay.appendChild(page);
   }
-  page.querySelector('.cg-tile').onclick = (e) => { e.stopPropagation(); onBack(); };
+  page.querySelector('.cg-tile[aria-label="Back"]').onclick = (e) => { e.stopPropagation(); onBack(); };
+  // During a commercial: AIR MORE / AIR LESS / NEVER HERE for the ad on screen (tv/ad-airs-actions.js).
+  const tiles = page.querySelector('.cg-tiles');
+  tiles.querySelectorAll('.cg-ad-tile').forEach((t) => t.remove());
+  const adLine = () => (ctx.ad ? `Ad: ${adName(ctx.ad.entry)} · airs ${adLevelOn(ctx.ad.ch, ctx.ad.entry).label.toLowerCase()} on this channel` : '');
+  if (ctx.ad) {
+    AD_ACTIONS.forEach(([how, label]) => {
+      const t = Object.assign(document.createElement('button'), { type: 'button', className: 'cg-tile cg-ad-tile', textContent: label });
+      t.dataset.adAction = how;
+      t.onclick = (e) => {
+        e.stopPropagation();
+        stepAdLevel(ctx.ad.ch, ctx.ad.entry, how);
+        page.querySelector('.cg-details-extra').textContent = [adLine(), ctx.why && menuLabel(ctx.why)].filter(Boolean).join('  ·  ');
+      };
+      tiles.insertBefore(t, tiles.lastElementChild);
+    });
+  }
   const ch = ctx.channelNumber != null ? getChannel(ctx.channelNumber) : null;
   const rating = file ? (file.rating === 'NONE' ? '' : (file.rating || (ch && ch.rating) || '')) : '';
   const time = airingRange(ch, file) || ctx.airTime || '';
@@ -71,7 +88,7 @@ export function showDetailsPage(overlay, { title, file, ctx, onBack }) {
   desc.textContent = description || 'No description available.';
   desc.classList.toggle('cg-info-desc-empty', !description);
   // "Why it's on" is written in caps for the legacy card.
-  const extra = [ctx.why && menuLabel(ctx.why), ((file && file.tags) || []).join(', ')].filter(Boolean).join('  ·  ');
+  const extra = [adLine(), ctx.why && menuLabel(ctx.why), ((file && file.tags) || []).join(', ')].filter(Boolean).join('  ·  ');
   page.querySelector('.cg-details-extra').textContent = extra;
   overlay.classList.add('cg-details-open');
   const crt = overlay.closest('.crt');

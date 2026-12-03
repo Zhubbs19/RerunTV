@@ -324,6 +324,21 @@
               <div class="setting-row-control"><input type="number" id="commercials-break-seconds" min="0" max="300" step="15" value="0"> <span class="setting-row-unit">s</span></div>
               <p class="setting-row-help">Commercials are added until the break is about this long. 0 uses the counts above.</p>
             </div>
+            <div class="setting-row" data-setting="commercials-exact-fill" data-synonyms="exact break length fill to the second add up ads fit filler card gap">
+              <label class="setting-row-label" for="commercials-exact-fill">Pick ads that fill each break exactly</label>
+              <div class="setting-row-control"><input type="checkbox" id="commercials-exact-fill"></div>
+              <p class="setting-row-help">Where a break has a length to fill, it gets the ads whose lengths add up to it, so shows start on time with no filler card. Off, ads are picked one at a time until the next one doesn’t fit.</p>
+            </div>
+            <div class="setting-row" data-setting="commercials-exact-tolerance" data-depends-on="commercials-exact-fill" data-synonyms="exact break tolerance gap seconds short">
+              <label class="setting-row-label" for="commercials-exact-tolerance">Allowed gap at the end of a break</label>
+              <div class="setting-row-control"><select id="commercials-exact-tolerance">
+                <option value="0">None</option>
+                <option value="1">1 second</option>
+                <option value="2">2 seconds</option>
+                <option value="5">5 seconds</option>
+              </select></div>
+              <p class="setting-row-help">How short of its length a break may come out and still count as filled. Real ad files are rarely a whole number of seconds long.</p>
+            </div>
             <div class="setting-row" data-setting="commercials-ad-cap" data-synonyms="ad load cap limit commercial minutes hour era">
               <label class="setting-row-label" for="commercials-ad-cap">Commercial minutes per hour, at most</label>
               <div class="setting-row-control"><input type="number" id="commercials-ad-cap" min="0" max="30" step="1" value="0"> <span class="setting-row-unit">min</span></div>
@@ -378,6 +393,31 @@
         <div class="panel span-full" data-card="which-ads">
           <div class="panel-toggle">WHICH ADS</div>
           <div class="panel-body setting-rows">
+            <div class="setting-row" data-setting="commercials-weights" data-synonyms="ad weight frequency often rarely handpicked never favourite favorite how often ad airs">
+              <label class="setting-row-label" for="commercials-weights">Use each ad’s “Airs” setting</label>
+              <div class="setting-row-control"><input type="checkbox" id="commercials-weights"></div>
+              <p class="setting-row-help">Each ad in the pool says how often it airs (handpicked, often, normal, rarely), and a channel or block can say it differently. Off, every ad is equally likely.</p>
+            </div>
+            <div class="setting-row" data-setting="commercials-handpicked-max" data-depends-on="commercials-weights" data-synonyms="handpicked ad limit per hour featured favourite favorite">
+              <label class="setting-row-label" for="commercials-handpicked-max">A handpicked ad airs at most</label>
+              <div class="setting-row-control"><select id="commercials-handpicked-max">
+                <option value="1">Once an hour</option>
+                <option value="2">Twice an hour</option>
+                <option value="3">3 times an hour</option>
+                <option value="4">4 times an hour</option>
+                <option value="0">Every break it fits</option>
+              </select></div>
+              <p class="setting-row-help">Keeps a handpicked ad from leading every break. An ad can set its own limit in its editor.</p>
+            </div>
+            <div class="setting-row" data-setting="commercials-handpicked-min" data-depends-on="commercials-weights" data-synonyms="handpicked ad minimum per hour featured favourite favorite">
+              <label class="setting-row-label" for="commercials-handpicked-min">A handpicked ad airs at least</label>
+              <div class="setting-row-control"><select id="commercials-handpicked-min">
+                <option value="0">No minimum</option>
+                <option value="1">Once an hour</option>
+                <option value="2">Twice an hour</option>
+              </select></div>
+              <p class="setting-row-help">Where shows pause for breaks, a handpicked ad short of this in a program hour takes the place of an ad the same length.</p>
+            </div>
             <div class="setting-row" data-setting="commercials-ad-variety" data-synonyms="ad variety swap different commercials repeat same ads">
               <label class="setting-row-label" for="commercials-ad-variety">Ad variety</label>
               <div class="setting-row-control"><select id="commercials-ad-variety">

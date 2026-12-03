@@ -2661,3 +2661,13 @@ html[data-ui="cable-guide"] .differs-strip-row:is(:hover, :focus-visible) {
   color: var(--cg-focus-text);
   outline: none;
 }
+
+/* AIR MORE / AIR LESS / NEVER HERE on the program info page during a commercial
+   (cable-guide/details-page.js): text tiles beside Back. */
+html[data-ui="cable-guide"] .cg-tile.cg-ad-tile {
+  width: auto;
+  padding: 0 0.6em;
+  font-size: 0.55em;
+  height: 4.8em;
+  white-space: nowrap;
+}

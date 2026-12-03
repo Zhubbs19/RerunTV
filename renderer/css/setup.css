@@ -6339,3 +6339,11 @@ html.desk-setup-open:not(.desk-setup-window) .setup-desk-note { display: inline-
 .logobug-live-side .logobug-live-inspector,
 .logobug-live-side .logobug-live-more { flex: 0 0 auto; }
 .logobug-live-side .logobug-live-more[open] { max-height: 40vh; overflow-y: auto; }
+
+/* A channel's or block's "How often each ad airs" list (setup/break-cards.js buildAdAirsExtras). */
+.ad-airs-list { width: 100%; }
+.ad-airs-list > summary { cursor: pointer; font-weight: 700; letter-spacing: 0.04em; padding: 4px 0; }
+.ad-airs-list .ad-airs-search { width: 100%; max-width: 320px; margin: 6px 0; }
+.ad-airs-list .ad-airs-rows { max-height: 360px; overflow-y: auto; }
+.ad-airs-block { margin: 8px 0 14px; }
+.ad-airs-list .setting-row-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

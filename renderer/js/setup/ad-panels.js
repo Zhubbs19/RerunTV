@@ -3,7 +3,7 @@
 import { freshCommercialsConfig } from '../core/channels.js';
 import { S } from '../core/state.js';
 import { attachTagAutocomplete, buildBreakpointTrack, commitOwnerFields, parsePositiveInt } from './util.js';
-import { buildCardRows } from './break-cards.js';
+import { buildAdAirsExtras, buildCardRows } from './break-cards.js';
 
 /**
  * Per-channel BREAKS › AD BREAKS: the channel's master switch for ads, then
@@ -31,7 +31,7 @@ export function buildChannelAdsPanel(ch, panelEl, opts = {}) {
   enabledLabel.appendChild(document.createTextNode('ADS ENABLED ON THIS CHANNEL'));
   panelEl.appendChild(enabledLabel);
 
-  buildCardRows(panelEl, ch, 'programming/presets', { filter: !!opts.filter });
+  buildCardRows(panelEl, ch, 'programming/presets', { filter: !!opts.filter, extras: { 'which-ads': buildAdAirsExtras(ch) } });
 
   const hint = document.createElement('div');
   hint.className = 'titles-empty';

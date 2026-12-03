@@ -15,10 +15,12 @@ import {
 } from './schedule.js';
 import { S } from './state.js';
 import { hashString, mulberry32 } from './util.js';
-import { MIN_FIT_BREAK_S, creditsSpeedupFor } from './fit.js';
+import { MIN_FIT_BREAK_S, creditsSpeedupFor, setBreakReachProvider } from './fit.js';
 import { fadeSnapWindowMs, fadesOf, snapOffsetsToFades } from './fades.js';
 import { overrideValue, settingById, settingFor } from './settings-registry.js';
 import { poolEntriesOfType } from './config-index.js';
+import { adAirs, entryAirs } from './ad-weights.js';
+import { fillToLength, reachableLengths } from './ad-fill.js';
 
 // The real US TV sweeps months — a pure function of atMs, no per-channel
 // config needed for "which months" (see resolveBreakAt's sweepsPromo gate).
@@ -360,20 +362,28 @@ function eligiblePremiereJingleEntries(pool, ch, block) {
  * every cycle after that for variety over the long run. Same (pool, seedKey,
  * slotIndex) always produces the same result, whether slotIndex is in the
  * past or the future.
- * @param {Array<object>} pool The eligible entries; each may carry a numeric `weight`.
+ * @param {Array<object>} pool The eligible entries; each may carry a numeric `weight` or an AIRS level.
  * @param {string} seedKey Seed that makes the pick repeatable for this break position.
  * @param {number} slotIndex The slot number the pick is for.
+ * @param {Function} [weightOf] (entry) => its weight on this channel and block (core/ad-weights.js
+ *   adAirs); default its own (entryAirs). 0 leaves an entry out.
  * @returns {?object} The picked entry, or null for an empty pool.
  */
-export function pickDeterministic(pool, seedKey, slotIndex) {
+export function pickDeterministic(pool, seedKey, slotIndex, weightOf = null) {
   if (!pool.length) return null;
+  const weights = pool.map((e) => (weightOf ? Number(weightOf(e)) : entryAirs(e).weight) || 0);
+  // Whole-number weights draw as they always did (that many copies). A fractional one (Rarely is
+  // 0.25) scales every weight up until the smallest is a whole copy.
+  const positive = weights.filter((w) => w > 0);
+  if (!positive.length) return null;
+  const smallest = Math.min(...positive);
+  const fractional = positive.some((w) => !Number.isInteger(w));
+  const scale = fractional ? Math.min(100, Math.ceil(1 / Math.min(1, smallest))) : 1;
   const expanded = [];
-  // A non-numeric weight ("abc", undefined, NaN) counts as 1: it used to expand to zero copies, so
-  // the entry silently never aired (and an all-NaN pool made the index below NaN).
-  pool.forEach((e) => {
-    const w = Number(e.weight);
-    const copies = Number.isFinite(w) ? Math.min(100, Math.max(1, w)) : 1;
-    for (let i = 0; i < copies; i++) expanded.push(e);
+  pool.forEach((e, i) => {
+    if (!(weights[i] > 0)) return;
+    const copies = Math.min(100 * scale, Math.max(1, Math.round(weights[i] * scale)));
+    for (let k = 0; k < copies; k++) expanded.push(e);
   });
   const cycleLen = expanded.length;
   const cycleIndex = Math.floor(slotIndex / cycleLen);
@@ -749,6 +759,48 @@ function inSeason(list, atMs) {
 }
 
 /**
+ * How often each ad airs on a channel and block (core/ad-weights.js), resolved once per entry for
+ * one break: its weight for the picker, whether it leads its break (Handpicked), and a filter that
+ * leaves out the ones set to Never here.
+ * @param {?object} ch The channel.
+ * @param {?object} block The block airing, or null.
+ * @returns {{weight: Function, lead: Function, keep: Function}} The helpers.
+ */
+function adWeigher(ch, block) {
+  const use = airingSetting('commercials-weights', ch, block) !== false;
+  const memo = new Map();
+  const airs = (e) => {
+    if (!memo.has(e)) memo.set(e, adAirs(e, ch, block, use));
+    return memo.get(e);
+  };
+  return {
+    weight: (e) => airs(e).weight,
+    lead: (e) => airs(e).lead,
+    keep: (list) => list.filter((e) => airs(e).weight > 0),
+  };
+}
+
+/**
+ * A spot's length on air: its file (or text card) plus any wait after it, in ms.
+ * @param {object} entry The pool entry.
+ * @returns {number} The length in ms.
+ */
+const spotLengthMs = (entry) => entryDurationS(entry, 0) * 1000 + entryWaitMs(entry);
+
+/**
+ * Whether breaks with a target length are filled to it exactly (BREAKS › AD BREAKS "Pick ads that
+ * fill each break exactly"), and the gap that still counts as exact.
+ * @param {?object} ch The channel.
+ * @param {?object} block The block airing, or null.
+ * @returns {?number} The tolerance in ms, or null when exact fill is off.
+ */
+function exactFillToleranceMs(ch, block) {
+  if (airingSetting('commercials-exact-fill', ch, block) === false) return null;
+  const s = Number(airingSetting('commercials-exact-tolerance', ch, block));
+  return Number.isFinite(s) && s >= 0 ? Math.min(10, s) * 1000 : 1000;
+}
+
+/**
  * A real ad "pod" — an optional bump-in ident, `podMin`-`podMax` `commercial`
  * entries chained back-to-back, an optional bump-out ident — instead of one
  * bumper per break. podMin===podMax===1 and no adBreakIn/adBreakOut pool
@@ -786,7 +838,8 @@ function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podM
   const { inTags: optInTags, commTags: optCommTags, outTags: optOutTags, targetTiming, lookup } = opts || {};
   // The planner passes a memoized poolFor; each segment keeps the list its
   // entry was picked from (`alts`) for same-length swaps on later airings.
-  const eligibleAll = (type, tags) => (lookup ? lookup(type, tags, targetTiming) : poolFor(pool, type, ch, block, tags, targetTiming));
+  const weigher = adWeigher(ch, block);
+  const eligibleAll = (type, tags) => weigher.keep(lookup ? lookup(type, tags, targetTiming) : poolFor(pool, type, ch, block, tags, targetTiming));
   // Seasonal entries (entryAirsOn): only in season at a real instant; in a plan, kept for swaps.
   const eligible = (type, tags) => inSeason(eligibleAll(type, tags), windowStart);
   // A preset, flow pod or block ad override passes its own size; otherwise the
@@ -817,7 +870,7 @@ function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podM
   // With none in the pool, a generated bumper (when switched on) stands in at either end.
   const generated = generatedBumpers(ch, block);
   const inList = eligible('adBreakIn', inTags);
-  const inEntry = pickDeterministic(inList, `${seedKey}:in`, slotIndex);
+  const inEntry = pickDeterministic(inList, `${seedKey}:in`, slotIndex, weigher.weight);
   if (inEntry) used.add(inEntry);
   if (inEntry) {
     const dur = entryDurationS(inEntry, 0);
@@ -833,20 +886,46 @@ function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podM
   const fillS = podMin || podMax ? 0 : Math.max(0, Number(airingSetting('commercials-break-seconds', ch, block)) || 0);
   const spots = fillS ? POD_SLOT_STRIDE : podSize;
   let adMs = 0;
-  for (let i = 0; i < spots; i++) {
-    const entry = pickDeterministic(unusedIf(noRepeatCommercials, commList), seedKey, slotIndex * POD_SLOT_STRIDE + i);
-    if (!entry) break;
-    const dur = entryDurationS(entry, 0);
-    const spotMs = dur * 1000 + entryWaitMs(entry);
-    if (fillS && adMs > 0 && adMs + spotMs > fillS * 1000 + 500) break;
+  const pushAd = (entry) => {
+    const spotMs = spotLengthMs(entry);
     used.add(entry);
     segments.push({ type: 'commercial', entry, windowStart: cursor, windowEnd: cursor + spotMs, alts: commAlts });
     cursor += spotMs;
     adMs += spotMs;
+  };
+  // Handpicked ads lead the break (docs/design/19 §14.1); PLAN_SHAPERS keep them to their hourly limits.
+  const leads = commList.filter((e) => weigher.lead(e) && !used.has(e));
+  const toleranceMs = fillS ? exactFillToleranceMs(ch, block) : null;
+  if (toleranceMs != null) {
+    // "Pick ads that fill each break exactly": the ads that add up to the break's length (core/ad-fill.js).
+    const fill = fillToLength(unusedIf(noRepeatCommercials, commList), fillS * 1000, {
+      lengthOf: spotLengthMs, weightOf: weigher.weight, seed: `${seedKey}:fill:${slotIndex}`, toleranceMs, lead: leads,
+    });
+    fill.picks.forEach((entry) => {
+      pushAd(entry);
+      if (weigher.lead(entry)) segments[segments.length - 1].lead = true;
+    });
+  } else {
+    // Handpicked ads first, then the usual seeded picks for the rest of the count (or length).
+    let led = 0;
+    leads.slice(0, spots).forEach((entry) => {
+      if (fillS && adMs > 0 && adMs + spotLengthMs(entry) > fillS * 1000 + 500) return;
+      pushAd(entry);
+      segments[segments.length - 1].lead = true;
+      led += 1;
+    });
+    const rest = leads.length ? commList.filter((e) => !weigher.lead(e)) : commList;
+    for (let i = 0; i < spots - led; i++) {
+      const entry = pickDeterministic(unusedIf(noRepeatCommercials || leads.length > 0, rest), seedKey, slotIndex * POD_SLOT_STRIDE + i, weigher.weight);
+      if (!entry) break;
+      const spotMs = spotLengthMs(entry);
+      if (fillS && adMs > 0 && adMs + spotMs > fillS * 1000 + 500) break;
+      pushAd(entry);
+    }
   }
   // Trivia "in breaks" (BREAKS › STATION BREAKS): a card after the ads.
   if (adMs > 0 && triviaTiming(ch, block) === 'inBreaks' && triviaIntervalMs(ch, block)) {
-    const trivia = pickDeterministic(eligible('trivia', fileTags), `${seedKey}:trivia`, slotIndex);
+    const trivia = pickDeterministic(eligible('trivia', fileTags), `${seedKey}:trivia`, slotIndex, weigher.weight);
     if (trivia) {
       const cardMs = entryDurationS(trivia, triviaDurationS(ch, block)) * 1000 + entryWaitMs(trivia);
       segments.push({ type: 'trivia', entry: trivia, windowStart: cursor, windowEnd: cursor + cardMs, alts: [] });
@@ -879,7 +958,7 @@ function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podM
   }
 
   const outList = eligible('adBreakOut', outTags);
-  let outEntry = pickDeterministic(unusedIf(noRepeatBumpers, outList), `${seedKey}:out`, slotIndex);
+  let outEntry = pickDeterministic(unusedIf(noRepeatBumpers, outList), `${seedKey}:out`, slotIndex, weigher.weight);
   // Only after a commercial: a pod that found no ads isn't a break to come back from.
   if (!outEntry && generated && generated.out && segments.some((seg) => seg.type === 'commercial')) {
     outEntry = generatedBumperEntry('out', generated.durationS);
@@ -953,6 +1032,93 @@ function placeholderEntry(role, durationS, index, count) {
   return { placeholder: true, role, text, durationS };
 }
 
+// A generated promo stretches to fill a fitted break's last few seconds, within these lengths.
+const GENERATED_FILL_MIN_S = 3;
+const GENERATED_FILL_MAX_S = 30;
+
+let reachMemo = new WeakMap();
+let reachMemoGen = -1;
+let reachMemoConfig = null;
+
+/**
+ * Which fitted-break lengths a channel's pool can fill exactly (core/fit.js sizes breaks to them):
+ * every total of untagged ads (and fillers, when breaks are filled with them) plus a bump-in and a
+ * bump-out of the lengths the pool, the generated bumpers or the placeholder slots offer. Null when
+ * exact fill is off, breaks use placeholders only, or there are no ads. Cached per channel and block
+ * until config changes.
+ * @param {object} ch The channel.
+ * @param {?object} block The block airing, or null.
+ * @param {object} cfg The normalized fit config.
+ * @returns {?Array<number>} The lengths in ms, ascending (no zero), or null.
+ */
+export function fitBreakReach(ch, block, cfg) {
+  if (!ch || !cfg || cfg.fill === 'placeholders' || exactFillToleranceMs(ch, block) == null) return null;
+  if (reachMemoGen !== S.configGeneration || reachMemoConfig !== S.config) {
+    reachMemo = new WeakMap();
+    reachMemoGen = S.configGeneration;
+    reachMemoConfig = S.config;
+  }
+  const chKey = ch;
+  let byBlock = reachMemo.get(chKey);
+  if (!byBlock) { byBlock = new Map(); reachMemo.set(chKey, byBlock); }
+  const key = `${block ? block.id : ''}|${cfg.fill}|${cfg.bumpers}|${cfg.placeholders}|${cfg.placeholderBumperSeconds}`;
+  if (byBlock.has(key)) return byBlock.get(key);
+  const pool = (S.config && S.config.interstitials && S.config.interstitials.pool) || [];
+  const weigher = adWeigher(ch, block);
+  const lengthOf = (e) => spotLengthMs(e);
+  const untagged = (type) => weigher.keep(poolFor(pool, type, ch, block, [], null)).filter((e) => !e.season && lengthOf(e) > 0);
+  const middle = [...untagged('commercial'), ...(cfg.fill === 'fillers' ? untagged('filler') : [])];
+  let result = null;
+  if (middle.length) {
+    const capMs = 20 * 60 * 1000;
+    const units = (ms) => Math.round(ms / 500);
+    const mid = new Uint8Array(units(capMs) + 1);
+    reachableLengths(middle, capMs, lengthOf).forEach((ms) => { mid[units(ms)] = 1; });
+    const bumperUnits = (type, side) => {
+      if (!cfg.bumpers) return [0];
+      const lens = new Set(untagged(type).map((e) => units(lengthOf(e))));
+      const generated = generatedBumpers(ch, block);
+      if (generated && generated[side]) lens.add(units(generated.durationS * 1000));
+      if (!lens.size && cfg.placeholders && cfg.placeholderBumperSeconds >= MIN_FIT_BREAK_S) lens.add(units(cfg.placeholderBumperSeconds * 1000));
+      return lens.size ? [...lens] : [0];
+    };
+    const ins = bumperUnits('adBreakIn', 'in');
+    const outs = bumperUnits('adBreakOut', 'out');
+    const total = new Uint8Array(mid.length);
+    for (let t = 1; t < mid.length; t += 1) {
+      if (!mid[t]) continue;
+      for (const a of ins) for (const b of outs) { const u = t + a + b; if (u < total.length) total[u] = 1; }
+    }
+    result = [];
+    for (let u = 1; u < total.length; u += 1) if (total[u]) result.push(u * 500);
+  }
+  byBlock.set(key, result);
+  return result;
+}
+
+// core/fit.js asks for these when it sizes a fitted channel's breaks.
+setBreakReachProvider(fitBreakReach);
+
+/**
+ * Whether a handpicked ad leads this fitted break. Fitted breaks are found one at a time by the
+ * clock, so the hourly limit is kept by share: with N breaks an hour and an "at most" of M, an ad
+ * leads a break when a hash of (ad, break start) falls in the first M of N. Pure in its inputs.
+ * @param {object} entry The handpicked entry.
+ * @param {?object} ch The channel.
+ * @param {?object} block The block airing, or null.
+ * @param {object} cfg The channel's fit config.
+ * @param {string} seedKey The break's seed.
+ * @param {number} windowStart When the break starts, in ms.
+ * @returns {boolean} True when it leads.
+ */
+function handpickedLeadsHere(entry, ch, block, cfg, seedKey, windowStart) {
+  const max = Number(entry.airsMaxPerHour != null ? entry.airsMaxPerHour : airingSetting('commercials-handpicked-max', ch, block));
+  if (!(max > 0)) return true; // every break it fits
+  const perHour = Math.max(1, Math.round((Number(cfg.breaksPerHalfHour) || 1) * 2));
+  if (max >= perHour) return true;
+  return hashString(`${seedKey}:lead:${entry.id}:${Math.floor(windowStart / 60000)}`) % perHour < max;
+}
+
 /**
  * Fills one fitted break, [windowStart, windowEnd), end to end: a bump-in, as many
  * pool commercials as fit, a bump-out, and placeholder slots for whatever the
@@ -972,6 +1138,7 @@ function placeholderEntry(role, durationS, index, count) {
 function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags) {
   const segments = [];
   const usePool = cfg.fill !== 'placeholders';
+  const weigher = adWeigher(ch, block);
   const totalS = (windowEnd - windowStart) / 1000;
   const durOf = (entry) => entryDurationS(entry, 0) + entryWaitMs(entry) / 1000;
   const fits = (entry, roomS) => { const d = durOf(entry); return d > 0 && d <= roomS + 1e-6; };
@@ -982,8 +1149,8 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
   if (cfg.bumpers) {
     const roomS = totalS / 3;
     if (usePool) {
-      const inEntry = pickDeterministic(poolFor(pool, 'adBreakIn', ch, block, tags.in).filter((e) => fits(e, roomS)), `${seedKey}:in`, 0);
-      const outEntry = pickDeterministic(poolFor(pool, 'adBreakOut', ch, block, tags.out).filter((e) => e !== inEntry && fits(e, roomS)), `${seedKey}:out`, 0);
+      const inEntry = pickDeterministic(weigher.keep(poolFor(pool, 'adBreakIn', ch, block, tags.in)).filter((e) => fits(e, roomS)), `${seedKey}:in`, 0, weigher.weight);
+      const outEntry = pickDeterministic(weigher.keep(poolFor(pool, 'adBreakOut', ch, block, tags.out)).filter((e) => e !== inEntry && fits(e, roomS)), `${seedKey}:out`, 0, weigher.weight);
       if (inEntry) inPick = { type: 'adBreakIn', entry: inEntry, durS: durOf(inEntry) };
       if (outEntry) outPick = { type: 'adBreakOut', entry: outEntry, durS: durOf(outEntry) };
     }
@@ -999,6 +1166,41 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
       if (!outPick) outPick = { type: 'fitPlaceholder', entry: placeholderEntry('bumper', placeholderS), durS: placeholderS };
     }
   }
+  // Exact fill: when the bumpers picked would leave a middle no combination of ads can fill, try
+  // other bumper pairs (pool ones that fit, in a seeded order) and keep the first that leaves an exact
+  // middle (docs/design/19 §14). The same break always tries the same pairs.
+  const toleranceMs = usePool ? exactFillToleranceMs(ch, block) : null;
+  const kinds = cfg.fill === 'fillers' ? ['filler', 'commercial'] : ['commercial'];
+  const listOf = (kind) => weigher.keep(inSeason(poolFor(pool, kind, ch, block, kind === 'filler' ? [] : tags.comm), windowStart));
+  if (toleranceMs != null && cfg.bumpers) {
+    const middleCands = [...new Set(kinds.flatMap(listOf))];
+    if (middleCands.length) {
+      const reach = reachableLengths(middleCands, windowEnd - windowStart, (e) => durOf(e) * 1000);
+      const exactWith = (a, b) => {
+        const mid = windowEnd - windowStart - (a ? a.durS * 1000 : 0) - (b ? b.durS * 1000 : 0);
+        if (mid < 0) return false;
+        let best = 0;
+        for (const r of reach) { if (r <= mid + 1) best = r; else break; }
+        return mid - best <= toleranceMs + 250;
+      };
+      if (!exactWith(inPick, outPick)) {
+        const roomS = totalS / 3;
+        const rotate = (list) => { if (!list.length) return list; const k = hashString(`${seedKey}:bumpers`) % list.length; return [...list.slice(k), ...list.slice(0, k)]; };
+        const ins = rotate(weigher.keep(poolFor(pool, 'adBreakIn', ch, block, tags.in)).filter((e) => fits(e, roomS))).map((e) => ({ type: 'adBreakIn', entry: e, durS: durOf(e) }));
+        const outs = rotate(weigher.keep(poolFor(pool, 'adBreakOut', ch, block, tags.out)).filter((e) => fits(e, roomS))).map((e) => ({ type: 'adBreakOut', entry: e, durS: durOf(e) }));
+        const inOptions = [inPick, ...ins].filter(Boolean).slice(0, 12);
+        const outOptions = [outPick, ...outs].filter(Boolean).slice(0, 12);
+        search: for (const a of inOptions) {
+          for (const b of outOptions) {
+            if (a.entry === b.entry || !exactWith(a, b)) continue;
+            inPick = a;
+            outPick = b;
+            break search;
+          }
+        }
+      }
+    }
+  }
   let cursor = windowStart;
   const push = (type, entry, durS) => {
     segments.push({ type, entry, windowStart: cursor, windowEnd: cursor + durS * 1000 });
@@ -1012,18 +1214,41 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
     // a small pool leaves placeholder slots rather than the same spot on a loop.
     const used = new Set();
     // "Fill breaks with: shorts and music videos": the pool's filler entries first, then ads.
-    const kinds = cfg.fill === 'fillers' ? ['filler', 'commercial'] : ['commercial'];
-    kinds.forEach((kind) => {
-      for (let slot = 0; slot < 64; slot++) {
-        const roomS = (middleEnd - cursor) / 1000;
-        const candidates = inSeason(poolFor(pool, kind, ch, block, kind === 'filler' ? [] : tags.comm), windowStart)
-          .filter((e) => fits(e, roomS) && !used.has(e));
-        const entry = pickDeterministic(candidates, `${seedKey}:${kind}`, slot);
-        if (!entry) break;
-        used.add(entry);
-        push(kind, entry, durOf(entry));
+    if (toleranceMs != null) {
+      // Filled to the second (core/ad-fill.js): the fillers and ads whose lengths add up to the
+      // break. A handpicked ad leads about as often as its hourly limit allows.
+      const lists = kinds.map((kind) => ({ kind, list: listOf(kind) }));
+      const kindOf = new Map();
+      lists.forEach(({ kind, list }) => list.forEach((e) => { if (!kindOf.has(e)) kindOf.set(e, kind); }));
+      const candidates = [...kindOf.keys()];
+      const fill = fillToLength(candidates, middleEnd - cursor, {
+        lengthOf: (e) => durOf(e) * 1000, weightOf: weigher.weight, seed: `${seedKey}:${windowStart}`, toleranceMs,
+        lead: candidates.filter((e) => weigher.lead(e) && handpickedLeadsHere(e, ch, block, cfg, seedKey, windowStart)),
+      });
+      const order = { filler: 0, commercial: 1 };
+      fill.picks
+        .map((e, k) => ({ e, k }))
+        .sort((a, b) => (order[kindOf.get(a.e)] - order[kindOf.get(b.e)]) || (a.k - b.k))
+        .forEach(({ e }) => push(kindOf.get(e), e, durOf(e)));
+      // A few seconds the ads can't make up go to a generated network promo of exactly that length,
+      // when the channel airs generated spots, before falling back to a placeholder.
+      const leftS = (middleEnd - cursor) / 1000;
+      const generatedOn = !!(settingFor('commercials-auto-promos', { ch, block, config: S.config || {} }) || generatedBumpers(ch, block));
+      if (generatedOn && leftS >= GENERATED_FILL_MIN_S && leftS <= GENERATED_FILL_MAX_S && fill.picks.length) {
+        push('commercial', generatedBumperEntry('promo', leftS), leftS);
       }
-    });
+    } else {
+      kinds.forEach((kind) => {
+        for (let slot = 0; slot < 64; slot++) {
+          const roomS = (middleEnd - cursor) / 1000;
+          const candidates = listOf(kind).filter((e) => fits(e, roomS) && !used.has(e));
+          const entry = pickDeterministic(candidates, `${seedKey}:${kind}`, slot, weigher.weight);
+          if (!entry) break;
+          used.add(entry);
+          push(kind, entry, durOf(entry));
+        }
+      });
+    }
   }
   // Whatever the pool couldn't fill.
   const leftS = (middleEnd - cursor) / 1000;
@@ -1044,6 +1269,11 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
   if (segments.length) segments[segments.length - 1].windowEnd = windowEnd;
   return segments;
 }
+
+// fitBreakAt's built breaks, reset when config changes (CLAUDE.md, "Config mutation").
+let fitPodMemo = new Map();
+let fitPodMemoGen = -1;
+let fitPodMemoConfig = null;
 
 /**
  * The fitted break segment airing at atMs on a fitted source, or null. Each
@@ -1074,7 +1304,20 @@ function fitBreakAt(ch, source, atMs, pool, knownPos) {
     out: firstNonEmpty(cc.bumpOutTags, cc.midBumpOutTags, fileTags),
   };
   const seedKey = `fit:${ch.number}:${bs ? bs.ordinal : 0}:${pos.fitAt.index}`;
-  const segments = buildFitPod(pool, ch, source.block, source.fit, seedKey, windowStart, windowEnd, tags);
+  // One fitted break is looked up many times while it airs (every boundary check, the guide);
+  // it's the same break each time, so it's built once per config change.
+  const memoKey = `${ch.number}|${source.block ? source.block.id : ''}|${seedKey}|${windowStart}|${windowEnd}|${tags.in}|${tags.comm}|${tags.out}`;
+  if (fitPodMemoGen !== S.configGeneration || fitPodMemoConfig !== S.config) {
+    fitPodMemo = new Map();
+    fitPodMemoGen = S.configGeneration;
+    fitPodMemoConfig = S.config;
+  }
+  let segments = fitPodMemo.get(memoKey);
+  if (!segments) {
+    segments = buildFitPod(pool, ch, source.block, source.fit, seedKey, windowStart, windowEnd, tags);
+    if (fitPodMemo.size > 2000) fitPodMemo.clear();
+    fitPodMemo.set(memoKey, segments);
+  }
   const seg = segments.find((s) => atMs >= s.windowStart && atMs < s.windowEnd);
   if (!seg) return null;
   return {
@@ -1274,7 +1517,7 @@ function podRefs(pod, label) {
   if (!pod) return [];
   return pod.segments
     .filter((s) => s.windowEnd > s.windowStart)
-    .map((s) => planRef(s.type, label, s.entry, s.windowEnd - s.windowStart, s.alts));
+    .map((s) => Object.assign(planRef(s.type, label, s.entry, s.windowEnd - s.windowStart, s.alts), s.lead ? { lead: true } : {}));
 }
 
 /**
@@ -1454,8 +1697,61 @@ export const PLAN_POSITION_SHAPERS = [
 
 // What adjusts the plan once every contributor has run, in order (each is `run(ctx)`).
 export const PLAN_SHAPERS = [
+  { id: 'handpicked-limits', run: limitHandpicked },
   { id: 'ad-cap', run: (ctx) => capAdMinutes(ctx.ch, ctx.block, ctx.d, ctx.atStart, ctx.mids) },
 ];
+
+/**
+ * Keeps handpicked ads (core/ad-weights.js) to their hourly limits, counted per hour of program
+ * time in one pass of the loop: past "at most", a handpicked spot is swapped for a same-length ad
+ * from the same pick (or left out when there's none); short of "at least", a same-length ad is
+ * swapped for it. An ad's own limits win over the channel's and block's.
+ * @param {object} ctx The plan context (planFile).
+ */
+function limitHandpicked(ctx) {
+  const pods = [{ atS: 0, refs: ctx.atStart }, ...ctx.mids.slice().sort((a, b) => a.atS - b.atS)];
+  const refs = pods.flatMap((pod) => pod.refs.map((ref) => ({ ref, hour: Math.floor((ctx.startS + pod.atS) / 3600) })));
+  const limit = (entry, own, id) => Number(entry[own] != null ? entry[own] : airingSetting(id, ctx.ch, ctx.block)) || 0;
+  const sameLength = (a, b) => Math.round(spotLengthMs(a) / 1000) === Math.round(b / 1000);
+  const counts = new Map();
+  const key = (hour, entry) => `${hour}|${entry.id != null ? entry.id : ''}|${spotLengthMs(entry)}`;
+  // At most.
+  refs.forEach(({ ref, hour }) => {
+    if (!ref.lead || !ref.entry) return;
+    const k = key(hour, ref.entry);
+    const n = (counts.get(k) || 0) + 1;
+    const max = limit(ref.entry, 'airsMaxPerHour', 'commercials-handpicked-max');
+    if (!(max > 0) || n <= max) { counts.set(k, n); return; }
+    const inPod = new Set(refs.filter((r) => r.ref.pod === ref.pod).map((r) => r.ref.entry));
+    const options = (ref.limitAlts || []).filter((e) => !inPod.has(e) && !ctx.weigher.lead(e) && sameLength(e, ref.durMs));
+    const alt = pickDeterministic(options, `${ctx.seedKey}:limit:${ref.pod}`, hour, ctx.weigher.weight);
+    if (alt) {
+      ref.entry = alt;
+      ref.lead = false;
+      ref.swaps = varietySwaps(ctx.variety, { entry: alt, durMs: ref.durMs, alts: options });
+    } else {
+      ref.drop = true;
+    }
+  });
+  // At least: a handpicked ad seen in a pick's alternatives, short of its minimum in an hour, takes a
+  // same-length spot.
+  refs.forEach(({ ref, hour }) => {
+    if (ref.lead || ref.drop || ref.type !== 'commercial' || !ref.limitAlts) return;
+    const want = ref.limitAlts.find((e) => ctx.weigher.lead(e) && sameLength(e, ref.durMs)
+      && (counts.get(key(hour, e)) || 0) < limit(e, 'airsMinPerHour', 'commercials-handpicked-min'));
+    if (!want) return;
+    counts.set(key(hour, want), (counts.get(key(hour, want)) || 0) + 1);
+    ref.entry = want;
+    ref.lead = true;
+    ref.swaps = null;
+  });
+  pods.forEach((pod) => {
+    const kept = pod.refs.filter((r) => !r.drop);
+    kept.forEach((r) => { delete r.limitAlts; });
+    pod.refs.splice(0, pod.refs.length, ...kept);
+  });
+  for (let k = ctx.mids.length - 1; k >= 0; k -= 1) if (!ctx.mids[k].refs.length) ctx.mids.splice(k, 1);
+}
 
 /**
  * One file's plan: the contributors in PLAN_CONTRIBUTORS add pods (breaks at its start first: the
@@ -1490,6 +1786,7 @@ function planFile(ch, block, pool, lookup, forcedPool, files, file, i, d, startS
     edgeS: planEdgeSnapS(ch, block),
     firstBreakS: Math.max(0, Number(airingSetting('commercials-first-break', ch, block)) || 0) * 60,
     variety: adVarietyRule(ch, block),
+    weigher: adWeigher(ch, block),
     // A file's slot in program time, for midSlots (which works in ms from a start).
     bs: { ordinal: i, fileStartMs: 0, fileEndMs: d * 1000 },
     podOpts: (extra) => ({ ...(extra || {}), lookup }),
@@ -1503,6 +1800,13 @@ function planFile(ch, block, pool, lookup, forcedPool, files, file, i, d, startS
     refs.forEach((r) => {
       r.pod = pod;
       r.swaps = varietySwaps(ctx.variety, r);
+      // Handpicked ads (core/ad-weights.js) stay put, and never swap into another spot's place.
+      if (r.lead) r.swaps = null;
+      else if (r.swaps && r.swaps.some((e) => e !== r.entry && ctx.weigher.lead(e))) {
+        r.swaps = r.swaps.filter((e) => e === r.entry || !ctx.weigher.lead(e));
+        if (r.swaps.length < 2) r.swaps = null;
+      }
+      if (r.alts && r.type === 'commercial') r.limitAlts = r.alts; // for the handpicked limits; removed by them
       delete r.alts;
     });
     const at = PLAN_POSITION_SHAPERS.reduce((pos, shaper) => shaper.at(pos, ctx), atS);
@@ -1696,19 +2000,23 @@ function assemblePlan(d, atStart, mids, credits) {
  * @param {object} seg The plan's break segment (its `refs` and `index`).
  * @param {number} breakStart When this airing of the break starts, in ms.
  * @param {number} breakEnd When it ends, in ms.
+ * @param {?object} [block] The block airing, for its own ad levels.
  * @returns {Array<object>} The segments (`type`, `label`, `pod`, `entry`, `windowStart`, `windowEnd`).
  */
-function plannedSegments(ch, seg, breakStart, breakEnd) {
+function plannedSegments(ch, seg, breakStart, breakEnd, block = null) {
   const out = [];
   const used = new Set(seg.refs.map((r) => r.entry));
   const airing = Math.floor(breakStart / 1000);
+  // A handpicked ad stays where the plan put it, and nothing else swaps into a handpicked ad's
+  // place or into one set to Never here (core/ad-weights.js).
+  const weigher = adWeigher(ch, block);
   let cursor = breakStart;
   seg.refs.forEach((ref, j) => {
     let entry = ref.entry;
     const seasonal = ref.entry && !entryAirsOn(ref.entry, breakStart);
-    if (ref.swaps || seasonal) {
-      const options = (ref.swaps || [ref.entry]).filter((e) => (e === ref.entry || !used.has(e)) && entryAirsOn(e, breakStart));
-      const pick = pickDeterministic(options, `swap:${ch.number}:${seg.index}:${j}`, airing);
+    if ((ref.swaps || seasonal) && !ref.lead && !(ref.entry && weigher.lead(ref.entry))) {
+      const options = (ref.swaps || [ref.entry]).filter((e) => (e === ref.entry || (!used.has(e) && !weigher.lead(e))) && entryAirsOn(e, breakStart));
+      const pick = pickDeterministic(options, `swap:${ch.number}:${seg.index}:${j}`, airing, weigher.weight);
       if (pick && pick !== ref.entry) {
         used.delete(ref.entry);
         used.add(pick);
@@ -1753,7 +2061,7 @@ function planBreakAt(ch, source, atMs, knownPos) {
     }
   }
   if (!seg) return null;
-  const segments = plannedSegments(ch, seg, breakStart, breakEnd);
+  const segments = plannedSegments(ch, seg, breakStart, breakEnd, source.block || null);
   if (!segments.length) return null;
   const hit = segments.find((s) => atMs >= s.windowStart && atMs < s.windowEnd) || segments[0];
   return {

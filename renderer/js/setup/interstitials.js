@@ -26,6 +26,7 @@ import {
   emptyState, parsePositiveInt, probeDuration, probeDurationForEntry, showScanStatus, hideScanStatus, hideScanStatusAfter, safeApi,
 } from './util.js';
 import { S, commitConfigPatch, commitInPlace, commitItemEdit, dispatch, viewNow } from '../core/state.js';
+import { AIRS_LEVELS, airsLabel, entryAirs } from '../core/ad-weights.js';
 import {
   buildProviderSelect, ensureMediaSourceProvidersLoaded, getMediaSourceProviders, pickFolderRefForProvider,
 } from './media-sources.js';
@@ -843,7 +844,8 @@ function buildInterstitialCard(entry, idx, pool, { detail = false } = {}) {
     meta.className = 'interstitial-card-meta';
     const chLabel = entry.channelAffinity === 'any' ? 'ANY CH'
       : (getChannel(entry.channelAffinity) ? `CH ${entry.channelAffinity}` : removedChannelLabel(entry.channelAffinity));
-    meta.textContent = `${chLabel} · WT ${entry.weight || 1}`;
+    const airs = entryAirs(entry);
+    meta.textContent = `${chLabel} · ${airs.airs === 'custom' ? `WT ${airs.weight}` : airsLabel(airs.airs).toUpperCase()}`;
     summary.appendChild(meta);
 
     const removeEntry = async () => {
@@ -992,18 +994,73 @@ function buildInterstitialCard(entry, idx, pool, { detail = false } = {}) {
     });
     mainGrid.appendChild(labeledField('BLOCK', blockSelect));
 
+    // How often it airs (docs/design/19 §14.1, core/ad-weights.js): a level in words; Custom shows
+    // the old number. Never here is a channel's or block's choice, not the pool's.
+    const airsSelect = document.createElement('select');
+    airsSelect.className = 'block-hour-select';
+    airsSelect.title = 'How often this entry airs compared with the others. A channel or block can set its own.';
+    AIRS_LEVELS.filter(([id]) => id !== 'never').forEach(([id, label]) => airsSelect.appendChild(new Option(label, id)));
     const weightInput = document.createElement('input');
     weightInput.type = 'number';
-    weightInput.min = 1;
+    weightInput.min = '0.1';
+    weightInput.max = '100';
+    weightInput.step = '0.1';
     weightInput.className = 'block-priority-input';
-    weightInput.title = 'How often this entry is picked relative to others';
-    weightInput.value = entry.weight || 1;
+    weightInput.title = 'How many times as likely as a Normal entry';
+    const maxSelect = document.createElement('select');
+    maxSelect.className = 'block-hour-select';
+    maxSelect.title = 'Most times an hour this ad leads a break; overrides the Breaks setting';
+    [['', 'As set in Breaks'], ['1', 'Once an hour'], ['2', 'Twice an hour'], ['3', '3 times an hour'], ['4', '4 times an hour'], ['0', 'Every break it fits']]
+      .forEach(([v, l]) => maxSelect.appendChild(new Option(l, v)));
+    const minSelect = document.createElement('select');
+    minSelect.className = 'block-hour-select';
+    minSelect.title = 'Fewest times an hour this ad airs; overrides the Breaks setting';
+    [['', 'As set in Breaks'], ['0', 'No minimum'], ['1', 'Once an hour'], ['2', 'Twice an hour']]
+      .forEach(([v, l]) => minSelect.appendChild(new Option(l, v)));
+    const customField = labeledField('TIMES AS LIKELY', weightInput);
+    const maxField = labeledField('LEADS AT MOST', maxSelect);
+    const minField = labeledField('AIRS AT LEAST', minSelect);
+    const showAirs = () => {
+      const now = entryAirs(entry);
+      airsSelect.value = now.airs;
+      weightInput.value = String(now.weight);
+      // The field wrappers are display: flex, which beats the hidden attribute.
+      customField.style.display = now.airs === 'custom' ? '' : 'none';
+      maxField.style.display = now.airs === 'handpicked' ? '' : 'none';
+      minField.style.display = now.airs === 'handpicked' ? '' : 'none';
+      maxSelect.value = entry.airsMaxPerHour == null ? '' : String(entry.airsMaxPerHour);
+      minSelect.value = entry.airsMinPerHour == null ? '' : String(entry.airsMinPerHour);
+    };
+    airsSelect.addEventListener('change', () => {
+      const prior = cloneJson(entry);
+      entry.airs = airsSelect.value;
+      // The number stays meaningful for older builds: the level's weight, or the custom one.
+      const level = AIRS_LEVELS.find(([id]) => id === airsSelect.value);
+      if (airsSelect.value === 'custom') entry.weight = entryAirs(prior).weight;
+      else if (level && level[2] != null) entry.weight = Math.max(1, Math.round(level[2]));
+      commitItemEdit('pool', [entry, prior]);
+      showAirs();
+    });
     weightInput.addEventListener('change', () => {
       const prior = cloneJson(entry);
-      entry.weight = Math.max(1, parseInt(weightInput.value, 10) || 1); weightInput.value = entry.weight;
+      const n = Number(weightInput.value);
+      entry.airs = 'custom';
+      entry.weight = Number.isFinite(n) && n > 0 ? Math.min(100, Math.max(0.1, n)) : 1;
+      commitItemEdit('pool', [entry, prior]);
+      showAirs();
+    });
+    const limitChange = (select, key) => select.addEventListener('change', () => {
+      const prior = cloneJson(entry);
+      if (select.value === '') delete entry[key]; else entry[key] = Number(select.value);
       commitItemEdit('pool', [entry, prior]);
     });
-    mainGrid.appendChild(labeledField('WEIGHT', weightInput));
+    limitChange(maxSelect, 'airsMaxPerHour');
+    limitChange(minSelect, 'airsMinPerHour');
+    showAirs();
+    mainGrid.appendChild(labeledField('AIRS', airsSelect));
+    mainGrid.appendChild(customField);
+    mainGrid.appendChild(maxField);
+    mainGrid.appendChild(minField);
 
     // When it airs (docs/design/18 §10): any time, between two dates, or around a moving holiday
     // (core/interstitials.js entryAirsOn).
