@@ -16,13 +16,49 @@
 // in — avoiding the "missing field = undefined" landmines a purely ad hoc
 // scheme risks as the config keeps growing.
 
-export const CONFIG_SCHEMA_VERSION = 1;
+import { migrateShuffleSwitch } from './play-order.js';
+
+export const CONFIG_SCHEMA_VERSION = 2;
+
+// Per-channel reshapes (docs/design/19 G10), append-only: each one is idempotent and runs, in
+// order, on every channel when config loads (MIGRATIONS[1] below) and on every channel that
+// arrives later in an old shape (a channel package, a preset, an undo of a delete), through
+// normalizeChannel. Never reorder or remove a row; add a new one at the end.
+export const CHANNEL_MIGRATIONS = [
+  // 2026-12-02: the SHUFFLE ORDER switch became Play order (core/play-order.js).
+  { id: 'shuffle-to-play-order', run: migrateShuffleSwitch },
+];
+
+/**
+ * Brings one channel up to the current shape (CHANNEL_MIGRATIONS, in order). Idempotent.
+ * @param {object} ch The channel config (changed in place).
+ * @returns {object} The same channel.
+ */
+export function migrateChannel(ch) {
+  if (ch && typeof ch === 'object') CHANNEL_MIGRATIONS.forEach((m) => m.run(ch));
+  return ch;
+}
+
+/**
+ * Whether a config was saved by a newer RerunTV than this one (its schemaVersion is ahead).
+ * @param {?object} config The config.
+ * @returns {boolean} True when it is newer.
+ */
+export function configIsNewer(config) {
+  return !!config && Number.isInteger(config.schemaVersion) && config.schemaVersion > CONFIG_SCHEMA_VERSION;
+}
 
 // sourceVersion (integer) -> (config) => config. Keyed by the version being
 // migrated FROM, same convention as plugin-settings-schema.js's migrations
-// map. Empty today — see the header comment above for why the pre-existing
-// fields aren't retroactively assigned migrations.
-const MIGRATIONS = {};
+// map. The fields older than this scaffold aren't retroactively assigned
+// migrations (see the header comment above).
+const MIGRATIONS = {
+  // 1 -> 2: channel fields get their own migration list (CHANNEL_MIGRATIONS).
+  1: (config) => {
+    (config.channels || []).forEach(migrateChannel);
+    return config;
+  },
+};
 
 /**
  * Run once per applyConfigDefaults() call, before its own field-by-field

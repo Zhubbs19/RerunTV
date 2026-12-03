@@ -17,6 +17,10 @@
 //     either way; named ones just undo more precisely and describe themselves.
 
 import { noteEraOverride } from '../display/eras.js';
+import {
+  clearOverrides, coerceSettingValue, listOverrides, overridableSettings, overrideFields, overrideValue,
+  settingById, writeOverride,
+} from './settings-registry.js';
 
 const registry = new Map();
 
@@ -551,6 +555,115 @@ registerCommand('channel.setFields', {
   },
 });
 
+// ---------- A channel's or block's own settings (docs/design/19 G2) ----------
+// One registry setting per value, written at its entry's override key path, so undo stores just
+// those values (not whole top-level objects) and a bundle of many is one step. Set-only: a value
+// is the box value to store, or null to follow the level above, so replaying one on the host is
+// harmless (docs/design/05 §2.2).
+
+/**
+ * The channel or block a setting command acts on, and its level.
+ * @param {object} config The config object the command acts on.
+ * @param {object} cmd `{ channel, block? }`.
+ * @returns {{owner: object, level: string}} The owner and 'channel' or 'block'.
+ * @throws {Error} When the channel or block does not exist.
+ */
+function settingOwner(config, cmd) {
+  requireChannel(config, cmd.channel);
+  if (cmd.block == null) return { owner: findChannel(config, cmd.channel), level: 'channel' };
+  return { owner: requireBlock(config, { channel: cmd.channel, id: cmd.block }).block, level: 'block' };
+}
+
+/**
+ * Touch tokens for a setting command: the owner fields its settings live under.
+ * @param {object} cmd The command.
+ * @param {string[]} ids The setting ids it writes.
+ * @returns {string[]} The tokens.
+ */
+function settingTouches(cmd, ids) {
+  const level = cmd.block == null ? 'channel' : 'block';
+  const base = level === 'block' ? `channels/${cmd.channel}/blocks/${cmd.block}` : `channels/${cmd.channel}`;
+  const fields = overrideFields(ids, level);
+  return fields.length ? fields.map((f) => `${base}/${f}`) : [base];
+}
+
+/**
+ * Why a LAN client may not send a setting command, or null (an entry marked `remote: false`).
+ * @param {string[]} ids The setting ids.
+ * @returns {?string} The refusal, or null.
+ */
+function settingIdsRemoteDenial(ids) {
+  const hit = ids.map((id) => settingById(id)).find((e) => e && e.remote === false);
+  return hit ? `"${hit.label}" can only be changed on the host.` : null;
+}
+
+registerCommand('owner.setSettings', {
+  touches(cmd) { return settingTouches(cmd, Object.keys(cmd.values || {})); },
+  remoteDenial(cmd) { return settingIdsRemoteDenial(Object.keys(cmd.values || {})); },
+  validate(config, cmd) {
+    const { level } = settingOwner(config, cmd);
+    if (!isObject(cmd.values) || !Object.keys(cmd.values).length) throw new Error('owner.setSettings needs values');
+    Object.entries(cmd.values).forEach(([id, value]) => {
+      const entry = settingById(id);
+      if (!entry) throw new Error(`No setting "${id}"`);
+      if (!entry.override || !entry.override[level]) throw new Error(`"${entry.label}" can't be set per ${level}`);
+      if (value === null) return;
+      const checked = coerceSettingValue(entry, value);
+      if (!checked.ok) throw new Error(`"${entry.label}": ${checked.reason}`);
+    });
+  },
+  apply(config, cmd) {
+    const { owner, level } = settingOwner(config, cmd);
+    const before = {};
+    Object.entries(cmd.values).forEach(([id, value]) => {
+      const entry = settingById(id);
+      const old = overrideValue(entry, owner, level);
+      before[id] = old === undefined ? null : cloneJson(old);
+      const next = value === null ? undefined : coerceSettingValue(entry, value).value;
+      writeOverride(entry, owner, level, next === undefined ? undefined : cloneJson(next));
+    });
+    return [{ type: 'owner.setSettings', channel: cmd.channel, ...(cmd.block == null ? {} : { block: cmd.block }), values: before }];
+  },
+  describe(config, cmd) {
+    const ids = Object.keys(cmd.values || {});
+    const where = cmd.block == null ? `CH ${cmd.channel}` : `a block on CH ${cmd.channel}`;
+    if (ids.length !== 1) return `Change ${ids.length} settings on ${where}`;
+    const entry = settingById(ids[0]);
+    return `${cmd.values[ids[0]] === null ? 'Reset' : 'Change'} ${entry ? entry.label : ids[0]} on ${where}`;
+  },
+});
+
+registerCommand('owner.clearSettings', {
+  touches(cmd) { return settingTouches(cmd, overridableSettings(cmd.block == null ? 'channel' : 'block', cmd.homes || null).map((e) => e.id)); },
+  remoteDenial(cmd) { return settingIdsRemoteDenial(overridableSettings(cmd.block == null ? 'channel' : 'block', cmd.homes || null).map((e) => e.id)); },
+  validate(config, cmd) {
+    settingOwner(config, cmd);
+    if (cmd.homes != null && !Array.isArray(cmd.homes)) throw new Error('owner.clearSettings: homes must be a list');
+  },
+  apply(config, cmd) {
+    const { owner, level } = settingOwner(config, cmd);
+    const before = {};
+    listOverrides(owner, level, cmd.homes || null).forEach(({ entry, value }) => { before[entry.id] = cloneJson(value); });
+    clearOverrides(owner, level, cmd.homes || null);
+    if (!Object.keys(before).length) return [];
+    return [{ type: 'owner.setSettings', channel: cmd.channel, ...(cmd.block == null ? {} : { block: cmd.block }), values: before }];
+  },
+  describe(config, cmd) {
+    return `Reset ${cmd.block == null ? `CH ${cmd.channel}` : `a block on CH ${cmd.channel}`} to the ${cmd.block == null ? 'box' : 'channel'} settings`;
+  },
+});
+
+/**
+ * Why a LAN client may not send a command, when the command's own definition says
+ * (`remoteDenial(cmd)`); the host checks this beside its fixed lists (main/config/host.js).
+ * @param {object} cmd The command.
+ * @returns {?string} The refusal, or null.
+ */
+export function commandRemoteDenial(cmd) {
+  const def = cmd && registry.get(cmd.type);
+  return def && typeof def.remoteDenial === 'function' ? def.remoteDenial(cmd) || null : null;
+}
+
 /**
  * Renumbering or swapping channels must carry every number-keyed reference with
  * it, or ads/flows/presets/PIN locks silently end up pointing at whichever channel
@@ -566,31 +679,79 @@ export function remapChannelRefs(config, map) {
   if (!config) return;
   const lookup = map instanceof Map ? map : new Map(Object.entries(map).map(([k, v]) => [Number(k), v]));
   const get = (n) => (typeof n === 'number' && lookup.has(n) ? lookup.get(n) : n);
-  const mapArray = (arr) => {
-    if (!Array.isArray(arr) || !arr.length) return;
-    const next = arr.map(get);
-    arr.splice(0, arr.length, ...next);
-  };
-  const inter = config.interstitials;
-  if (inter) {
-    (inter.pool || []).forEach((e) => { if (e && typeof e.channelAffinity === 'number') e.channelAffinity = get(e.channelAffinity); });
-    (inter.presets || []).forEach((p) => p && mapArray(p.channels));
-    (inter.flows || []).forEach((f) => f && mapArray(f.channels));
-  }
-  if (config.pinLock) mapArray(config.pinLock.channels);
-  // A block that carries another channel, and overnight carry (docs/design/18 §10).
+  CHANNEL_REFS.forEach((ref) => ref.holders(config).forEach((holder) => {
+    if (!holder) return;
+    const value = holder[ref.key];
+    if (ref.list) {
+      if (!Array.isArray(value) || !value.length) return;
+      const next = value.map(get);
+      value.splice(0, value.length, ...next); // in place, so object identity survives
+    } else if (typeof value === 'number') {
+      holder[ref.key] = get(value);
+    }
+  }));
+}
+
+/**
+ * Every place config refers to a channel by its number (docs/design/19 G5). Renumber and swap
+ * walk this table (remapChannelRefs); CHECK CHANNELS lists the ones pointing at a channel that
+ * doesn't exist (danglingChannelRefs). A new number-keyed field gets a row here, or a renumber
+ * leaves it on the wrong channel.
+ *   id       stable name;
+ *   label    how CHECK CHANNELS describes the holder;
+ *   key      the field holding the number (or, with `list`, an array of numbers);
+ *   holders  (config) => the objects that may hold it;
+ *   touch    the top-level config key it lives under (the renumber commands' touch set);
+ *   inUse    optional (holder) => whether the reference matters now; a left-over one isn't dangling.
+ */
+export const CHANNEL_REFS = [
+  { id: 'pool-affinity', label: 'An ad pool entry tied to', key: 'channelAffinity', touch: 'interstitials',
+    holders: (c) => (c.interstitials && c.interstitials.pool) || [] },
+  { id: 'flow-channels', label: 'A break flow aimed at', key: 'channels', list: true, touch: 'interstitials',
+    holders: (c) => (c.interstitials && c.interstitials.flows) || [] },
+  { id: 'preset-channels', label: 'An ad preset aimed at', key: 'channels', list: true, touch: 'interstitials',
+    holders: (c) => (c.interstitials && c.interstitials.presets) || [] },
+  { id: 'pin-lock', label: 'The PIN lock lists', key: 'channels', list: true, touch: 'pinLock',
+    holders: (c) => (c.pinLock ? [c.pinLock] : []) },
+  { id: 'block-simulcast', label: 'A schedule block carries', key: 'simulcast', touch: 'channels',
+    holders: (c) => (c.channels || []).flatMap((ch) => (ch && ch.blocks) || []) },
+  { id: 'off-air-carry', label: 'Overnight carry points at', key: 'offAirChannel', touch: 'channels',
+    holders: (c) => (c.channels || []).map((ch) => ch && ch.broadcastHours).filter(Boolean),
+    inUse: (h) => h.offAir === 'simulcast' },
+  { id: 'preemption', label: 'A preemption window is on', key: 'channelNumber', touch: 'preemptionWindows',
+    holders: (c) => (Array.isArray(c.preemptionWindows) ? c.preemptionWindows : []) },
+];
+
+/**
+ * References to channel numbers no channel has (a block carrying a removed channel, an ad tied
+ * to one). Pure.
+ * @param {?object} config The config.
+ * @returns {Array<{ref: object, holder: object, number: number, owner: ?number}>} Each dangling
+ *   reference, with the channel holding it when there is one (a block's or overnight carry's).
+ */
+export function danglingChannelRefs(config) {
+  if (!config) return [];
+  const numbers = new Set((config.channels || []).filter(Boolean).map((ch) => ch.number));
+  const ownerOf = new Map();
   (config.channels || []).forEach((ch) => {
     if (!ch) return;
-    (ch.blocks || []).forEach((b) => { if (b && typeof b.simulcast === 'number') b.simulcast = get(b.simulcast); });
-    if (ch.broadcastHours && typeof ch.broadcastHours.offAirChannel === 'number') ch.broadcastHours.offAirChannel = get(ch.broadcastHours.offAirChannel);
+    (ch.blocks || []).forEach((b) => ownerOf.set(b, ch.number));
+    if (ch.broadcastHours) ownerOf.set(ch.broadcastHours, ch.number);
   });
-  (Array.isArray(config.preemptionWindows) ? config.preemptionWindows : []).forEach((w) => {
-    if (w && typeof w.channelNumber === 'number') w.channelNumber = get(w.channelNumber);
-  });
+  const out = [];
+  CHANNEL_REFS.forEach((ref) => ref.holders(config).forEach((holder) => {
+    if (!holder || (ref.inUse && !ref.inUse(holder))) return;
+    const value = holder[ref.key];
+    const list = ref.list ? (Array.isArray(value) ? value : []) : [value];
+    list.forEach((n) => {
+      if (typeof n === 'number' && !numbers.has(n)) out.push({ ref, holder, number: n, owner: ownerOf.has(holder) ? ownerOf.get(holder) : null });
+    });
+  }));
+  return out;
 }
 
 // What a renumber or swap rewrites besides the channel itself (remapChannelRefs).
-const CHANNEL_REF_TOUCHES = ['channels', 'interstitials', 'pinLock', 'preemptionWindows'];
+const CHANNEL_REF_TOUCHES = [...new Set(['channels', ...CHANNEL_REFS.map((ref) => ref.touch)])];
 
 // Both carry the channel's references (flows, presets, ad affinity, PIN locks) with
 // the number, so a TV-menu or remote move can't leave them on the wrong channel.

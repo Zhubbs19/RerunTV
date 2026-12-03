@@ -5,6 +5,9 @@ play order, carrying a channel, seasonal ads, station IDs between programs), doc
 (channel presets) and doc 02 (ON AIR). Nine ideas that the doc 18 work made cheap, each with the settings
 that make it configurable.
 
+**See doc 20** (programming like a real station): its build plan folds in this doc's order, and §14 here
+(breaks filled to the second, ad weights) is its phase 1.
+
 ## 1. Rules every idea follows
 
 - **A setting is a registry entry first** (`core/settings-registry.js`): label, help, type, range or
@@ -52,8 +55,12 @@ after applying stays a box-level exception and clearing restores every value.
 | `era-layout` | Eras move the on-screen cards | switch | off | same | — | — |
 | `channel-era-programming` | This channel's era sets its programming | choice: follow the box / on / off | follow | a channel's LOOK › IDENTITY | channel | — |
 
-- **A channel that pins an era** (`buildChannelIdentityPanel`, today presentation only) gets that era's
-  programming values as a layer between its own settings and the box's. `settingFor` gains an optional
+- **Era programming is channel-specific** (Q1, decided). Each channel turns it on or off for itself
+  with `channel-era-programming`; the box switch `era-programming` is only what "follow the box" means.
+  One channel can run 1985 ad loads while the channel next to it keeps the box's own values.
+- **A channel that pins an era** (`buildChannelIdentityPanel`, today presentation only) and has era
+  programming on gets that era's programming values as a layer between its own settings and the box's.
+  A channel with no pinned era and the box switch on reads the box's era. `settingFor` gains an optional
   era layer: block, channel, the channel's pinned era, box, default. The era values come from a pure
   lookup the registry is handed at boot (`setEraLookup(getEra)`), so the registry stays DOM-free.
 - **Card layout sets** are named groups of `overlayLayouts` profiles shipped with each era ("classic":
@@ -61,7 +68,8 @@ after applying stays a box-level exception and clearing restores every value.
   only where the box has none of its own; the editor shows them as "set by era".
 
 **Tests:** apply, hand-edit, clear round-trips for the programming fields; a pinned-era channel reads its
-era's ad cap through `settingFor`; the era layer loses to a channel's own value.
+era's ad cap through `settingFor`; the era layer loses to a channel's own value; a channel set to "off"
+reads box values while the box switch is on, and a channel set to "on" reads its era while the box switch is off.
 
 ## 3. Holiday takeovers
 
@@ -135,8 +143,8 @@ own ads.
 | `carry-logo` | While carrying, the logo is | choice: this channel's / the carried channel's | this channel's | LOOK › LOGO | channel, block | — |
 
 - **Local ads in a carried break:** the carried plan keeps its break lengths, so the network's schedule
-  doesn't move. `plannedSegments` re-picks each spot from this channel's own pool at the same length (the
-  ad variety rule, seeded by channel), and holds any remainder on black.
+  doesn't move. Each carried break is refilled from this channel's own pool to the second with §14's
+  solver (Q2, decided), so the network's schedule stays put. Any remainder is filled as §14 says.
 - **AFFILIATE SETUP** (Channel tools on the affiliate): pick the network and which dayparts to carry
   (prime time 8–11, late night 11:30–1, overnight after sign-off, a custom range). It creates the carry
   blocks or overnight carry in one undoable step. On the network's page, a line lists its affiliates.
@@ -156,7 +164,7 @@ second kind, `kind: 'identity'`, carries the look only.
 |---|---|
 | Logo and card positions | `logoBugProfiles`, `overlayLayouts`, `tickerLayout` |
 | Station ID look | `stationIdAuto`, generated bumper and promo wording |
-| Identity | `broadcastIdentity`, colour, call letters (off by default), icon |
+| Identity | `broadcastIdentity`, colour, icon. Call letters are left out by default (Q4, decided): applying a bundle asks for this channel's letters, prefilled from the channel's name, and warns if another channel already uses them |
 | Break settings | every `override.channel` value on the four Breaks pages |
 | Order and timing | `playOrder`, `restartHour` |
 
@@ -216,6 +224,8 @@ anthem from the user's own pool, then the test pattern with a tone, then what th
 | `signoff-anthem` | Play an anthem from the pool | switch (pool type `anthem`) | on | same | channel | — |
 | `signoff-pattern-minutes` | Test pattern before going dark | number 0–30 min | 5 | same | channel | — |
 | `signoff-tone` | Tone over the test pattern | switch | on | same | channel | — |
+| `signoff-tone-pitch` | Tone pitch | choice: 400 Hz / 1 kHz (classic) / 1.5 kHz / custom 100–4000 Hz | 1 kHz | same | channel | — |
+| `signoff-tone-level` | Tone level | choice: quiet / medium / loud (−24 / −18 / −12 dBFS) | quiet | same | channel | — |
 | `signon-style` | Sign-on | choice: a card (today) / the classic sequence | a card | same | channel | SIGN-ON |
 
 - **The sequence is part of the schedule,** ending exactly at the broadcast day's end (like today's
@@ -223,8 +233,9 @@ anthem from the user's own pool, then the test pattern with a tone, then what th
   its parts: message (10 s), anthem (its file), pattern minutes.
 - **New pool type `anthem`.** The closing message is drawn in the channel's generated station ID look, so
   it is placeable (it uses the `station-ident-spot` target).
-- **The tone** is generated (a 1 kHz sine at a set level) in `core/audio.js` and only plays while the
-  pattern is up, with the channel's volume.
+- **The tone** is generated (a sine at the channel's pitch and level, default the classic 1 kHz at a
+  quiet level) in `core/audio.js` and only plays while the pattern is up, under the channel's volume.
+  The level is capped at −12 dBFS so a loud setting can't hurt speakers or ears (Q3, decided).
 
 **Tests:** the sequence's segments end exactly at the boundary; with no anthem in the pool the step is
 skipped and the rest close up; sign-on mirrors it after the start hour.
@@ -264,6 +275,8 @@ Step 0 is the backend groundwork in §12.1 (G1–G6). Each step ships on its own
 7. **Era programming** (§2): the era layer in `settingFor` touches every read, so it goes after the
    features it sets exist.
 8. **Weekday afternoon preset** (§4): uses §2's eras for its ad load.
+8a. **Breaks filled to the second** (§14) can go first of all, ahead of step 1: it only changes which ads
+   a break picks, and §5 (affiliates) needs it.
 9. **ON AIR markers** (§8).
 
 ## 12. Backend groundwork
@@ -300,17 +313,190 @@ and more plan steps. These reworks make that cheaper and safer. They change no b
 | G12 | **Source spans per day**: each channel's day as a cached list of `{ from, to, source }` built once per config change, and `resolveActiveSource` a lookup into it. Restarts, carries, stripped episodes and block starts become span edges with markers. | The guide, ON AIR, break search and boundary scans stop re-resolving the same source thousands of times. §8's markers come straight from the span markers. `nextSourceBoundary` becomes exact instead of an hourly scan. |
 | G13 | **A schedule engine with explicit context**: the `core/` resolvers take `{ config, generation }` instead of reading `S`, with today's `S`-bound functions kept as thin wrappers | Week-long queries can run in a worker without freezing setup. The LAN companion's guide can be answered from the main process. Previews (a proposed edit, a bundle, "what would 1985 do") can run on a copy of the config side by side. Tests stop needing to set `S.config`. |
 
-### 12.4 Order
+### 12.4 Built (2026-12-03, doc 20 phase 0)
+
+G1–G7, G10 and G11 are built. Nothing they touch changes what airs: a dump of plans and break
+lookups over 120 generated configs is byte-identical before and after.
+- **G1, G3:** in `core/settings-registry.js`.
+- **G2:** `owner.setSettings` and `owner.clearSettings` in `core/commands.js`, with `commandRemoteDenial`
+  read by the host.
+- **G4:** the `airingSetting` memo in `core/interstitials.js`.
+- **G5:** `CHANNEL_REFS` and `danglingChannelRefs`, listed by CHECK CHANNELS.
+- **G6:** `PLAN_CONTRIBUTORS`, `PLAN_POSITION_SHAPERS` and `PLAN_SHAPERS`.
+- **G7:** `core/config-index.js`. Season predicates aren't compiled yet; that waits for §3.
+- **G10:** `CHANNEL_MIGRATIONS` and config schema v2.
+- **G11:** `tests/helpers/schedule-fixtures.js` and `tests/schedule-groundwork.test.js`.
+
+### 12.5 Order
 
 G1–G6 come first as §11's step 0, with G5's table landing before §5 (affiliates). G7–G11 go in with
 whichever feature first needs them: G8 with §9 or §10, G9 with §3. G12 and G13 each get a doc of their own.
 
-## 13. Open questions
+## 13. Decisions (formerly open questions)
 
-- **Q1.** Should era programming apply to every channel (box values) or only to channels that pin an
-  era? The plan does both, with the box switch off by default.
-- **Q2.** Local ads in carried breaks: re-pick at the same length (the plan) or let the affiliate's breaks
-  run their own length, which would move the network's schedule on that channel?
-- **Q3.** Should the sign-off tone be configurable in pitch and level, or fixed at the classic 1 kHz?
-- **Q4.** Identity bundles: include call letters by default, or leave them off so two channels don't end
-  up with the same letters?
+All answered by 2026-12-03.
+
+
+- **Q1. Decided (2026-12-03): channel-specific.** Era programming is set per channel (§2's
+  `channel-era-programming`), using the era that channel pins. The box switch is only the value that
+  channels left on "follow the box" use.
+- **Q2. Decided (2026-12-03): fill to the same length, by computation.** The local ads are chosen from
+  the channel's own pool so their lengths add up to the carried break, and the same solver becomes an
+  option for every break on every channel (§14). The network's schedule never moves.
+- **Q3. Decided (2026-12-03): configurable.** Pitch and level settings per channel, defaulting to the
+  classic 1 kHz at a quiet level (§9).
+- **Q4. Decided (2026-12-03): left out, asked per channel.** A bundle never carries call letters by
+  default; applying one prompts for them and warns on a duplicate (§6).
+
+## 14. Breaks filled to the second
+
+**What:** every break is filled by computing which ads from the channel's own pool add up to its length,
+instead of picking ads at random until the next one doesn't fit. Shows then land on the schedule
+exactly. The same computation reaches the end credits of a movie whose credits start is known, so the
+credits take up the last few seconds instead of the program being sped up or a filler card airing.
+
+**Today:** `buildFitPod` (`core/interstitials.js`) picks seeded random ads while they fit, then fills what
+is left with a placeholder card ("WE'LL BE RIGHT BACK") or black. `buildPod` on a channel that isn't
+fitted does the same against the pod length and leaves the remainder as a short gap. `planFit`
+(`core/fit.js`) chooses the break time first and never asks whether the pool can fill it.
+
+**How:**
+
+- **A pure solver, `core/ad-fill.js`.** `fillToLength(candidates, targetS, { seed, toleranceS, maxSpots,
+  allowRepeat })` returns the ads to air, in order, and the seconds left over.
+  - Lengths are rounded to the half second, so it is a bounded subset sum. The reachability table is
+    built **once per pool** (per channel, block and tag set, cached on `S.configGeneration`), not once per
+    break: a 4-minute ceiling with 300 spots is about 144,000 steps, once.
+  - Variety comes from the walk back through the table: at each step the seed picks among the spots that
+    still reach the target. So the combination changes from break to break, stays the same every time
+    that break is computed (time machine, guide, tune-in), and a week-long guide query does no new
+    table work.
+  - **Odd lengths don't take over.** A pool of 30 s spots plus one 20 s spot can only hit some lengths
+    with the 20 s spot, so it would air in nearly every break. Each spot carries a weight, lower the more
+    breaks in the same hour (by clock, so it stays pure) could use it, and the walk prefers higher
+    weights. When the only exact fill would repeat a spot past the no-repeat rule, the solver takes the
+    nearest fill instead and hands the remainder on.
+  - Every existing rule is a filter before the solve: tags, seasons, no-repeat, ad variety, the hourly
+    cap. The solver never picks an ad the old picker couldn't have picked.
+  - Ties go to fewer repeats, then more distinct advertisers, then fewer spots.
+  - `reachableLengths(candidates, maxS)` returns every break length the pool can fill exactly, cached
+    per pool on `S.configGeneration` (G4, G7).
+- **What fills a remainder,** in this order:
+  1. a filler (pool type Filler) of the right length;
+  2. a generated spot (bump-in, bump-out, promo), whose length is flexible inside its limits (G8);
+  3. a movie's end credits (below);
+  4. a placeholder card, or black on a channel with placeholders off.
+- **Fitting asks the pool first.** With exact fill on, `planFit` snaps each break it plans to the
+  nearest length in `reachableLengths`. It then absorbs the difference in this order:
+  1. the end credits, when the file has a credits start;
+  2. playing the program slightly fast, within the existing limit;
+  3. the remainder rules above.
+- **End credits as the flex.** A file with a credits start ("given": the file's TITLES details, an NFO
+  or found credits) has a credits window that can be sped up within the existing credits settings
+  (`creditsRate`, `creditsMaxSqueezeSeconds`). By default this applies to movies; the existing "Speed up
+  credits on" choice (always / movies / when fitting / never) still decides which files qualify. A file
+  with no credits start is never touched. The credits only ever absorb seconds: they never make a break
+  longer.
+- **Not only fitted channels.** With exact fill on, a channel that isn't fitted fills each cadence break
+  to `commercials-break-seconds` exactly, so its breaks keep a steady length, and a carried break (§5) is
+  refilled to its exact length.
+- **Pass-independent, as before.** The plan stores break lengths, not ad picks, so `plannedSegments` runs
+  the solver at airing time. It is seeded by when the break airs, the way the variety swaps are today, so
+  a loop's length never changes and a position stays a single modulo.
+
+### 14.1 How often each ad airs: weights and handpicked ads
+
+**Today:** a pool entry has a WEIGHT (a whole number, 1 and up) that `pickDeterministic` uses by putting
+the entry in the draw that many times. So an ad can be made more common, never rarer, and the weight is
+the same on every channel.
+
+**New:** every ad says how often it airs, in words, and a channel or block can say it differently.
+
+| Airs | Weight | What the solver does |
+|---|---|---|
+| Handpicked | — | Placed first in every break it fits, then the rest is solved around it, within its own limits below |
+| Often | 3 | Three times as likely as Normal |
+| Normal | 1 | Today's default |
+| Rarely | 0.25 | A quarter as likely as Normal |
+| Never here | 0 | Left out (on a channel or block only) |
+| Custom | any number from 0.1 to 100 | For anyone who wants today's number field |
+
+- **The weight feeds the solver's walk** (§14): at each step it picks among the spots that still reach
+  the target in proportion to weight × the odd-length weight. An exact fill still wins over weight:
+  a Rarely ad that is the only way to make a break come out even still airs, and the next break leans
+  away from it.
+- **Handpicked ads are tried first** and the solver fills the rest of the break around them. When a
+  handpicked ad would make the break impossible to fill exactly, it moves to the next break instead of
+  leaving a gap. Two limits keep a handpicked ad from airing in every break:
+  - **At most** N times an hour (default 2);
+  - **at least** N times an hour (default 0): when an hour is about to end short, the last breaks of
+    the hour try it first. Both are counted by clock hour, so they stay pure functions of the time.
+- **Where an ad's frequency is set:**
+  - the ad's own editor (BREAKS › POOL, `setup/interstitials.js`): an AIRS choice replaces the WEIGHT
+    number; Custom shows the number again;
+  - a channel's or block's BREAKS › Ad breaks › Which ads card: a list of the pool's ads for that
+    channel with an AIRS choice each, defaulting to "as the pool says". This writes
+    `ch.adWeights[entryId]` or `block.adWeights[entryId]`, the same override shape as other settings
+    (G1), and the card's "Show only what this channel changes" filter lists just those;
+  - the TV menu: none per ad (too many rows for a remote); the channel's ON-SCREEN ad info (the I card
+    during a break) gets AIR MORE / AIR LESS / NEVER HERE for the ad on screen, which writes the same
+    channel override.
+- **Migration:** a stored `weight` of 1 reads as Normal, 3 as Often, any other number as Custom with
+  that number, so no ad changes how often it airs. Pool entries get a stable `id` if they lack one (G10),
+  because the per-channel overrides key on it.
+- **Resolution:** block, then channel, then the ad's own setting, then Normal, through the same layered
+  resolver as settings (G3), so Air Check can say "Rarely (set on this channel)".
+
+**Settings for this part**
+
+| id | Label | Type, choices | Default | Home › card | Overrides | TV |
+|---|---|---|---|---|---|---|
+| `commercials-handpicked-max` | A handpicked ad airs at most | choice: 1 / 2 / 3 / 4 times an hour / every break it fits | 2 an hour | Breaks › Ad breaks › Which ads | channel, block | — |
+| `commercials-handpicked-min` | A handpicked ad airs at least | choice: no minimum / 1 / 2 times an hour | no minimum | same | channel, block | — |
+| `commercials-weights` | Use each ad's AIRS setting | switch | on | same | channel, block | — |
+
+An ad can also set its own at-most and at-least numbers in its editor, which win over these.
+
+**Tests:** a Rarely ad airs about a quarter as often as a Normal one over a simulated week (within a
+set tolerance); Never here leaves it out on that channel only; a handpicked ad leads its break and
+respects its hourly at-most and at-least; a stored weight of 3 reads as Often and keeps its share;
+a channel's override wins over the pool's, a block's over the channel's; weights never stop an exact fill
+from being found when one exists.
+
+### 14.2 Settings and tests for exact fill
+
+**Settings**
+
+| id | Label | Type, choices | Default | Home › card | Overrides | TV |
+|---|---|---|---|---|---|---|
+| `commercials-exact-fill` | Pick ads that fill each break exactly | switch | on | Breaks › Ad breaks › How breaks are built | channel, block | EXACT BREAKS |
+| `commercials-exact-tolerance` | Allowed gap at the end of a break | choice: none / 1 s / 2 s / 5 s | 1 s | same | channel, block | — |
+| `program-fit-solve-breaks` | Size breaks to what the ad pool can fill | switch | on | Breaks › Fit to time slots | channel, block | — |
+| `credits-absorb` | Let end credits make up the last seconds | choice: movies with a credits start / anything with a credits start / never | movies | Breaks › Fit to time slots › End credits | channel, block | — |
+
+- Exact fill defaults on because it only changes which ads are picked, never when a show starts. Turning
+  it off brings back today's random picking for a channel or block that wants it. It does change which ad
+  airs where on every channel after the update, so What's New says so.
+- **Lengths are measured, not trusted.** A file's real length (29.97 s, a trailing black frame) is the
+  catalogue's probed duration, and the tolerance setting absorbs the rest. No pool entry's length is
+  edited.
+- The Air Check (and §8's ON AIR markers) shows each break's fill: "2:00 · 5 spots, exact" or "2:00 ·
+  4 spots + 0:07 credits".
+
+**Tests** (`tests/ad-fill.test.js`):
+- the solver finds an exact fill when one exists and reports the remainder when none does;
+- the same seed gives the same picks and different seeds vary;
+- every filter (tags, season, no-repeat, variety, cap) still holds;
+- `reachableLengths` matches a brute-force check over small pools;
+- a fitted movie with a credits start lands on the grid with no placeholder, and its credits never run
+  slower than real time;
+- a file with no credits start is never sped up by the solver;
+- a planned source's loop length is the same every pass with exact fill on;
+- the time machine, tune-in and guide see the same picks for a break;
+- a carried break refilled from the local pool keeps its exact length;
+- a pool with one odd-length spot doesn't air it in more than its share of breaks;
+- a week-long `getChannelSchedule` with exact fill on is no slower than 1.2× the same query with it off.
+
+**Live check:** a fitted channel with a mixed pool (15, 30 and 60 s spots and a few odd lengths) airs
+through three slots with no placeholder card. A movie with a credits start ends on the :00.
+

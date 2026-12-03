@@ -5,7 +5,7 @@
 // `override[level]` key path on the owner; going back to the default deletes it.
 import { S } from '../core/state.js';
 import { SettingRow } from '../ui/field.js';
-import { boxValue, overrideValue, readPath, settingFor, toOverride } from '../core/settings-registry.js';
+import { boxValue, overrideValue, readPath, settingFor, writeOverride } from '../core/settings-registry.js';
 import { commitOwnerFields } from './util.js';
 import { normalizeHexColor } from '../core/station-ident.js';
 
@@ -24,24 +24,6 @@ export function displayValue(entry, value) {
   if (value == null || value === '') return 'not set';
   const shown = typeof value === 'number' && entry.scale ? value / entry.scale : value;
   return `${shown}${entry.range && entry.range.unit ? ` ${entry.range.unit}` : ''}`;
-}
-
-/**
- * Writes an override at a key path inside a channel or block, creating objects along the way;
- * undefined deletes it.
- * @param {object} owner The channel or block config object.
- * @param {string[]} key The path inside `owner`.
- * @param {*} value The value to store, or undefined to remove it.
- */
-function writeOverride(owner, key, value) {
-  let node = owner;
-  for (let i = 0; i < key.length - 1; i += 1) {
-    if (node[key[i]] == null || typeof node[key[i]] !== 'object') node[key[i]] = {};
-    node = node[key[i]];
-  }
-  const last = key[key.length - 1];
-  if (value === undefined) delete node[last];
-  else node[last] = value;
 }
 
 /**
@@ -109,7 +91,7 @@ export function OverrideRow(entry, owner, { level = 'channel', channel = null, o
   control.id = id;
   control.addEventListener('change', () => {
     const value = read();
-    writeOverride(owner, key, value === undefined ? undefined : toOverride(entry, value));
+    writeOverride(entry, owner, level, value);
     if (entry.type === 'number') control.value = value === undefined ? '' : String(value / (entry.scale || 1));
     if (entry.type === 'text') control.value = value === undefined ? '' : String(value);
     commitOwnerFields(owner, [key[0]]);

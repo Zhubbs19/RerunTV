@@ -82,6 +82,12 @@ Rules that follow from it:
   generated network promo (type `commercial`, `kind: 'promo'`). They are real schedule time, so they're in the
   plan like any spot, and only in a pod that has ads. Playback draws them (`playback/station-ident.js`) in the
   channel's generated station ID look; station IDs themselves stay text-only over the program.
+- **A file's plan is a pipeline** (`planFile`, docs/design/19 G6): `PLAN_CONTRIBUTORS` add pods in order
+  (cadence, tag-forced roll, up-next, station ID and trivia between programs), each pod's position goes
+  through `PLAN_POSITION_SHAPERS` (clamp to the body, first-break minimum, edge snap), then `PLAN_SHAPERS`
+  adjust the result (the hourly ad cap). A new plan step is a row in one of those lists, in the place
+  that keeps today's order; pods are numbered and seeded in the order they're added, so moving a row
+  changes what airs.
 
 ## Config mutation — read before caching anything
 
@@ -105,7 +111,10 @@ unnoticed by every cache keyed on the generation. Two caches now key on it:
 fast path (skips the per-channel `getChannelSchedule()` sweep on the 30s guide tick when
 config/window/filter/selection are all unchanged, just moving the live line and
 `past`-dimming instead). A third, `core/schedule-query.js`'s per-day cache, keys on the channel
-object plus the generation.
+object plus the generation. Two more sit under the schedule layer (docs/design/19 G4, G7):
+`airingSetting`'s effective-settings memo (`core/interstitials.js`: channel object -> block object ->
+setting id, plain values only) and `core/config-index.js` (`channelByNumber`, `poolEntriesOfType`,
+keyed on the pool array itself). Both also reset when `S.config` is replaced.
 
 **Commands (`renderer/js/core/commands.js`, docs/design/05).** Every config edit in `renderer/js` is a
 named command. There are no bare `saveConfigDebounced()` calls left, and
@@ -132,6 +141,24 @@ payload that is kept in history. `dispatch` copies what it inserts, and the alia
 prevents was real. That copying is also why an editor holding live objects must use
 `commitInPlace`: `dispatch` would leave the editor holding a detached copy.
 `saveConfigDebounced` itself is still exported because plugin contexts use it.
+
+**A channel's or block's own settings** (docs/design/19 G1–G2). The registry owns the override key
+paths: `readOverride`, `writeOverride(entry, owner, level, value)` (takes a box value, stores its
+`toOverride` form), `listOverrides`, `clearOverrides`, `overrideFields`. Never write an override path
+by hand. To change them as commands, use `owner.setSettings { channel, block?, values: { id: value } }`
+(null follows the level above) and `owner.clearSettings { channel, block?, homes }`: each value is
+checked by `coerceSettingValue`, undo stores just those values, and a LAN client is refused any
+setting marked `remote: false` (a command's own `remoteDenial(cmd)`, read by the host through
+`commandRemoteDenial`). `settingSource(id, where)` returns `{ value, layer }`; the layers are data
+(`SETTING_LAYERS`), so a new one (an era, a daypart) is one row.
+
+**Channel numbers in config** are listed once, in `CHANNEL_REFS` (`core/commands.js`): renumber and swap
+walk it (`remapChannelRefs`) and CHECK CHANNELS lists references to missing channels
+(`danglingChannelRefs`). A new field that holds a channel number gets a row there in the same change.
+
+**Channel reshapes** are append-only rows in `CHANNEL_MIGRATIONS` (`core/config-schema.js`), run on
+load through the numbered config migrations and on any channel arriving later through
+`normalizeChannel`. Each row must be idempotent; never reorder or remove one.
 
 **Main-process config edits go through `configHost.applyCommands()`** (`main/config/host.js`,
 exported from `main/config/config.js`), never a `loadConfig()`-modify-`saveConfig()` round trip. The

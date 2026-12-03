@@ -7,7 +7,7 @@ import {
   hashString, randomId, randomInterstitialId,
 } from './util.js';
 import { virtualChannelNumbers } from '../playback/virtual.js';
-import { migrateShuffleSwitch } from './play-order.js';
+import { migrateChannel } from './config-schema.js';
 import { normalizeTrackCard } from '../library/channel-builder.js';
 import { isFavorite, isHiddenForProfile } from '../personal/state.js';
 import { applyGuideView } from './guide-filter.js';
@@ -683,7 +683,7 @@ export function mergeFolderEntries(existing, incoming) {
  * @returns {object} The same channel.
  */
 export function normalizeChannel(ch) {
-  migrateShuffleSwitch(ch);
+  migrateChannel(ch); // core/config-schema.js CHANNEL_MIGRATIONS, for a channel arriving in an old shape
   if (!ch.folders) {
     ch.folders = ch.folder ? [ch.folder] : [];
     if (ch.folder && ch.files) {

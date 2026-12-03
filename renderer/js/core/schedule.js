@@ -5,6 +5,7 @@ import { applyFit, mapFitAir } from './fit.js';
 import { applyBreakPlan } from './interstitials.js';
 import { applyPlayOrder, restartHourFor } from './play-order.js';
 import { settingFor } from './settings-registry.js';
+import { channelByNumber as indexedChannel } from './config-index.js';
 
 const DAY_MS = 86400000;
 const DAILY_SAFETY_CAP = 400;
@@ -665,7 +666,7 @@ function applyBlockStart(source, atMs) {
  * @returns {?object} The channel, or null.
  */
 function channelByNumber(number) {
-  return ((S.config && S.config.channels) || []).find((c) => c.number === number) || null;
+  return indexedChannel(number);
 }
 
 /**

@@ -18,6 +18,7 @@ import { hashString, mulberry32 } from './util.js';
 import { MIN_FIT_BREAK_S, creditsSpeedupFor } from './fit.js';
 import { fadeSnapWindowMs, fadesOf, snapOffsetsToFades } from './fades.js';
 import { overrideValue, settingById, settingFor } from './settings-registry.js';
+import { poolEntriesOfType } from './config-index.js';
 
 // The real US TV sweeps months — a pure function of atMs, no per-channel
 // config needed for "which months" (see resolveBreakAt's sweepsPromo gate).
@@ -79,9 +80,34 @@ function matchesWeeklyPreemptionWindow(atMs, w) {
  * @param {?object} block The schedule block airing, or null.
  * @returns {*} The value.
  */
-function airingSetting(id, ch, block) {
-  return settingFor(id, { ch: ch || null, block: block || null, config: S.config || {} });
+export function airingSetting(id, ch, block) {
+  const config = S.config || {};
+  if (settingMemoGen !== S.configGeneration || settingMemoConfig !== config) {
+    settingMemo = new WeakMap();
+    settingMemoGen = S.configGeneration;
+    settingMemoConfig = config;
+  }
+  const chKey = ch || NO_OWNER;
+  let byBlock = settingMemo.get(chKey);
+  if (!byBlock) { byBlock = new WeakMap(); settingMemo.set(chKey, byBlock); }
+  const blockKey = block || NO_OWNER;
+  let byId = byBlock.get(blockKey);
+  if (!byId) { byId = new Map(); byBlock.set(blockKey, byId); }
+  if (byId.has(id)) return byId.get(id);
+  const value = settingFor(id, { ch: ch || null, block: block || null, config });
+  // Objects are handed out fresh each time (a caller may change its copy); only plain values are kept.
+  if (value === null || typeof value !== 'object') byId.set(id, value);
+  return value;
 }
+
+// The effective-settings memo (docs/design/19 G4): channel -> block -> id -> value, rebuilt whenever
+// S.configGeneration moves or S.config is replaced, the same invalidation every config cache uses
+// (CLAUDE.md, "Config mutation"). Keyed on the channel and block objects, so a proposed channel copy
+// (core/schedule-query.js proposeEdit) never reads the live channel's values.
+const NO_OWNER = {};
+let settingMemo = new WeakMap();
+let settingMemoGen = -1;
+let settingMemoConfig = null;
 
 /**
  * How long a trivia card stays on screen: BREAKS › STATION BREAKS › "Trivia card on screen"
@@ -249,8 +275,8 @@ export function effectiveContentTags(ch, file) {
  * @returns {Array<object>} The eligible entries.
  */
 export function poolFor(pool, type, ch, block, fileTags, targetTiming) {
-  return pool.filter((e) => {
-    if (e.type !== type) return false;
+  // Indexed by type (core/config-index.js), so the rest only looks at that type's entries.
+  return poolEntriesOfType(pool, type).filter((e) => {
     if (targetTiming) {
       if (e.contentTiming && e.contentTiming !== 'any' && e.contentTiming !== 'both' && e.contentTiming !== targetTiming) {
         return false;
@@ -1305,12 +1331,138 @@ function planFileStartMs(source, pos, atMs) {
   return source.anchor + (cycles * pos.total + plan.loopAirStartS) * 1000;
 }
 
+// ---------- The plan as a pipeline (docs/design/19 G6) ----------
+// A file's plan is built by CONTRIBUTORS, in order, that each add pods at program positions
+// (ctx.addAt), then SHAPERS that adjust what was added. Each pod's position also passes through
+// the POSITION SHAPERS as it is added. The order is part of the schedule (pods are numbered and
+// seeded in the order they're added), so new steps go where they belong in these lists, and
+// the golden check over generated configs must stay identical for anything that isn't meant to
+// change what airs.
+
 /**
- * One file's plan. Breaks at its start come first: the commercial cadence's
- * boundary pods (pre/post, a flow's between-episode steps), then tag-forced
- * post/pre roll, then the up-next ident. Mid-show breaks follow at their
- * program positions; a position inside the sped-up credits moves to where the
- * credits start.
+ * The commercial cadence: interval, every N minutes, set points, a flow, or pre/post pods.
+ * @param {object} ctx The plan context (planFile).
+ */
+function planCadence(ctx) {
+  const { cc, ch, block, pool, seedKey, i, d, startS, tags, bs, file, podOpts, addAt, lookup } = ctx;
+  if (!cc || cc.enabled === false) return;
+  const timing = cc.timing || 'interval';
+  if (timing === 'interval') {
+    const intervalS = Math.max(1, cc.intervalMinutes || (S.config.commercials && S.config.commercials.intervalMinutes) || 10) * 60;
+    for (let k = Math.ceil(startS / intervalS - 1e-9); k * intervalS < startS + d - 1e-6; k++) {
+      const pod = buildPod(pool, ch, block, seedKey, k, 0, cc.podMin, cc.podMax, tags, podOpts());
+      addAt(k * intervalS - startS, podRefs(pod));
+    }
+  } else if (timing === 'everyNMinutes') {
+    const intervalMs = Math.max(1, cc.intervalMinutes || (S.config.commercials && S.config.commercials.intervalMinutes) || 10) * 60000;
+    for (const slot of midSlots(bs, file, { everyMs: intervalMs }, { ch, block })) {
+      const pod = buildPod(pool, ch, block, seedKey, i * 1000 + slot.index, 0, cc.podMin, cc.podMax, tags, podOpts());
+      addAt(slot.startMs / 1000, podRefs(pod));
+    }
+  } else if (timing === 'breakpoints') {
+    for (const { index: bi, startMs } of midSlots(bs, file, { percents: sortedPercents(cc.breakpoints) }, { ch, block })) {
+      const podStep = (cc.adPodSteps && cc.adPodSteps[bi]) || cc;
+      const pod = buildPod(pool, ch, block, seedKey, i * 1000 + bi, 0,
+        podStep.podMin != null ? podStep.podMin : cc.podMin, podStep.podMax != null ? podStep.podMax : cc.podMax, tags, podOpts({
+          inTags: firstNonEmpty(podStep.bumpInTags, cc.bumpInTags),
+          commTags: firstNonEmpty(podStep.commercialTags, cc.commercialTags),
+          outTags: firstNonEmpty(podStep.bumpOutTags, cc.bumpOutTags),
+        }));
+      addAt(startMs / 1000, podRefs(pod));
+    }
+  } else if (timing === 'flow') {
+    planFlow(ch, block, pool, lookup, cc, seedKey, file, i, tags, bs, addAt, podOpts);
+  } else {
+    // 'pre' / 'post' / 'both': the pods between the previous file and this one.
+    if (timing === 'post' || timing === 'both') addAt(0, podRefs(buildPod(pool, ch, block, seedKey, i * 2, 0, cc.podMin, cc.podMax, tags, podOpts({ targetTiming: 'post' })), 'post'));
+    if (timing === 'pre' || timing === 'both') addAt(0, podRefs(buildPod(pool, ch, block, seedKey, i * 2 + 1, 0, cc.podMin, cc.podMax, tags, podOpts({ targetTiming: 'pre' })), 'pre'));
+  }
+}
+
+/**
+ * Tag-forced post-roll (for the file before this one) and pre-roll (for this one).
+ * @param {object} ctx The plan context (planFile).
+ */
+function planTagRoll(ctx) {
+  const { forcedPool, files, i, ch, tags, addAt } = ctx;
+  if (!forcedPool.length) return;
+  const prev = files[(i - 1 + files.length) % files.length];
+  const prevTags = (prev && prev.tags) || [];
+  const postEntries = forcedPool.filter((e) => (e.contentTiming === 'post' || e.contentTiming === 'both') && e.contentTags.some((t) => prevTags.includes(t)));
+  const preEntries = forcedPool.filter((e) => (e.contentTiming === 'pre' || e.contentTiming === 'both') && e.contentTags.some((t) => tags.includes(t)));
+  const post = pickDeterministic(postEntries, `tagPost:${ch.number}`, i);
+  if (post) addAt(0, [planRef('commercial', 'post', post, entryDurationS(post, 0) * 1000 + entryWaitMs(post), postEntries)]);
+  const pre = pickDeterministic(preEntries, `tagPre:${ch.number}`, i);
+  if (pre) addAt(0, [planRef('commercial', 'pre', pre, entryDurationS(pre, 0) * 1000 + entryWaitMs(pre), preEntries)]);
+}
+
+/**
+ * A video up-next ident between programs.
+ * @param {object} ctx The plan context (planFile).
+ */
+function planUpNext(ctx) {
+  const { pool, ch, block, i, tags, lookup, addAt } = ctx;
+  const upNext = windowFor(pool, 'upNext', ch, block, `upNext:${ch.number}:plan`, i, 0, 0, tags, null, lookup);
+  if (upNext && upNext.windowEnd > upNext.windowStart) addAt(0, [planRef('upNext', undefined, upNext.entry, upNext.windowEnd, upNext.alts)]);
+}
+
+/**
+ * A station ID "between programs": in the schedule, so the show waits for it.
+ * @param {object} ctx The plan context (planFile).
+ */
+function planBetweenStationId(ctx) {
+  const { pool, ch, block, i, tags, lookup, addAt } = ctx;
+  if (!(stationIdIntervalMs(ch, block) && stationIdTiming(ch, block) === 'between')) return;
+  const win = windowFor(pool, 'channelId', ch, block, `channelId:${ch.number}:plan`, i, 0, 0, tags, null, lookup);
+  if (win && win.entry && win.entry.file && win.windowEnd > win.windowStart) addAt(0, [planRef('channelId', undefined, win.entry, win.windowEnd, win.alts)]);
+  else {
+    const textS = channelIdTextDurationS(ch, block);
+    addAt(0, [planRef('channelId', undefined, generatedBumperEntry('ident', textS), textS * 1000, null)]);
+  }
+}
+
+/**
+ * A trivia card "between programs".
+ * @param {object} ctx The plan context (planFile).
+ */
+function planBetweenTrivia(ctx) {
+  const { pool, ch, block, i, tags, lookup, addAt } = ctx;
+  if (!(triviaIntervalMs(ch, block) && triviaTiming(ch, block) === 'between')) return;
+  const win = windowFor(pool, 'trivia', ch, block, `trivia:${ch.number}:plan`, i, 0, triviaDurationS(ch, block), tags, null, lookup);
+  if (win && win.windowEnd > win.windowStart) addAt(0, [planRef('trivia', undefined, win.entry, win.windowEnd - win.windowStart, null)]);
+}
+
+// What adds pods to a file's plan, in order (each is `run(ctx)`).
+export const PLAN_CONTRIBUTORS = [
+  { id: 'cadence', run: planCadence },
+  { id: 'tag-roll', run: planTagRoll },
+  { id: 'up-next', run: planUpNext },
+  { id: 'between-station-id', run: planBetweenStationId },
+  { id: 'between-trivia', run: planBetweenTrivia },
+];
+
+// What moves a pod's program position as it is added, in order (each is `at(atS, ctx)` → atS).
+export const PLAN_POSITION_SHAPERS = [
+  // Never past the end of the program body (the credits start, or the end).
+  { id: 'clamp-to-body', at: (atS, ctx) => Math.min(atS, ctx.bodyEndS) },
+  // "First break no earlier than": a cold open stays whole; the break moves to that minute.
+  { id: 'first-break', at: (atS, ctx) => (atS > 0 && atS < ctx.firstBreakS && ctx.firstBreakS < ctx.bodyEndS ? ctx.firstBreakS : atS) },
+  // A break too close to the program's start or end moves onto that edge (a program-time
+  // cadence can otherwise land seconds from the end).
+  { id: 'edge-snap', at: (atS, ctx) => (atS < ctx.edgeS ? 0 : (ctx.bodyEndS - atS < ctx.edgeS ? ctx.bodyEndS : atS)) },
+];
+
+// What adjusts the plan once every contributor has run, in order (each is `run(ctx)`).
+export const PLAN_SHAPERS = [
+  { id: 'ad-cap', run: (ctx) => capAdMinutes(ctx.ch, ctx.block, ctx.d, ctx.atStart, ctx.mids) },
+];
+
+/**
+ * One file's plan: the contributors in PLAN_CONTRIBUTORS add pods (breaks at its start first: the
+ * commercial cadence's boundary pods, then tag-forced roll, the up-next ident, and station IDs and
+ * trivia between programs; mid-show breaks at their program positions), each position passing
+ * through PLAN_POSITION_SHAPERS, then PLAN_SHAPERS adjust the result. A position inside the
+ * sped-up credits moves to where the credits start.
  * @param {object} ch The channel.
  * @param {?object} block The schedule block airing, or null.
  * @param {Array<object>} pool The ad-pool entries.
@@ -1326,107 +1478,40 @@ function planFileStartMs(source, pos, atMs) {
 function planFile(ch, block, pool, lookup, forcedPool, files, file, i, d, startS) {
   const tags = effectiveContentTags(ch, file);
   const { commercials: cc, key } = commercialsForPlan(ch, block, tags);
-  // Not seeded by block: a break's length is part of when everything after it
-  // airs, so the same files in a different block (an "Only this day" copy) must
-  // plan the same breaks. Which spots play still varies per airing (plannedSegments).
-  const seedKey = `commercial:${ch.number}:${typeof key === 'string' && key.startsWith('preset:') ? key : 'plan'}`;
   const credits = creditsSpeedupFor(ch, file, block);
   const useCredits = credits && credits.rate > 1 && credits.leadS < d ? credits : null;
-  const bodyEndS = useCredits ? d - useCredits.leadS : d;
-  const atStart = [];
-  const mids = [];
-  const edgeS = planEdgeSnapS(ch, block);
-  const firstBreakS = Math.max(0, Number(airingSetting('commercials-first-break', ch, block)) || 0) * 60;
-  const variety = adVarietyRule(ch, block);
+  const ctx = {
+    ch, block, pool, lookup, forcedPool, files, file, i, d, startS, tags, cc,
+    // Not seeded by block: a break's length is part of when everything after it
+    // airs, so the same files in a different block (an "Only this day" copy) must
+    // plan the same breaks. Which spots play still varies per airing (plannedSegments).
+    seedKey: `commercial:${ch.number}:${typeof key === 'string' && key.startsWith('preset:') ? key : 'plan'}`,
+    bodyEndS: useCredits ? d - useCredits.leadS : d,
+    edgeS: planEdgeSnapS(ch, block),
+    firstBreakS: Math.max(0, Number(airingSetting('commercials-first-break', ch, block)) || 0) * 60,
+    variety: adVarietyRule(ch, block),
+    // A file's slot in program time, for midSlots (which works in ms from a start).
+    bs: { ordinal: i, fileStartMs: 0, fileEndMs: d * 1000 },
+    podOpts: (extra) => ({ ...(extra || {}), lookup }),
+    atStart: [],
+    mids: [],
+  };
   let podSeq = 0; // each addAt is one pod (or window); breaks.js and tests can tell them apart
-  const addAt = (atS, refs) => {
+  ctx.addAt = (atS, refs) => {
     if (!refs.length) return;
     const pod = podSeq++;
     refs.forEach((r) => {
       r.pod = pod;
-      r.swaps = varietySwaps(variety, r);
+      r.swaps = varietySwaps(ctx.variety, r);
       delete r.alts;
     });
-    // A break too close to the program's start or end moves onto that edge
-    // (a program-time cadence can otherwise land seconds from the end).
-    let at = Math.min(atS, bodyEndS);
-    // "First break no earlier than": a cold open stays whole; the break moves to that minute.
-    if (at > 0 && at < firstBreakS && firstBreakS < bodyEndS) at = firstBreakS;
-    if (at < edgeS) at = 0;
-    else if (bodyEndS - at < edgeS) at = bodyEndS;
-    if (at <= 0) atStart.push(...refs);
-    else mids.push({ atS: at, refs });
+    const at = PLAN_POSITION_SHAPERS.reduce((pos, shaper) => shaper.at(pos, ctx), atS);
+    if (at <= 0) ctx.atStart.push(...refs);
+    else ctx.mids.push({ atS: at, refs });
   };
-  // A file's slot in program time, for midSlots (which works in ms from a start).
-  const bs = { ordinal: i, fileStartMs: 0, fileEndMs: d * 1000 };
-  const podOpts = (extra) => ({ ...(extra || {}), lookup });
-
-  if (cc && cc.enabled !== false) {
-    const timing = cc.timing || 'interval';
-    if (timing === 'interval') {
-      const intervalS = Math.max(1, cc.intervalMinutes || (S.config.commercials && S.config.commercials.intervalMinutes) || 10) * 60;
-      for (let k = Math.ceil(startS / intervalS - 1e-9); k * intervalS < startS + d - 1e-6; k++) {
-        const pod = buildPod(pool, ch, block, seedKey, k, 0, cc.podMin, cc.podMax, tags, podOpts());
-        addAt(k * intervalS - startS, podRefs(pod));
-      }
-    } else if (timing === 'everyNMinutes') {
-      const intervalMs = Math.max(1, cc.intervalMinutes || (S.config.commercials && S.config.commercials.intervalMinutes) || 10) * 60000;
-      for (const slot of midSlots(bs, file, { everyMs: intervalMs }, { ch, block })) {
-        const pod = buildPod(pool, ch, block, seedKey, i * 1000 + slot.index, 0, cc.podMin, cc.podMax, tags, podOpts());
-        addAt(slot.startMs / 1000, podRefs(pod));
-      }
-    } else if (timing === 'breakpoints') {
-      for (const { index: bi, startMs } of midSlots(bs, file, { percents: sortedPercents(cc.breakpoints) }, { ch, block })) {
-        const podStep = (cc.adPodSteps && cc.adPodSteps[bi]) || cc;
-        const pod = buildPod(pool, ch, block, seedKey, i * 1000 + bi, 0,
-          podStep.podMin != null ? podStep.podMin : cc.podMin, podStep.podMax != null ? podStep.podMax : cc.podMax, tags, podOpts({
-            inTags: firstNonEmpty(podStep.bumpInTags, cc.bumpInTags),
-            commTags: firstNonEmpty(podStep.commercialTags, cc.commercialTags),
-            outTags: firstNonEmpty(podStep.bumpOutTags, cc.bumpOutTags),
-          }));
-        addAt(startMs / 1000, podRefs(pod));
-      }
-    } else if (timing === 'flow') {
-      planFlow(ch, block, pool, lookup, cc, seedKey, file, i, tags, bs, addAt, podOpts);
-    } else {
-      // 'pre' / 'post' / 'both': the pods between the previous file and this one.
-      if (timing === 'post' || timing === 'both') addAt(0, podRefs(buildPod(pool, ch, block, seedKey, i * 2, 0, cc.podMin, cc.podMax, tags, podOpts({ targetTiming: 'post' })), 'post'));
-      if (timing === 'pre' || timing === 'both') addAt(0, podRefs(buildPod(pool, ch, block, seedKey, i * 2 + 1, 0, cc.podMin, cc.podMax, tags, podOpts({ targetTiming: 'pre' })), 'pre'));
-    }
-  }
-
-  // Tag-forced post-roll (for the file before this one) and pre-roll (for this one).
-  if (forcedPool.length) {
-    const prev = files[(i - 1 + files.length) % files.length];
-    const prevTags = (prev && prev.tags) || [];
-    const postEntries = forcedPool.filter((e) => (e.contentTiming === 'post' || e.contentTiming === 'both') && e.contentTags.some((t) => prevTags.includes(t)));
-    const preEntries = forcedPool.filter((e) => (e.contentTiming === 'pre' || e.contentTiming === 'both') && e.contentTags.some((t) => tags.includes(t)));
-    const post = pickDeterministic(postEntries, `tagPost:${ch.number}`, i);
-    if (post) addAt(0, [planRef('commercial', 'post', post, entryDurationS(post, 0) * 1000 + entryWaitMs(post), postEntries)]);
-    const pre = pickDeterministic(preEntries, `tagPre:${ch.number}`, i);
-    if (pre) addAt(0, [planRef('commercial', 'pre', pre, entryDurationS(pre, 0) * 1000 + entryWaitMs(pre), preEntries)]);
-  }
-
-  // A video up-next ident between programs.
-  const upNext = windowFor(pool, 'upNext', ch, block, `upNext:${ch.number}:plan`, i, 0, 0, tags, null, lookup);
-  if (upNext && upNext.windowEnd > upNext.windowStart) addAt(0, [planRef('upNext', undefined, upNext.entry, upNext.windowEnd, upNext.alts)]);
-
-  // Station IDs and trivia "between programs": in the schedule, so the show waits for them.
-  if (stationIdIntervalMs(ch, block) && stationIdTiming(ch, block) === 'between') {
-    const win = windowFor(pool, 'channelId', ch, block, `channelId:${ch.number}:plan`, i, 0, 0, tags, null, lookup);
-    if (win && win.entry && win.entry.file && win.windowEnd > win.windowStart) addAt(0, [planRef('channelId', undefined, win.entry, win.windowEnd, win.alts)]);
-    else {
-      const textS = channelIdTextDurationS(ch, block);
-      addAt(0, [planRef('channelId', undefined, generatedBumperEntry('ident', textS), textS * 1000, null)]);
-    }
-  }
-  if (triviaIntervalMs(ch, block) && triviaTiming(ch, block) === 'between') {
-    const win = windowFor(pool, 'trivia', ch, block, `trivia:${ch.number}:plan`, i, 0, triviaDurationS(ch, block), tags, null, lookup);
-    if (win && win.windowEnd > win.windowStart) addAt(0, [planRef('trivia', undefined, win.entry, win.windowEnd - win.windowStart, null)]);
-  }
-
-  capAdMinutes(ch, block, d, atStart, mids);
-  return assemblePlan(d, atStart, mids, useCredits);
+  PLAN_CONTRIBUTORS.forEach((step) => step.run(ctx));
+  PLAN_SHAPERS.forEach((step) => step.run(ctx));
+  return assemblePlan(d, ctx.atStart, ctx.mids, useCredits);
 }
 
 /**

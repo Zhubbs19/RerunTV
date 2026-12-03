@@ -204,7 +204,7 @@ function createConfigHost({ load, save, broadcast = () => {}, loadCommands }) {
   // against what other clients have done since its baseRevision and gets a
   // typed refusal back instead of an exception.
   async function applyCommands(batch, meta = {}) {
-    const { applyCommand, cloneJson, batchTouches, touchesConflict } = await commands();
+    const { applyCommand, cloneJson, batchTouches, touchesConflict, commandRemoteDenial } = await commands();
     const list = Array.isArray(batch) ? batch : [batch];
     const fromClient = meta.origin === 'client';
 
@@ -218,7 +218,9 @@ function createConfigHost({ load, save, broadcast = () => {}, loadCommands }) {
     }
 
     if (meta.remote) {
-      const denied = list.map(remoteDenial).find(Boolean);
+      // The fixed lists above, then whatever a command's own definition refuses (a setting marked
+      // `remote: false` in the settings registry, docs/design/19 G2).
+      const denied = list.map((c) => remoteDenial(c) || (commandRemoteDenial ? commandRemoteDenial(c) : null)).find(Boolean);
       if (denied) {
         const refusal = refuse('forbidden', denied);
         rememberId(meta.id, refusal);

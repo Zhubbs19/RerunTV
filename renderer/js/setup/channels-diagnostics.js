@@ -15,6 +15,7 @@ import {
   nowNextPanelEl, nowNextRowsEl, nowNextToggleBtn,
 } from '../core/dom.js';
 import { getChannelSchedule } from '../core/schedule.js';
+import { danglingChannelRefs } from '../core/commands.js';
 import { alertDialog, confirmDialog } from './dialogs.js';
 import { takeRestorePoint } from './restore-point.js';
 import { applyLocalFolderRelink, replaceLocalRoot } from '../library/relink.js';
@@ -95,11 +96,11 @@ nowNextToggleBtn.addEventListener('click', () => {
  * @param {Map<number, Array<object>>} results.metadataByChannel Files with suspicious fallback titles, keyed by channel number.
  * @param {boolean} [results.fileCheckFailed=false] True when the file-existence check itself failed.
  */
-function renderHealthCheckResults({ missingByChannel, missingFolderGroups, orphanedPresets, orphanedPoolEntries, danglingPoolEntries, missingPoolEntries, duplicateFiles, metadataByChannel, fileCheckFailed = false }) {
+function renderHealthCheckResults({ missingByChannel, missingFolderGroups, orphanedPresets, orphanedPoolEntries, danglingPoolEntries, danglingRefs = [], missingPoolEntries, duplicateFiles, metadataByChannel, fileCheckFailed = false }) {
   healthCheckResultsEl.innerHTML = '';
   const missingTotal = Array.from(missingByChannel.values()).reduce((n, s) => n + s.size, 0);
   const metadataTotal = Array.from(metadataByChannel.values()).reduce((total, files) => total + files.length, 0);
-  const totalIssues = missingTotal + orphanedPresets.length + orphanedPoolEntries.length + danglingPoolEntries.length + missingPoolEntries.length + duplicateFiles.length + metadataTotal;
+  const totalIssues = missingTotal + orphanedPresets.length + orphanedPoolEntries.length + danglingPoolEntries.length + danglingRefs.length + missingPoolEntries.length + duplicateFiles.length + metadataTotal;
 
   const summary = document.createElement('div');
   // A failed file-existence call leaves nothing flagged, which must not read as
@@ -221,6 +222,21 @@ function renderHealthCheckResults({ missingByChannel, missingFolderGroups, orpha
       const item = document.createElement('div');
       item.className = 'health-check-item';
       item.textContent = `${e.type} entry — CH ${e.channelAffinity}, block ${e.blockAffinity} no longer exists`;
+      healthCheckResultsEl.appendChild(item);
+    });
+  }
+
+  if (danglingRefs.length) {
+    const title = document.createElement('div');
+    title.className = 'health-check-group-title';
+    title.textContent = 'REFERENCES TO A CHANNEL THAT NO LONGER EXISTS';
+    healthCheckResultsEl.appendChild(title);
+    danglingRefs.forEach(({ ref, holder, number, owner }) => {
+      const item = document.createElement('div');
+      item.className = 'health-check-item';
+      const name = holder && (holder.name || holder.label);
+      const where = owner != null ? ` (on CH ${owner}${name ? `, "${name}"` : ''})` : (name ? ` ("${name}")` : '');
+      item.textContent = `${ref.label} CH ${number}, which no longer exists${where}`;
       healthCheckResultsEl.appendChild(item);
     });
   }
@@ -396,10 +412,14 @@ async function runChannelHealthCheckInner() {
     if (files.length) metadataByChannel.set(ch.number, files);
   });
 
-  renderHealthCheckResults({ missingByChannel, missingFolderGroups, orphanedPresets, orphanedPoolEntries, danglingPoolEntries, missingPoolEntries, duplicateFiles, metadataByChannel, fileCheckFailed });
+  // Number-keyed references to a channel that's gone (a block carrying it, a flow aimed at it), from
+  // core/commands.js's CHANNEL_REFS table.
+  const danglingRefs = danglingChannelRefs(S.config);
+
+  renderHealthCheckResults({ missingByChannel, missingFolderGroups, orphanedPresets, orphanedPoolEntries, danglingPoolEntries, danglingRefs, missingPoolEntries, duplicateFiles, metadataByChannel, fileCheckFailed });
   const missingTotal = Array.from(missingByChannel.values()).reduce((n, s) => n + s.size, 0);
   const metadataTotal = Array.from(metadataByChannel.values()).reduce((total, files) => total + files.length, 0);
-  return missingTotal + orphanedPresets.length + orphanedPoolEntries.length + danglingPoolEntries.length + missingPoolEntries.length + duplicateFiles.length + metadataTotal;
+  return missingTotal + orphanedPresets.length + orphanedPoolEntries.length + danglingPoolEntries.length + danglingRefs.length + missingPoolEntries.length + duplicateFiles.length + metadataTotal;
 }
 
 healthCheckBtn.addEventListener('click', () => checkChannelHealth());

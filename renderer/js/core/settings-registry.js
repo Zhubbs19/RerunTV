@@ -3675,20 +3675,142 @@ export function overrideValue(entry, owner, level = 'channel') {
 }
 
 /**
+ * A channel's or block's own value for a setting (the same as overrideValue, under the name the
+ * other override accessors share).
+ * @param {string|object} entry The setting id or registry entry.
+ * @param {?object} owner The channel or block.
+ * @param {string} [level='channel'] 'channel' or 'block'.
+ * @returns {*} The value as a box value, or undefined when the owner follows the level above.
+ */
+export function readOverride(entry, owner, level = 'channel') {
+  return overrideValue(entry, owner, level);
+}
+
+/**
+ * Stores a channel's or block's own value for a setting at the entry's override key path,
+ * creating objects on the way; undefined removes it. Changes `owner` in place; the caller
+ * commits (commitOwnerFields with overrideFields, or a setting command).
+ * @param {string|object} entry The setting id or registry entry.
+ * @param {object} owner The channel or block.
+ * @param {string} level 'channel' or 'block'.
+ * @param {*} value A box value (converted with toOverride), or undefined to follow the level above.
+ * @returns {boolean} False when the entry has no override at this level.
+ */
+export function writeOverride(entry, owner, level, value) {
+  const e = typeof entry === 'string' ? settingById(entry) : entry;
+  const key = e && e.override && e.override[level];
+  if (!owner || !key) return false;
+  let node = owner;
+  for (let i = 0; i < key.length - 1; i += 1) {
+    if (node[key[i]] == null || typeof node[key[i]] !== 'object') {
+      if (value === undefined) return true; // nothing stored on the way, so nothing to remove
+      node[key[i]] = {};
+    }
+    node = node[key[i]];
+  }
+  const last = key[key.length - 1];
+  if (value === undefined) delete node[last];
+  else node[last] = toOverride(e, value);
+  return true;
+}
+
+/**
+ * The top-level owner fields a set of settings is stored under (for commitOwnerFields and
+ * the setting commands' touch sets).
+ * @param {Array<string|object>} entries Setting ids or registry entries.
+ * @param {string} level 'channel' or 'block'.
+ * @returns {string[]} The distinct first keys of their override paths.
+ */
+export function overrideFields(entries, level) {
+  const out = new Set();
+  entries.forEach((entry) => {
+    const e = typeof entry === 'string' ? settingById(entry) : entry;
+    const key = e && e.override && e.override[level];
+    if (key) out.add(key[0]);
+  });
+  return [...out];
+}
+
+/**
+ * Settings a channel or block can set for itself at a level, optionally only those homed on some
+ * pages.
+ * @param {string} level 'channel' or 'block'.
+ * @param {?string[]} [homes] Registry homes ('programming/ads'…); null or empty means all.
+ * @returns {Array<object>} The registry entries.
+ */
+export function overridableSettings(level, homes = null) {
+  return SETTINGS.filter((e) => e.override && e.override[level] && (!homes || !homes.length || homes.includes(e.home)));
+}
+
+/**
+ * Every setting a channel or block sets for itself.
+ * @param {?object} owner The channel or block.
+ * @param {string} level 'channel' or 'block'.
+ * @param {?string[]} [homes] Only settings homed on these pages; null for all.
+ * @returns {Array<{entry: object, value: *}>} Each entry with its own value, in registry order.
+ */
+export function listOverrides(owner, level, homes = null) {
+  if (!owner) return [];
+  return overridableSettings(level, homes)
+    .map((entry) => ({ entry, value: overrideValue(entry, owner, level) }))
+    .filter((row) => row.value !== undefined);
+}
+
+/**
+ * Removes a channel's or block's own values so it follows the level above again. Changes
+ * `owner` in place.
+ * @param {?object} owner The channel or block.
+ * @param {string} level 'channel' or 'block'.
+ * @param {?string[]} [homes] Only settings homed on these pages; null for all.
+ * @returns {Array<object>} The entries that were cleared.
+ */
+export function clearOverrides(owner, level, homes = null) {
+  const cleared = listOverrides(owner, level, homes).map((row) => row.entry);
+  cleared.forEach((entry) => writeOverride(entry, owner, level, undefined));
+  return cleared;
+}
+
+// ---------- Layered resolution ----------
+
+/**
+ * Where a setting's value can come from, most specific first. Each layer reads one place and
+ * returns undefined when it has nothing, so the next layer is tried. Data, so a new layer (an
+ * era, a daypart) is one more row (docs/design/19 G3).
+ */
+export const SETTING_LAYERS = [
+  { id: 'block', read: (e, w) => overrideValue(e, w.block, 'block') },
+  { id: 'channel', read: (e, w) => overrideValue(e, w.ch, 'channel') },
+  { id: 'box', read: (e, w) => { const v = e.path ? readPath(w.config || {}, e.path) : undefined; return unset(v) ? undefined : v; } },
+  { id: 'default', read: (e) => clone(e.default) },
+];
+
+/**
+ * A setting's effective value and the layer it came from.
+ * @param {string|object} id The setting id (or entry).
+ * @param {object} [where] `{ ch, block, config }`.
+ * @returns {{value: *, layer: ?string}} The value and its layer id ('block', 'channel', 'box' or
+ *   'default'); `{ value: undefined, layer: null }` for an unknown setting.
+ */
+export function settingSource(id, where = {}) {
+  const e = typeof id === 'string' ? settingById(id) : id;
+  if (!e) return { value: undefined, layer: null };
+  const w = { ch: where.ch || null, block: where.block || null, config: where.config || {} };
+  for (const layer of SETTING_LAYERS) {
+    const value = layer.read(e, w);
+    if (value !== undefined) return { value, layer: layer.id };
+  }
+  return { value: undefined, layer: 'default' };
+}
+
+/**
  * The effective value of a setting: the block's own, else the channel's own,
- * else the box-wide value, else its default.
+ * else the box-wide value, else its default (settingSource without the layer).
  * @param {string|object} id The setting id (or entry).
  * @param {object} [where] { ch, block, config }.
  * @returns {*} The value.
  */
-export function settingFor(id, { ch = null, block = null, config = {} } = {}) {
-  const e = typeof id === 'string' ? settingById(id) : id;
-  if (!e) return undefined;
-  const fromBlock = overrideValue(e, block, 'block');
-  if (fromBlock !== undefined) return fromBlock;
-  const fromChannel = overrideValue(e, ch, 'channel');
-  if (fromChannel !== undefined) return fromChannel;
-  return boxValue(e, config);
+export function settingFor(id, where = {}) {
+  return settingSource(id, where).value;
 }
 
 /** [path, default] for every setting written into the config at boot (setting-defaults.js). */
