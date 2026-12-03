@@ -273,6 +273,17 @@ the guide also scrolls backward into the past.
   once (FIND FADES, or TITLES › AUTO-FILL › Find act breaks) to find its fades and where its
   end credits start, and a title's DETAILS can set where its credits start by hand (a time
   like 21:35, or a time before the end)
+- **Generated station IDs, bumpers and promos** — a channel with no station ID of its own gets
+  one made from its name, number, call letters and logo, in a style you pick; generated
+  "we'll be right back" bumpers and network promos can join its breaks
+- **Every channel and block its own way** — almost every break setting (station IDs and
+  trivia, commercials per break or a target length, ad minutes per hour, first break, ad
+  variety, fades, fit and end credits) can be set per channel or per schedule block; each
+  Breaks page lists the channels and blocks that differ
+- **Play order and stripping** — shuffled, shows in rotation or season by season, the lineup
+  starting over each day; a weekday block can air one episode per day, carry another
+  channel, or start on a moving holiday; off-air hours can show a test pattern or carry
+  another channel overnight
 - **Sped-up end credits** — a squeeze-back that plays the credits fast beside an "up next"
   promo, in four layouts, starting where a film's credits really begin
 - **Fit to time slots** (opt-in, per channel or box-wide) — every program ends on the next

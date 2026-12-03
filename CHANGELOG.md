@@ -4,6 +4,17 @@ What changed in RerunTV, newest first. This is the list the app shows under HELP
 It is generated from `renderer/js/setup/help.js` by `node scripts/release-notes.js --changelog`, so edit it there.
 Each GitHub release lists the entries that are new since the release before it.
 
+## 2026-12-07
+
+- Generated station IDs: a channel with no station ID of its own in the pool gets one made for it, from its name, number, call letters and logo, in a style you pick (a lower third, a card, a full-screen ident, a retro cable-box page and more), with its own colours, wording, animation and jingle. Generated bump-ins and bump-outs ("We’ll be right back") and network promos for the channel can join its ad breaks too. Any channel or schedule block can have its own look.
+- A channel or a schedule block can now set its own value for almost every break setting: station IDs and trivia, how many commercials a break has, where breaks go, ad variety, no repeats, the break fade, fitting to time slots and sped-up end credits.
+- New break options: fill each break to about a length, cap the commercial minutes per hour, keep the first break a few minutes into a show, air station IDs and trivia between programs (the show waits), or a trivia card in each ad break. An ad in the pool can air only in a season: between two dates, or for a few days from a holiday.
+- The Breaks pages are split into titled cards with links to each, and Presets has its own tab. A line under each page’s title lists the channels and blocks that set their own values there. A channel’s BREAKS tab has the same pages and cards, with Show only what this channel changes, and a schedule block’s settings are behind one SETTINGS button.
+- Play order: a channel or block can play its shows shuffled, one episode of each show in turn, or season by season, and start its lineup over at an hour every day, with a fresh shuffle each day. This replaces the old Shuffle order switch; a channel that had it on now plays shuffled.
+- A weekday block can air one episode per day, a block can start from its first show or carry on where it left off, and a block can carry another channel for its hours. A date-range block can start on Easter, Mother’s Day, Memorial Day, Father’s Day, Labor Day or Super Bowl Sunday as well as Thanksgiving. Outside its broadcast hours a channel can show a test pattern or carry another channel overnight.
+- Fitting to time slots can fill spare time with shorts and music videos (the pool’s new Filler type) before ads, and a new season start makes a program read NEW EPISODE again on its first airing after that date.
+- The on-screen layout editor (O) is now a narrow panel at the side of the picture: elements are listed by group and marked when you’ve placed them, the selected one has its own controls, and picture shape, snap and guides are folded under More. Any element can be placed for one channel only.
+
 ## 2026-12-06
 
 - On Demand: rent movies and shows from your own media library and watch them whenever you like, the way a cable box’s On Demand worked. Open it from the Main Menu, the Quick Menu or the TV menu, or tune to its channel (CH 1000). Browse New Releases, Movies and TV Shows by category, Premium Channels (each of your channels’ titles, included with the channel), Kids, Categories and A-Z; order a title and it starts at once, and My Rentals keeps it, with Resume and Restart, until its rental runs out. Prices are pretend: nothing is ever charged.
