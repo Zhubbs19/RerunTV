@@ -48,7 +48,7 @@ const expectations = {
   content: (p) => JSON.stringify(p.sections) === JSON.stringify(['folders', 'titles']),
   schedule: (p) => p.sections.length === 0,
   look: (p) => JSON.stringify(p.sections) === JSON.stringify(['logo', 'overlays', 'ticker', 'identity']),
-  breaks: (p) => JSON.stringify(p.sections) === JSON.stringify(['ads', 'credits']),
+  breaks: (p) => JSON.stringify(p.sections) === JSON.stringify(['ads', 'stationid', 'credits', 'fit']),
   advanced: (p) => JSON.stringify(p.groups) === JSON.stringify(['PICTURE', 'AUDIO & CAPTIONS', 'ON-SCREEN EXTRAS']),
 };
 for (const id of Object.keys(expectations)) {

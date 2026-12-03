@@ -35,6 +35,617 @@ function buttonActionLabel(id) {
   return hit ? hit.label : 'Nothing';
 }
 
+// ---------- Generated station IDs (core/station-ident.js) ----------
+// What a channel airs at its station ID slot when the pool has no station ID
+// for it. Rows are built by setup/station-ident.js (`ident: true`), under the
+// `group` headings below. Every one is stored at stationId.auto<Key> box-wide,
+// and a channel or a schedule block (a marathon, say) can set its own under
+// `stationIdAuto.<key>`: block, then channel, then box.
+
+// The headings the generated-ID rows are grouped under, in order.
+export const IDENT_GROUPS = [
+  ['style', 'Style'],
+  ['look', 'Panel & background'],
+  ['words', 'Words'],
+  ['lettering', 'Lettering'],
+  ['motion', 'Animation'],
+  ['sound', 'Sound'],
+];
+
+/**
+ * One generated-ID setting: the shared fields every one of them has, plus its own.
+ * @param {string} key Its key: stored at stationId.auto<Key> and stationIdAuto.<key>.
+ * @param {string} group Its IDENT_GROUPS heading.
+ * @param {object} fields Its id, label, help, type, choices or range, default, synonyms, tv.
+ * @returns {object} The registry entry.
+ */
+function identEntry(key, group, fields) {
+  const { values, ...rest } = fields;
+  return {
+    path: ['stationId', `auto${key[0].toUpperCase()}${key.slice(1)}`],
+    home: 'programming/stationbreaks',
+    rendered: true,
+    ident: true,
+    group,
+    level: 'advanced',
+    dependsOn: 'stationid-enabled',
+    override: {
+      channel: ['stationIdAuto', key], block: ['stationIdAuto', key], page: 'stationid',
+      ...(rest.type === 'switch' ? { values: { true: 'on', false: 'off' } } : {}),
+      ...(values ? { values } : {}),
+    },
+    ...rest,
+    synonyms: `generated station id ${rest.synonyms || ''}`.trim(),
+  };
+}
+
+const ON_OFF = { type: 'switch' };
+
+const IDENT_ENTRIES = [
+  // Style
+  identEntry('style', 'style', {
+    id: 'stationid-auto-style',
+    label: 'Generated station ID',
+    help: 'What airs at a station ID slot on a channel with no station ID of its own. The bar and lower third sit over the show; the others cover the picture while the show runs on underneath. The retro cable box screen looks like an old converter’s channel page; the character generator like a public-access text page.',
+    type: 'choice',
+    choices: [['bar', '“You’re watching” bar'], ['lowerThird', 'Lower third'], ['card', 'Card over a dimmed picture'], ['fullscreen', 'Full-screen ident'], ['osd', 'Cable box channel readout'], ['cablebox', 'Retro cable box screen'], ['cg', 'Public-access character generator'], ['rotate', 'A different style each time'], ['off', 'Nothing']],
+    default: 'bar',
+    synonyms: 'ident bumper network identification lower third card full screen',
+    tv: { section: 'breaks', label: 'GENERATED STATION ID' },
+  }),
+  identEntry('frequency', 'style', {
+    id: 'stationid-auto-frequency',
+    label: 'How often it airs',
+    help: 'The bar and generated IDs can skip some station ID slots so they don’t wear out their welcome.',
+    type: 'choice',
+    choices: [[1, 'At every station ID slot'], [2, 'Every other slot'], [3, 'Every third slot'], [4, 'Every fourth slot']],
+    default: 1,
+    synonyms: 'frequency how often skip every other',
+    tv: { section: 'breaks', label: 'GENERATED ID HOW OFTEN' },
+  }),
+  identEntry('position', 'style', {
+    id: 'stationid-auto-position',
+    label: 'Lower third corner',
+    type: 'choice',
+    choices: [['bottomLeft', 'Bottom left'], ['bottomRight', 'Bottom right'], ['bottomCenter', 'Bottom middle'], ['topLeft', 'Top left'], ['topRight', 'Top right']],
+    default: 'bottomLeft',
+    synonyms: 'position corner placement',
+  }),
+  identEntry('layout', 'style', {
+    id: 'stationid-auto-layout',
+    label: 'Card and full-screen layout',
+    type: 'choice',
+    choices: [['stacked', 'Logo and number above the name'], ['side', 'Logo and number beside the name'], ['nameFirst', 'Name above the logo and number']],
+    default: 'stacked',
+    synonyms: 'layout arrangement stacked side by side',
+  }),
+  identEntry('align', 'style', {
+    id: 'stationid-auto-align',
+    label: 'Card and full-screen text',
+    type: 'choice',
+    choices: [['center', 'Centred'], ['left', 'Left'], ['right', 'Right']],
+    default: 'center',
+    synonyms: 'alignment justify left right centre center',
+  }),
+  identEntry('scale', 'style', {
+    id: 'stationid-auto-scale',
+    label: 'Size',
+    help: 'Everything on it, bigger or smaller.',
+    type: 'number',
+    range: { min: 50, max: 150, step: 5, unit: '%' },
+    default: 100,
+    synonyms: 'size scale bigger smaller zoom',
+  }),
+
+  // Panel & background
+  identEntry('backdrop', 'look', {
+    id: 'stationid-auto-backdrop',
+    label: 'Background',
+    help: 'Behind the lower third, the card and the full-screen ident.',
+    type: 'choice',
+    choices: [['gradient', 'Gradient'], ['solid', 'Solid colour'], ['stripes', 'Retro stripes'], ['rays', 'Sunburst'], ['grid', 'Neon grid'], ['stars', 'Starfield'], ['checker', 'Checkerboard'], ['waves', 'Waves'], ['dots', 'Polka dots'], ['plasma', 'Shifting colours'], ['bluescreen', 'Cable box blue'], ['colorbars', 'Colour bars'], ['black', 'Plain black'], ['image', 'A picture of your own'], ['random', 'A different one each time']],
+    default: 'gradient',
+    synonyms: 'background backdrop pattern',
+    tv: { section: 'breaks', label: 'STATION ID BACKGROUND' },
+  }),
+  identEntry('image', 'look', {
+    id: 'stationid-auto-image',
+    label: 'Background picture',
+    help: 'For “A picture of your own”: an image file, shown behind everything. Blank uses the channel logo.',
+    type: 'text',
+    format: 'image',
+    default: '',
+    synonyms: 'background image picture photo file',
+  }),
+  identEntry('colors', 'look', {
+    id: 'stationid-auto-colors',
+    label: 'Colours',
+    help: 'The channel’s own colour (CHANNELS › OVERVIEW), the box theme’s, the two below, or a different pair each time.',
+    type: 'choice',
+    choices: [['channel', 'The channel’s colour'], ['theme', 'The theme’s colours'], ['custom', 'These colours'], ['random', 'A different pair each time']],
+    default: 'channel',
+    synonyms: 'colour color palette',
+  }),
+  identEntry('color', 'look', {
+    id: 'stationid-auto-color',
+    label: 'Main colour',
+    help: 'For “These colours”: a hex colour such as #1E5AA8.',
+    type: 'text',
+    format: 'color',
+    default: '#1e5aa8',
+    synonyms: 'colour color primary',
+  }),
+  identEntry('accent', 'look', {
+    id: 'stationid-auto-accent',
+    label: 'Accent colour',
+    help: 'For “These colours”: the trim, the number and the highlights.',
+    type: 'text',
+    format: 'color',
+    default: '#ffd23f',
+    synonyms: 'colour color accent highlight',
+  }),
+  identEntry('opacity', 'look', {
+    id: 'stationid-auto-opacity',
+    label: 'Panel opacity',
+    help: 'Lower it to let the show show through the lower third or card.',
+    type: 'number',
+    range: { min: 20, max: 100, step: 5, unit: '%' },
+    default: 100,
+    synonyms: 'opacity transparency see through',
+  }),
+  identEntry('dim', 'look', {
+    id: 'stationid-auto-dim',
+    label: 'Darken the picture behind a card',
+    type: 'number',
+    range: { min: 0, max: 95, step: 5, unit: '%' },
+    default: 60,
+    synonyms: 'dim darken scrim card',
+  }),
+  identEntry('corners', 'look', {
+    id: 'stationid-auto-corners',
+    label: 'Panel corners',
+    type: 'choice',
+    choices: [['rounded', 'Rounded'], ['square', 'Square'], ['pill', 'Fully round'], ['slanted', 'Slanted']],
+    default: 'rounded',
+    synonyms: 'corners shape rounded square',
+  }),
+  identEntry('border', 'look', {
+    ...ON_OFF,
+    id: 'stationid-auto-border',
+    label: 'Trim in the accent colour',
+    default: true,
+    synonyms: 'border trim outline edge',
+  }),
+  identEntry('fx', 'look', {
+    id: 'stationid-auto-fx',
+    label: 'Picture effect',
+    help: 'Laid over the whole station ID.',
+    type: 'choice',
+    choices: [['none', 'None'], ['scanlines', 'Scan lines'], ['vhs', 'VHS tracking'], ['grain', 'Film grain'], ['vignette', 'Dark corners'], ['shine', 'A sweep of light'], ['random', 'A different one each time']],
+    default: 'none',
+    synonyms: 'effect scanlines vhs grain vignette retro filter',
+  }),
+
+  // Words
+  identEntry('title', 'words', {
+    id: 'stationid-auto-title',
+    label: 'Main line',
+    help: 'Fills in {channel}, {number}, {callsign}, {community}, {time}, {nextTitle} and {date}.',
+    type: 'text',
+    default: '{channel}',
+    synonyms: 'title name text wording',
+  }),
+  identEntry('tagline', 'words', {
+    id: 'stationid-auto-tagline',
+    label: 'Slogan',
+    help: 'A line under the name, like “Your home for classic TV”. Separate several with | to use a different one each time. Blank leaves it off.',
+    type: 'text',
+    default: '',
+    synonyms: 'tagline slogan motto subtitle',
+  }),
+  identEntry('smallPrint', 'words', {
+    id: 'stationid-auto-small-print',
+    label: 'Small print',
+    help: 'A small line at the foot. A legal station ID is the call letters, then the city of license: “{callsign} {community}”. Blank leaves it off.',
+    type: 'text',
+    default: '',
+    synonyms: 'small print legal id city of license footer',
+  }),
+  identEntry('community', 'words', {
+    id: 'stationid-auto-community',
+    label: 'City of license',
+    help: 'Fills in {community}, as in “WRTV Springfield”.',
+    type: 'text',
+    default: '',
+    synonyms: 'city of license community town legal id',
+  }),
+  identEntry('showLogo', 'words', { ...ON_OFF, id: 'stationid-auto-logo', label: 'Show the channel logo', help: 'When the channel has one.', default: true, synonyms: 'logo icon' }),
+  identEntry('showNumber', 'words', { ...ON_OFF, id: 'stationid-auto-number', label: 'Show the channel number', default: true, synonyms: 'number' }),
+  identEntry('showCallsign', 'words', {
+    ...ON_OFF, id: 'stationid-auto-callsign', label: 'Show the call letters',
+    help: 'The channel’s call letters (CHANNELS › OVERVIEW), or ones made from its name.', default: true, synonyms: 'call letters callsign',
+  }),
+  identEntry('showClock', 'words', { ...ON_OFF, id: 'stationid-auto-clock', label: 'Show the time', default: false, synonyms: 'clock time' }),
+  identEntry('showNext', 'words', { ...ON_OFF, id: 'stationid-auto-next', label: 'Show what’s on next', default: false, synonyms: 'up next coming up' }),
+  identEntry('nextLabel', 'words', {
+    id: 'stationid-auto-next-label',
+    label: 'What’s-on-next wording',
+    type: 'text',
+    default: 'COMING UP:',
+    synonyms: 'coming up next label wording',
+  }),
+
+  // Lettering
+  identEntry('font', 'lettering', {
+    id: 'stationid-auto-font',
+    label: 'Lettering',
+    type: 'choice',
+    choices: [['bold', 'Bold block letters'], ['classic', 'Classic serif'], ['digital', 'Digital readout'], ['rounded', 'Rounded'], ['condensed', 'Tall and narrow'], ['script', 'Handwritten'], ['typewriter', 'Typewriter'], ['blocky', 'Blocky cable box letters'], ['theme', 'The theme’s lettering'], ['random', 'A different one each time']],
+    default: 'bold',
+    synonyms: 'font typeface lettering',
+  }),
+  identEntry('textColor', 'lettering', {
+    id: 'stationid-auto-text-color',
+    label: 'Lettering colour',
+    help: 'A hex colour such as #FFFFFF.',
+    type: 'text',
+    format: 'color',
+    default: '#ffffff',
+    synonyms: 'text colour color font colour',
+  }),
+  identEntry('textEffect', 'lettering', {
+    id: 'stationid-auto-text-effect',
+    label: 'Lettering effect',
+    type: 'choice',
+    choices: [['shadow', 'Drop shadow'], ['outline', 'Outline'], ['glow', 'Neon glow'], ['extrude', '3-D block'], ['chrome', 'Chrome'], ['none', 'Plain']],
+    default: 'shadow',
+    synonyms: 'text effect shadow outline glow 3d chrome',
+  }),
+  identEntry('case', 'lettering', {
+    id: 'stationid-auto-case',
+    label: 'Capitals',
+    type: 'choice',
+    choices: [['upper', 'ALL CAPITALS'], ['asTyped', 'As typed']],
+    default: 'upper',
+    synonyms: 'uppercase capitals case',
+  }),
+  identEntry('numberStyle', 'lettering', {
+    id: 'stationid-auto-number-style',
+    label: 'Channel number',
+    type: 'choice',
+    choices: [['badge', 'On a badge'], ['circle', 'In a circle'], ['outline', 'Outlined'], ['plain', 'Plain'], ['big', 'Huge, behind the name']],
+    default: 'badge',
+    synonyms: 'number badge style',
+  }),
+  identEntry('logoSize', 'lettering', {
+    id: 'stationid-auto-logo-size',
+    label: 'Logo size',
+    type: 'choice',
+    choices: [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']],
+    default: 'medium',
+    synonyms: 'logo size icon size',
+  }),
+
+  // Animation
+  identEntry('motion', 'motion', {
+    id: 'stationid-auto-motion',
+    label: 'Animation in',
+    help: 'How the station ID comes on screen.',
+    type: 'choice',
+    choices: [['slide', 'Slide in'], ['fade', 'Fade up'], ['zoom', 'Zoom out of the screen'], ['pop', 'Pop and bounce'], ['drop', 'Drop from the top'], ['wipe', 'Wipe across'], ['iris', 'Open from the middle'], ['spin', 'Spin in'], ['flip', 'Flip over'], ['type', 'Type out letter by letter'], ['flicker', 'Flicker on like an old set'], ['glitch', 'Glitch in'], ['random', 'A different one each time']],
+    default: 'slide',
+    synonyms: 'animation motion transition in entrance',
+    tv: { section: 'breaks', label: 'STATION ID ANIMATION' },
+  }),
+  identEntry('exit', 'motion', {
+    id: 'stationid-auto-exit',
+    label: 'Animation out',
+    type: 'choice',
+    choices: [['fade', 'Fade away'], ['slide', 'Slide away'], ['zoom', 'Shrink away'], ['wipe', 'Wipe away'], ['tvoff', 'Switch off like an old set'], ['cut', 'Cut straight off']],
+    default: 'fade',
+    synonyms: 'animation out exit leave',
+  }),
+  identEntry('speed', 'motion', {
+    id: 'stationid-auto-speed',
+    label: 'Animation speed',
+    type: 'choice',
+    choices: [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']],
+    default: 'normal',
+    synonyms: 'speed fast slow',
+  }),
+  identEntry('ambient', 'motion', {
+    ...ON_OFF,
+    id: 'stationid-auto-ambient',
+    label: 'Keep it moving while it’s up',
+    help: 'A slow push in, a pulse on the number and a moving background.',
+    default: true,
+    synonyms: 'ambient motion idle movement pulse',
+  }),
+
+  // Sound
+  identEntry('sound', 'sound', {
+    id: 'stationid-auto-sound',
+    label: 'Jingle',
+    help: 'Played as it comes on. A STATION ID JINGLE file under Picture & Sound › Sound › custom sounds plays instead.',
+    type: 'choice',
+    choices: [['chime', 'Three-note chime'], ['fanfare', 'Fanfare'], ['synth', 'Synth sweep'], ['bells', 'Bells'], ['news', 'News sting'], ['arcade', 'Arcade'], ['whoosh', 'Whoosh'], ['converter', 'Cable box beep'], ['organ', 'Easy-listening organ'], ['beep', 'Single tone'], ['none', 'None'], ['random', 'A different one each time']],
+    default: 'chime',
+    synonyms: 'jingle sound music chime audio',
+    tv: { section: 'breaks', label: 'STATION ID JINGLE' },
+  }),
+  identEntry('jingleVolume', 'sound', {
+    id: 'stationid-auto-jingle-volume',
+    label: 'Jingle volume',
+    type: 'number',
+    range: { min: 0, max: 100, step: 5, unit: '%' },
+    default: 100,
+    synonyms: 'jingle volume loudness',
+  }),
+  identEntry('programSound', 'sound', {
+    id: 'stationid-auto-program-sound',
+    label: 'The show’s sound meanwhile',
+    help: 'For the card and the full-screen ident.',
+    type: 'choice',
+    choices: [['duck', 'Turned down'], ['mute', 'Off'], ['keep', 'As it was']],
+    default: 'duck',
+    synonyms: 'program audio duck mute volume',
+  }),
+  identEntry('duckPct', 'sound', {
+    id: 'stationid-auto-duck',
+    label: 'Turned down to',
+    type: 'number',
+    range: { min: 0, max: 90, step: 5, unit: '%' },
+    default: 25,
+    synonyms: 'duck level program volume',
+  }),
+];
+
+
+// ---------- Generated bump-ins and bump-outs (core/interstitials.js buildPod) ----------
+// Around an ad break with no bump-in or bump-out of its own in the pool. They
+// take real time in the schedule (the break grows by their length), so they
+// are off until chosen. Drawn in the channel's station ID look
+// (playback/station-ident.js). Rows are built by setup/station-ident.js (`bump: true`).
+const BUMP_ENTRIES = [
+  {
+    id: 'commercials-auto-bumpers',
+    path: ['commercials', 'autoBumpers'],
+    label: 'Generated bump-ins and bump-outs',
+    help: 'A break with no bump-in or bump-out of its own in the pool gets one made in the channel’s station ID look: “We’ll be right back” going into the ads, “Now back to…” coming out. Each one adds its length to the break.',
+    type: 'switch',
+    default: false,
+    home: 'programming/stationbreaks',
+    rendered: true,
+    bump: true,
+    level: 'advanced',
+    synonyms: 'generated bumper bump in bump out we will be right back after these messages back to the show',
+    override: { channel: ['autoBumpers'], block: ['autoBumpers'], page: 'ads', values: { true: 'on', false: 'off' } },
+    tv: { section: 'breaks', label: 'GENERATED BUMPERS' },
+  },
+  {
+    id: 'commercials-auto-bump-where',
+    path: ['commercials', 'autoBumpWhere'],
+    label: 'Which ones',
+    type: 'choice',
+    choices: [['both', 'Going into and coming out of the break'], ['in', 'Only going in'], ['out', 'Only coming out']],
+    default: 'both',
+    home: 'programming/stationbreaks',
+    rendered: true,
+    bump: true,
+    level: 'advanced',
+    dependsOn: 'commercials-auto-bumpers',
+    synonyms: 'generated bumper in out',
+    override: { channel: ['autoBumpWhere'], block: ['autoBumpWhere'], page: 'ads' },
+  },
+  {
+    id: 'commercials-auto-bump-seconds',
+    path: ['commercials', 'autoBumpSeconds'],
+    label: 'Bumper length',
+    type: 'number',
+    range: { min: 2, max: 10, step: 1, unit: 's' },
+    default: 4,
+    home: 'programming/stationbreaks',
+    rendered: true,
+    bump: true,
+    level: 'advanced',
+    dependsOn: 'commercials-auto-bumpers',
+    synonyms: 'generated bumper length duration seconds',
+    tv: { section: 'breaks', label: 'GENERATED BUMPER LENGTH', step: 1 },
+    override: { channel: ['autoBumpSeconds'], block: ['autoBumpSeconds'], page: 'ads' },
+  },
+  {
+    id: 'commercials-auto-bump-in-text',
+    path: ['commercials', 'autoBumpInText'],
+    label: 'Going in, it says',
+    help: 'Separate several with | to use a different one each time. Fills in {channel}, {number}, {callsign}, {show} and {time}.',
+    type: 'text',
+    default: 'WE’LL BE RIGHT BACK | AFTER THESE MESSAGES | STAY TUNED',
+    home: 'programming/stationbreaks',
+    rendered: true,
+    bump: true,
+    level: 'advanced',
+    dependsOn: 'commercials-auto-bumpers',
+    synonyms: 'generated bumper wording text bump in',
+    override: { channel: ['autoBumpInText'], block: ['autoBumpInText'], page: 'ads' },
+  },
+  {
+    id: 'commercials-auto-bump-out-text',
+    path: ['commercials', 'autoBumpOutText'],
+    label: 'Coming out, it says',
+    help: 'Separate several with | to use a different one each time. {show} is the show coming back.',
+    type: 'text',
+    default: 'NOW BACK TO {show} | AND NOW, BACK TO OUR PROGRAM | {channel} CONTINUES',
+    home: 'programming/stationbreaks',
+    rendered: true,
+    bump: true,
+    level: 'advanced',
+    dependsOn: 'commercials-auto-bumpers',
+    synonyms: 'generated bumper wording text bump out back to the show',
+    override: { channel: ['autoBumpOutText'], block: ['autoBumpOutText'], page: 'ads' },
+  },
+  {
+    id: 'commercials-auto-bump-style',
+    path: ['commercials', 'autoBumpStyle'],
+    label: 'Bumper look',
+    help: 'Like the channel’s station ID uses its look, full screen when the station ID itself sits over the show.',
+    type: 'choice',
+    choices: [['same', 'Like the channel’s station ID'], ['fullscreen', 'Full-screen ident'], ['card', 'Card over a dimmed picture'], ['cablebox', 'Retro cable box screen'], ['cg', 'Public-access character generator']],
+    default: 'same',
+    home: 'programming/stationbreaks',
+    rendered: true,
+    bump: true,
+    level: 'advanced',
+    dependsOn: 'commercials-auto-bumpers',
+    synonyms: 'generated bumper style look',
+    override: { channel: ['autoBumpStyle'], block: ['autoBumpStyle'], page: 'ads' },
+  },
+  {
+    id: 'commercials-auto-bump-sound',
+    path: ['commercials', 'autoBumpSound'],
+    label: 'Bumper sound',
+    type: 'choice',
+    choices: [['same', 'The station ID jingle'], ['none', 'None']],
+    default: 'same',
+    home: 'programming/stationbreaks',
+    rendered: true,
+    bump: true,
+    level: 'advanced',
+    dependsOn: 'commercials-auto-bumpers',
+    synonyms: 'generated bumper sound jingle',
+    override: { channel: ['autoBumpSound'], block: ['autoBumpSound'], page: 'ads' },
+  },
+];
+
+
+// ---------- Generated network promos (core/interstitials.js buildPod) ----------
+// An image spot for the channel itself ("Tonight on...", what's coming up, a
+// slogan end card), laid into ad breaks like a commercial, in the channel's
+// station ID look. Takes real time in the break, so off until chosen. Rows are
+// built by setup/station-ident.js (`promo: true`).
+const PROMO_ENTRIES = [
+  {
+    id: 'commercials-auto-promos',
+    path: ['commercials', 'autoPromos'],
+    label: 'Generated network promos',
+    help: 'A spot for the channel itself in its ad breaks, like the network image ads of the ’80s and ’90s: a headline, what’s coming up and when, then an end card with the slogan. It plays like a commercial, so the show waits for it.',
+    type: 'switch',
+    default: false,
+    home: 'programming/stationbreaks',
+    rendered: true,
+    promo: true,
+    level: 'advanced',
+    synonyms: 'generated network promo image spot campaign ad for the channel tonight on coming up only on',
+    override: { channel: ['autoPromos'], block: ['autoPromos'], page: 'ads', values: { true: 'on', false: 'off' } },
+    tv: { section: 'breaks', label: 'NETWORK PROMOS' },
+  },
+  {
+    id: 'commercials-auto-promo-every',
+    path: ['commercials', 'autoPromoEvery'],
+    label: 'How often',
+    type: 'choice',
+    choices: [[1, 'In every break'], [2, 'In every other break'], [3, 'In every third break'], [4, 'In every fourth break']],
+    default: 2,
+    home: 'programming/stationbreaks',
+    rendered: true,
+    promo: true,
+    level: 'advanced',
+    dependsOn: 'commercials-auto-promos',
+    synonyms: 'network promo frequency how often',
+    tv: { section: 'breaks', label: 'NETWORK PROMO HOW OFTEN' },
+    override: { channel: ['autoPromoEvery'], block: ['autoPromoEvery'], page: 'ads' },
+  },
+  {
+    id: 'commercials-auto-promo-seconds',
+    path: ['commercials', 'autoPromoSeconds'],
+    label: 'Promo length',
+    type: 'number',
+    range: { min: 10, max: 30, step: 5, unit: 's' },
+    default: 15,
+    home: 'programming/stationbreaks',
+    rendered: true,
+    promo: true,
+    level: 'advanced',
+    dependsOn: 'commercials-auto-promos',
+    synonyms: 'network promo length duration',
+    override: { channel: ['autoPromoSeconds'], block: ['autoPromoSeconds'], page: 'ads' },
+  },
+  {
+    id: 'commercials-auto-promo-place',
+    path: ['commercials', 'autoPromoPlace'],
+    label: 'Where in the break',
+    type: 'choice',
+    choices: [['end', 'Last, just before the show comes back'], ['start', 'First, before the ads']],
+    default: 'end',
+    home: 'programming/stationbreaks',
+    rendered: true,
+    promo: true,
+    level: 'advanced',
+    dependsOn: 'commercials-auto-promos',
+    synonyms: 'network promo position place',
+    override: { channel: ['autoPromoPlace'], block: ['autoPromoPlace'], page: 'ads' },
+  },
+  {
+    id: 'commercials-auto-promo-headline',
+    path: ['commercials', 'autoPromoHeadline'],
+    label: 'Headline',
+    help: 'Separate several with | to use a different one each time. Fills in {channel}, {number}, {callsign}, {community} and {time}.',
+    type: 'text',
+    default: 'TONIGHT ON {channel} | COMING UP ON {channel} | ONLY ON {callsign} | THIS IS {channel}',
+    home: 'programming/stationbreaks',
+    rendered: true,
+    promo: true,
+    level: 'advanced',
+    dependsOn: 'commercials-auto-promos',
+    synonyms: 'network promo headline wording',
+    override: { channel: ['autoPromoHeadline'], block: ['autoPromoHeadline'], page: 'ads' },
+  },
+  {
+    id: 'commercials-auto-promo-lineup',
+    path: ['commercials', 'autoPromoLineup'],
+    label: 'List what’s coming up',
+    help: 'The next few programs and their times, from the schedule.',
+    type: 'switch',
+    default: true,
+    home: 'programming/stationbreaks',
+    rendered: true,
+    promo: true,
+    level: 'advanced',
+    dependsOn: 'commercials-auto-promos',
+    synonyms: 'network promo lineup schedule coming up',
+    override: { channel: ['autoPromoLineup'], block: ['autoPromoLineup'], page: 'ads', values: { true: 'on', false: 'off' } },
+  },
+  {
+    id: 'commercials-auto-promo-closer',
+    path: ['commercials', 'autoPromoCloser'],
+    label: 'End card slogan',
+    help: 'Blank uses the station ID’s slogan. Separate several with | to use a different one each time.',
+    type: 'text',
+    default: '',
+    home: 'programming/stationbreaks',
+    rendered: true,
+    promo: true,
+    level: 'advanced',
+    dependsOn: 'commercials-auto-promos',
+    synonyms: 'network promo slogan end card closer',
+    override: { channel: ['autoPromoCloser'], block: ['autoPromoCloser'], page: 'ads' },
+  },
+  {
+    id: 'commercials-auto-promo-style',
+    path: ['commercials', 'autoPromoStyle'],
+    label: 'Promo look',
+    type: 'choice',
+    choices: [['same', 'Like the channel’s station ID'], ['fullscreen', 'Full-screen ident'], ['cablebox', 'Retro cable box screen'], ['cg', 'Public-access character generator']],
+    default: 'same',
+    home: 'programming/stationbreaks',
+    rendered: true,
+    promo: true,
+    level: 'advanced',
+    dependsOn: 'commercials-auto-promos',
+    synonyms: 'network promo style look',
+    override: { channel: ['autoPromoStyle'], block: ['autoPromoStyle'], page: 'ads' },
+  },
+];
+
 export const SETTINGS = [
   {
     id: 'commercials-interval',
@@ -49,6 +660,83 @@ export const SETTINGS = [
     synonyms: 'commercial interval ads frequency',
     override: { channel: ['adIntervalMinutes'], page: 'ads' },
     tv: { section: 'breaks', label: 'AD BREAK EVERY', step: 1, max: 60 },
+  },
+  // Pod size (core/interstitials.js buildPod): how many commercials play back to
+  // back in a break. A preset, a flow's ad pod or a block's own ADS keep their own.
+  {
+    id: 'commercials-pod-min',
+    path: ['commercials', 'podMin'],
+    label: 'Commercials per break, at least',
+    help: 'A preset, a flow’s ad pod or a block’s own ads can set their own.',
+    type: 'number',
+    range: { min: 1, max: 8, step: 1 },
+    default: 1,
+    home: 'programming/presets',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'pod size spots per break commercials in a row ad pod length',
+    override: { channel: ['podMin'], block: ['podMin'], page: 'ads' },
+    tv: { section: 'breaks', label: 'ADS PER BREAK, AT LEAST', step: 1 },
+  },
+  {
+    id: 'commercials-pod-max',
+    path: ['commercials', 'podMax'],
+    label: 'Commercials per break, at most',
+    help: 'Each break picks a number between the two.',
+    type: 'number',
+    range: { min: 1, max: 8, step: 1 },
+    default: 1,
+    home: 'programming/presets',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'pod size spots per break commercials in a row ad pod length',
+    override: { channel: ['podMax'], block: ['podMax'], page: 'ads' },
+    tv: { section: 'breaks', label: 'ADS PER BREAK, AT MOST', step: 1 },
+  },
+  {
+    id: 'commercials-break-seconds',
+    path: ['commercials', 'breakSeconds'],
+    label: 'Fill each break to about',
+    help: 'Commercials are added until the break is about this long. 0 uses the counts above.',
+    type: 'number',
+    range: { min: 0, max: 300, step: 15, unit: 's' },
+    default: 0,
+    home: 'programming/presets',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'break length duration minutes seconds long short ad break',
+    override: { channel: ['breakSeconds'], block: ['breakSeconds'], page: 'ads' },
+    tv: { section: 'breaks', label: 'FILL BREAKS TO', step: 15 },
+  },
+  {
+    id: 'commercials-ad-cap',
+    path: ['commercials', 'maxAdMinutesPerHour'],
+    label: 'Commercial minutes per hour, at most',
+    help: 'Where shows pause for breaks, ads past this in a program hour are left out. 0 has no limit.',
+    type: 'number',
+    range: { min: 0, max: 30, step: 1, unit: 'min' },
+    default: 0,
+    home: 'programming/presets',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'ad load cap limit commercial minutes hour era',
+    override: { channel: ['maxAdMinutesPerHour'], block: ['maxAdMinutesPerHour'], page: 'ads' },
+    tv: { section: 'breaks', label: 'AD MINUTES PER HOUR', step: 1 },
+  },
+  {
+    id: 'commercials-first-break',
+    path: ['commercials', 'firstBreakMinutes'],
+    label: 'First break no earlier than',
+    help: 'Where shows pause for breaks, a break inside the opening minutes moves to here, so a cold open stays whole. 0 has no limit.',
+    type: 'number',
+    range: { min: 0, max: 20, step: 1, unit: 'min into a show' },
+    default: 0,
+    home: 'programming/presets',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'cold open first break teaser opening',
+    override: { channel: ['firstBreakMinutes'], block: ['firstBreakMinutes'], page: 'ads' },
+    tv: { section: 'breaks', label: 'FIRST BREAK AFTER', step: 1 },
   },
   {
     id: 'commercials-pause-for-breaks',
@@ -77,6 +765,7 @@ export const SETTINGS = [
     bound: true,
     level: 'advanced',
     synonyms: 'break start end beginning credits edge snap move',
+    override: { channel: ['breakEdgeSeconds'], block: ['breakEdgeSeconds'], page: 'ads' },
     tv: { section: 'breaks', label: 'KEEP BREAKS FROM SHOW ENDS', step: 15 },
   },
   {
@@ -92,6 +781,7 @@ export const SETTINGS = [
     bound: true,
     level: 'advanced',
     synonyms: 'ad variety swap different commercials repeat same ads',
+    override: { channel: ['adVariety'], block: ['adVariety'], page: 'ads' },
     tv: { section: 'breaks', label: 'AD VARIETY' },
   },
   {
@@ -106,6 +796,9 @@ export const SETTINGS = [
     home: 'programming/presets',
     bound: true,
     level: 'advanced',
+    synonyms: 'ad variety shorter black gap',
+    override: { channel: ['adVarietySeconds'], block: ['adVarietySeconds'], page: 'ads' },
+    tv: { section: 'breaks', label: 'SHORTER ADS BY AT MOST', step: 1 },
   },
   {
     id: 'commercials-skip-breaks',
@@ -132,6 +825,8 @@ export const SETTINGS = [
     home: 'programming/presets',
     level: 'advanced',
     synonyms: 'commercial ad duplicate repeat same',
+    override: { channel: ['noRepeatCommercials'], block: ['noRepeatCommercials'], page: 'ads', values: { true: 'on', false: 'off' } },
+    tv: { section: 'breaks', label: 'NO REPEAT ADS' },
   },
   {
     id: 'bumpers-no-repeat',
@@ -143,6 +838,8 @@ export const SETTINGS = [
     home: 'programming/presets',
     level: 'advanced',
     synonyms: 'bumper ident bump-in bump-out duplicate repeat same',
+    override: { channel: ['noRepeatBumpers'], block: ['noRepeatBumpers'], page: 'ads', values: { true: 'on', false: 'off' } },
+    tv: { section: 'breaks', label: 'NO REPEAT BUMPERS' },
   },
   {
     id: 'interstitials-no-repeat',
@@ -154,6 +851,8 @@ export const SETTINGS = [
     home: 'programming/presets',
     level: 'advanced',
     synonyms: 'interstitial flow station id promo duplicate repeat same',
+    override: { channel: ['noRepeatInterstitials'], block: ['noRepeatInterstitials'], page: 'ads', values: { true: 'on', false: 'off' } },
+    tv: { section: 'breaks', label: 'NO REPEAT INTERSTITIALS' },
   },
   {
     id: 'commercials-snap-fades',
@@ -165,6 +864,7 @@ export const SETTINGS = [
     home: 'programming/presets',
     level: 'advanced',
     synonyms: 'act break fade to black black frames scene natural break position commercial placement',
+    override: { channel: ['snapToFades'], block: ['snapToFades'], page: 'ads', values: { true: 'on', false: 'off' } },
     tv: { section: 'breaks', label: 'BREAKS AT FADES' },
   },
   {
@@ -178,6 +878,9 @@ export const SETTINGS = [
     home: 'programming/presets',
     level: 'advanced',
     dependsOn: 'commercials-snap-fades',
+    synonyms: 'act break fade window distance',
+    override: { channel: ['snapWindowMinutes'], block: ['snapWindowMinutes'], page: 'ads' },
+    tv: { section: 'breaks', label: 'LOOK FOR A FADE WITHIN', step: 1 },
   },
   {
     id: 'commercials-found-credits',
@@ -210,6 +913,8 @@ export const SETTINGS = [
     home: 'programming/stationbreaks',
     level: 'advanced',
     synonyms: 'station identification bumper',
+    override: { channel: ['stationIdCadence', 'enabled'], block: ['stationIdCadence', 'enabled'], page: 'stationid', values: { true: 'on', false: 'off' } },
+    cadence: true,
     tv: { section: 'breaks', label: 'STATION IDS' },
   },
   {
@@ -222,6 +927,9 @@ export const SETTINGS = [
     home: 'programming/stationbreaks',
     level: 'advanced',
     dependsOn: 'stationid-enabled',
+    synonyms: 'station id how often frequency',
+    override: { channel: ['stationIdCadence', 'intervalMinutes'], block: ['stationIdCadence', 'intervalMinutes'], page: 'stationid' },
+    cadence: true,
     tv: { section: 'breaks', label: 'STATION ID EVERY', step: 5, max: 60 },
   },
   {
@@ -232,6 +940,9 @@ export const SETTINGS = [
     default: false,
     home: 'programming/stationbreaks',
     level: 'advanced',
+    synonyms: 'trivia cards facts',
+    override: { channel: ['triviaCadence', 'enabled'], block: ['triviaCadence', 'enabled'], page: 'stationid', values: { true: 'on', false: 'off' } },
+    cadence: true,
     tv: { section: 'breaks', label: 'TRIVIA CARDS' },
   },
   {
@@ -244,6 +955,44 @@ export const SETTINGS = [
     home: 'programming/stationbreaks',
     level: 'advanced',
     dependsOn: 'trivia-enabled',
+    synonyms: 'trivia how often frequency',
+    override: { channel: ['triviaCadence', 'intervalMinutes'], block: ['triviaCadence', 'intervalMinutes'], page: 'stationid' },
+    cadence: true,
+    tv: { section: 'breaks', label: 'TRIVIA EVERY', step: 5, max: 60 },
+  },
+  {
+    id: 'stationid-timing',
+    path: ['stationId', 'timing'],
+    label: 'Station IDs air',
+    help: 'On the clock, over the show; or between programs, where the show waits for them.',
+    type: 'choice',
+    choices: [['clock', 'On the clock, over the show'], ['between', 'Between programs']],
+    default: 'clock',
+    dependsOn: 'stationid-enabled',
+    cadence: true,
+    home: 'programming/stationbreaks',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'station id between shows top of hour legal id placement',
+    override: { channel: ['stationIdCadence', 'timing'], block: ['stationIdCadence', 'timing'], page: 'stationid' },
+    tv: { section: 'breaks', label: 'STATION IDS AIR' },
+  },
+  {
+    id: 'trivia-timing',
+    path: ['trivia', 'timing'],
+    label: 'Trivia cards air',
+    help: 'On the clock over the show, between programs, or as a card in each ad break.',
+    type: 'choice',
+    choices: [['clock', 'On the clock, over the show'], ['between', 'Between programs'], ['inBreaks', 'In each ad break']],
+    default: 'clock',
+    dependsOn: 'trivia-enabled',
+    cadence: true,
+    home: 'programming/stationbreaks',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'trivia placement between shows in breaks',
+    override: { channel: ['triviaCadence', 'timing'], block: ['triviaCadence', 'timing'], page: 'stationid' },
+    tv: { section: 'breaks', label: 'TRIVIA CARDS AIR' },
   },
   {
     id: 'upnext-enabled',
@@ -1918,7 +2667,8 @@ export const SETTINGS = [
     rendered: true,
     level: 'advanced',
     synonyms: 'formatted for television time slot half hour hour boundary fit trim extend align schedule',
-    override: { channel: ['programFit', 'mode'], page: 'fit', values: { true: 'on', false: 'off' } },
+    override: { channel: ['programFit', 'mode'], block: ['programFit', 'mode'], page: 'fit', values: { true: 'on', false: 'off' } },
+    tv: { section: 'breaks', label: 'FIT TO TIME SLOTS' },
   },
   {
     id: 'program-fit-gridMinutes',
@@ -1933,7 +2683,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'gridMinutes'], page: 'fit' },
+    override: { channel: ['programFit', 'gridMinutes'], block: ['programFit', 'gridMinutes'], page: 'fit' },
   },
   {
     id: 'program-fit-strategy',
@@ -1948,7 +2698,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots trim cut extend pad round',
     fit: true,
-    override: { channel: ['programFit', 'strategy'], page: 'fit' },
+    override: { channel: ['programFit', 'strategy'], block: ['programFit', 'strategy'], page: 'fit' },
   },
   {
     id: 'program-fit-maxTrimMinutes',
@@ -1963,7 +2713,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'maxTrimMinutes'], page: 'fit' },
+    override: { channel: ['programFit', 'maxTrimMinutes'], block: ['programFit', 'maxTrimMinutes'], page: 'fit' },
   },
   {
     id: 'program-fit-maxSpeedupPct',
@@ -1978,7 +2728,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots time compression speed',
     fit: true,
-    override: { channel: ['programFit', 'maxSpeedupPct'], page: 'fit' },
+    override: { channel: ['programFit', 'maxSpeedupPct'], block: ['programFit', 'maxSpeedupPct'], page: 'fit' },
   },
   {
     id: 'program-fit-minBreakMinutesPerHalfHour',
@@ -1993,7 +2743,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'minBreakMinutesPerHalfHour'], page: 'fit' },
+    override: { channel: ['programFit', 'minBreakMinutesPerHalfHour'], block: ['programFit', 'minBreakMinutesPerHalfHour'], page: 'fit' },
   },
   {
     id: 'program-fit-breakPlacement',
@@ -2007,7 +2757,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'breakPlacement'], page: 'fit' },
+    override: { channel: ['programFit', 'breakPlacement'], block: ['programFit', 'breakPlacement'], page: 'fit' },
   },
   {
     id: 'program-fit-breaksPerHalfHour',
@@ -2022,7 +2772,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'breaksPerHalfHour'], page: 'fit' },
+    override: { channel: ['programFit', 'breaksPerHalfHour'], block: ['programFit', 'breaksPerHalfHour'], page: 'fit' },
   },
   {
     id: 'program-fit-minProgramMinutes',
@@ -2037,7 +2787,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'minProgramMinutes'], page: 'fit' },
+    override: { channel: ['programFit', 'minProgramMinutes'], block: ['programFit', 'minProgramMinutes'], page: 'fit' },
   },
   {
     id: 'program-fit-fill',
@@ -2045,14 +2795,14 @@ export const SETTINGS = [
     label: 'Fill breaks with',
     help: 'Placeholder slots mark where each commercial and bumper would go.',
     type: 'choice',
-    choices: [['pool', 'Ads and bumpers from the pool'], ['placeholders', 'Placeholder slots only']],
+    choices: [['pool', 'Ads and bumpers from the pool'], ['fillers', 'Shorts and music videos (pool type Filler), then ads'], ['placeholders', 'Placeholder slots only']],
     default: 'pool',
     home: 'programming/fit',
     level: 'advanced',
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots commercials bumpers filler',
     fit: true,
-    override: { channel: ['programFit', 'fill'], page: 'fit' },
+    override: { channel: ['programFit', 'fill'], block: ['programFit', 'fill'], page: 'fit' },
   },
   {
     id: 'program-fit-placeholders',
@@ -2066,7 +2816,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'placeholders'], page: 'fit' },
+    override: { channel: ['programFit', 'placeholders'], block: ['programFit', 'placeholders'], page: 'fit' },
   },
   {
     id: 'program-fit-placeholderSpotSeconds',
@@ -2080,7 +2830,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'placeholderSpotSeconds'], page: 'fit' },
+    override: { channel: ['programFit', 'placeholderSpotSeconds'], block: ['programFit', 'placeholderSpotSeconds'], page: 'fit' },
   },
   {
     id: 'program-fit-placeholderBumperSeconds',
@@ -2094,7 +2844,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'placeholderBumperSeconds'], page: 'fit' },
+    override: { channel: ['programFit', 'placeholderBumperSeconds'], block: ['programFit', 'placeholderBumperSeconds'], page: 'fit' },
   },
   {
     id: 'program-fit-bumpers',
@@ -2108,7 +2858,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'bumpers'], page: 'fit' },
+    override: { channel: ['programFit', 'bumpers'], block: ['programFit', 'bumpers'], page: 'fit' },
   },
   {
     id: 'program-fit-disclaimer',
@@ -2122,7 +2872,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots modified edited disclaimer',
     fit: true,
-    override: { channel: ['programFit', 'disclaimer'], page: 'fit' },
+    override: { channel: ['programFit', 'disclaimer'], block: ['programFit', 'disclaimer'], page: 'fit' },
   },
   {
     id: 'program-fit-disclaimerText',
@@ -2136,7 +2886,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'disclaimerText'], page: 'fit' },
+    override: { channel: ['programFit', 'disclaimerText'], block: ['programFit', 'disclaimerText'], page: 'fit' },
   },
   {
     id: 'program-fit-creditsApplies',
@@ -2151,7 +2901,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots credits squeeze fast forward',
     fit: true,
-    override: { channel: ['programFit', 'creditsApplies'], page: 'fit' },
+    override: { channel: ['programFit', 'creditsApplies'], block: ['programFit', 'creditsApplies'], page: 'fit' },
   },
   {
     id: 'program-fit-creditsRate',
@@ -2165,7 +2915,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'creditsRate'], page: 'fit' },
+    override: { channel: ['programFit', 'creditsRate'], block: ['programFit', 'creditsRate'], page: 'fit' },
   },
   {
     id: 'program-fit-creditsLeadSeconds',
@@ -2180,7 +2930,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'creditsLeadSeconds'], page: 'fit' },
+    override: { channel: ['programFit', 'creditsLeadSeconds'], block: ['programFit', 'creditsLeadSeconds'], page: 'fit' },
   },
   {
     id: 'program-fit-creditsMaxSqueezeSeconds',
@@ -2194,7 +2944,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots',
     fit: true,
-    override: { channel: ['programFit', 'creditsMaxSqueezeSeconds'], page: 'fit' },
+    override: { channel: ['programFit', 'creditsMaxSqueezeSeconds'], block: ['programFit', 'creditsMaxSqueezeSeconds'], page: 'fit' },
   },
   {
     id: 'program-fit-creditsLayout',
@@ -2209,7 +2959,7 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots squeeze back split screen credits up next promo',
     fit: true,
-    override: { channel: ['programFit', 'creditsLayout'], page: 'fit' },
+    override: { channel: ['programFit', 'creditsLayout'], block: ['programFit', 'creditsLayout'], page: 'fit' },
   },
   {
     id: 'program-fit-creditsAudio',
@@ -2224,7 +2974,70 @@ export const SETTINGS = [
     dependsOn: 'program-fit-enabled',
     synonyms: 'fit time slots audio mute volume credits sound',
     fit: true,
-    override: { channel: ['programFit', 'creditsAudio'], page: 'fit' },
+    override: { channel: ['programFit', 'creditsAudio'], block: ['programFit', 'creditsAudio'], page: 'fit' },
+  },
+  // A channel's END CREDITS speed-up (ch.creditsSpeedup, its BREAKS › END CREDITS
+  // page) has no box-wide value of its own; a schedule block can set its own
+  // over the channel's (block.creditsSpeedup, core/fit.js creditsSettingsFor),
+  // from the block's SETTINGS panel (`blockCredits`).
+  ...[
+    ['enabled', { label: 'Speed up end credits', help: 'Fast-forwards through the credits once they begin, with an up-next card beside them.', type: 'switch', default: false, synonyms: 'end credits speedup squeeze fast forward' }],
+    ['leadSeconds', { label: 'Credits start', help: 'Seconds before the end, for titles with no start of their own and none found.', type: 'number', range: { min: 5, max: 1200, step: 5, unit: 's before the end' }, default: 90, synonyms: 'credits lead time' }],
+    ['rate', { label: 'Credits speed', type: 'number', range: { min: 2, max: 8, step: 1, unit: '×' }, default: 3, synonyms: 'credits fast forward speed' }],
+    ['maxSqueezeSeconds', { label: 'Save at most', help: 'The most time sped-up credits may save. Blank means no limit.', type: 'number', range: { min: 0, max: 1800, step: 5, unit: 's' }, synonyms: 'credits limit' }],
+    ['applies', { label: 'When it applies', type: 'choice', choices: [['always', 'Every title with credits'], ['movies', 'Movies only'], ['fit', 'Only to fit a time slot'], ['never', 'Never']], default: 'always', synonyms: 'credits movies only' }],
+    ['audio', { label: 'Credits sound', type: 'choice', choices: [['mute', 'Muted'], ['keep', 'Kept, sped up'], ['lower', 'Turned down']], default: 'mute', synonyms: 'credits audio mute volume' }],
+  ].map(([key, fields]) => ({
+    id: `credits-speedup-${key}`,
+    home: 'programming/credits',
+    rendered: true,
+    blockCredits: true,
+    level: 'advanced',
+    override: { channel: ['creditsSpeedup', key], block: ['creditsSpeedup', key], page: 'credits' },
+    ...fields,
+  })),
+  // What order a channel's or block's shows play in and when its lineup starts
+  // over (core/play-order.js), and where a schedule block picks up when it comes
+  // on (core/schedule.js applyBlockStart). Channel and block values only: a
+  // channel's CONTENT › ORDER card and a block's SETTINGS › ORDER page.
+  {
+    id: 'play-order',
+    label: 'Play order',
+    help: 'A show is a folder: rotation plays one episode of each in turn; seasons plays each folder in turn with its episodes shuffled.',
+    type: 'choice',
+    choices: [['asListed', 'In the order listed'], ['shuffle', 'Shuffled'], ['rotation', 'Shows in rotation, episodes in order'], ['seasons', 'Seasons in order, episodes shuffled']],
+    default: 'asListed',
+    home: 'channels/',
+    rendered: true,
+    level: 'advanced',
+    synonyms: 'shuffle random order rotation series episodes sequence',
+    override: { channel: ['playOrder'], block: ['playOrder'], page: 'order' },
+  },
+  {
+    id: 'restart-hour',
+    label: 'Start the lineup over each day at',
+    help: 'Every day begins with the first show at this hour. Shuffled gets a new order each day.',
+    type: 'choice',
+    choices: [['off', 'Never (one long loop)'], ...Array.from({ length: 24 }, (_, h) => [h, `${h % 12 || 12}:00 ${h < 12 ? 'AM' : 'PM'}`])],
+    default: 'off',
+    home: 'channels/',
+    rendered: true,
+    level: 'advanced',
+    synonyms: 'restart reset broadcast day start over morning first episode daily',
+    override: { channel: ['restartHour'], block: ['restartHour'], page: 'order' },
+  },
+  {
+    id: 'block-start',
+    label: 'When the block comes on',
+    help: 'Pick up where the clock says, start from its first show every time, or carry on from where it left off last time.',
+    type: 'choice',
+    choices: [['clock', 'Pick up where the clock says'], ['first', 'Start from its first show'], ['continue', 'Carry on where it left off']],
+    default: 'clock',
+    home: 'channels/',
+    rendered: true,
+    level: 'advanced',
+    synonyms: 'block start resume continue first show beginning marathon',
+    override: { block: ['startMode'], page: 'order' },
   },
   {
     id: 'standby-warn',
@@ -2349,6 +3162,21 @@ export const SETTINGS = [
     synonyms: 'away hours welcome back',
   },
   {
+    id: 'season-start',
+    path: ['display', 'seasonStart'],
+    label: 'New season starts',
+    help: 'A program reads NEW EPISODE on its first airing after this date each year, then REPEAT; Never marks only its very first pass.',
+    type: 'choice',
+    choices: [['off', 'Never'], ['09-01', 'September 1 (the fall season)'], ['01-01', 'January 1'], ['06-01', 'June 1 (summer)']],
+    default: 'off',
+    home: 'guide/cards',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'new episode repeat rerun season premiere fall',
+    override: { channel: ['seasonStart'], page: 'advanced' },
+    tv: { section: 'guide', label: 'NEW SEASON STARTS' },
+  },
+  {
     id: 'trivia-seconds',
     path: ['trivia', 'cardSeconds'],
     label: 'Trivia card on screen',
@@ -2362,22 +3190,31 @@ export const SETTINGS = [
     level: 'advanced',
     dependsOn: 'trivia-enabled',
     synonyms: 'trivia card duration',
+    override: { channel: ['triviaCadence', 'cardSeconds'], block: ['triviaCadence', 'cardSeconds'], page: 'stationid' },
+    cadence: true,
+    tv: { section: 'breaks', label: 'TRIVIA CARD ON SCREEN', step: 1 },
   },
   {
     id: 'stationid-text-seconds',
     path: ['stationId', 'textSeconds'],
-    label: 'Station ID bar on screen',
-    help: 'How long the “YOU’RE WATCHING” bar stays up when there is no station ID video.',
+    label: 'Generated station ID on screen',
+    help: 'How long a generated station ID stays up on a channel with no station ID of its own in the pool.',
     type: 'number',
-    range: { min: 3, max: 15, step: 1, unit: 's' },
+    range: { min: 3, max: 20, step: 1, unit: 's' },
     default: 5,
     fill: true,
     home: 'programming/stationbreaks',
     bound: true,
     level: 'advanced',
     dependsOn: 'stationid-enabled',
-    synonyms: 'station id bar you are watching duration',
+    synonyms: 'station id bar you are watching duration generated ident length',
+    override: { channel: ['stationIdCadence', 'textSeconds'], block: ['stationIdCadence', 'textSeconds'], page: 'stationid' },
+    cadence: true,
+    tv: { section: 'breaks', label: 'GENERATED ID ON SCREEN', step: 1 },
   },
+  ...IDENT_ENTRIES,
+  ...BUMP_ENTRIES,
+  ...PROMO_ENTRIES,
   {
     id: 'break-fade-ms',
     path: ['commercials', 'breakFadeMs'],
@@ -2390,6 +3227,7 @@ export const SETTINGS = [
     bound: true,
     level: 'advanced',
     synonyms: 'fade black cut transition commercial break',
+    override: { channel: ['breakFadeMs'], block: ['breakFadeMs'], page: 'ads' },
     tv: { section: 'breaks', label: 'BREAK FADE', step: 100 },
   },
   {
@@ -2633,10 +3471,118 @@ export const SETTINGS = [
 
 const BY_ID = new Map(SETTINGS.map((entry) => [entry.id, entry]));
 
+// ---------- Cards (docs/design/18 §3.1-3.2) ----------
+// A long page is split into titled cards rather than more sub-tabs. Each card
+// lists its settings in order; every setting on a carded page belongs to
+// exactly one card (tests/settings-registry.test.js). `card` is written onto
+// each entry below, so a reader can ask an entry which card it is on.
+// Station breaks' cards are by kind (the cadence, ident, bump and promo flags)
+// rather than listed, since they hold about sixty settings between them.
+const STATION_BREAK_CARDS = [
+  ['ids-trivia', 'Station IDs & trivia', (e) => e.cadence],
+  ['generated-id', 'Generated station ID', (e) => e.ident],
+  ['bumpers', 'Generated bumpers', (e) => e.bump],
+  ['promos', 'Network promos', (e) => e.promo],
+];
+const CARD_LISTS = {
+  // A channel's CONTENT › ORDER card and a block's SETTINGS › ORDER page (no box-wide page).
+  'channels/': [
+    ['order', 'Order', ['play-order', 'restart-hour', 'block-start']],
+  ],
+  'programming/presets': [
+    ['how-often', 'How often', ['commercials-interval', 'commercials-pod-min', 'commercials-pod-max', 'commercials-break-seconds', 'commercials-ad-cap', 'commercials-pause-for-breaks', 'commercials-skip-breaks']],
+    ['where', 'Where breaks go', ['commercials-first-break', 'commercials-break-edge', 'commercials-snap-fades', 'commercials-snap-window', 'commercials-find-fades']],
+    ['which-ads', 'Which ads', ['commercials-ad-variety', 'commercials-ad-variety-seconds', 'commercials-no-repeat', 'bumpers-no-repeat', 'interstitials-no-repeat', 'break-fade-ms']],
+  ],
+  'programming/credits': [
+    ['speed-up', 'Speed-up', ['credits-speedup-enabled', 'credits-speedup-leadSeconds', 'credits-speedup-rate', 'credits-speedup-maxSqueezeSeconds', 'credits-speedup-applies', 'credits-speedup-audio', 'commercials-found-credits']],
+    ['when-fitted', 'When fitted to time slots', ['program-fit-creditsApplies', 'program-fit-creditsRate', 'program-fit-creditsLeadSeconds', 'program-fit-creditsMaxSqueezeSeconds', 'program-fit-creditsLayout', 'program-fit-creditsAudio']],
+  ],
+  'programming/fit': [
+    ['fitting', 'Fitting', ['program-fit-enabled', 'program-fit-gridMinutes', 'program-fit-strategy', 'program-fit-maxTrimMinutes', 'program-fit-maxSpeedupPct', 'program-fit-minProgramMinutes']],
+    ['fitted-breaks', 'Breaks in fitted slots', ['program-fit-minBreakMinutesPerHalfHour', 'program-fit-breakPlacement', 'program-fit-breaksPerHalfHour', 'program-fit-fill', 'program-fit-placeholders', 'program-fit-placeholderSpotSeconds', 'program-fit-placeholderBumperSeconds', 'program-fit-bumpers']],
+    ['disclaimer', 'Disclaimer card', ['program-fit-disclaimer', 'program-fit-disclaimerText']],
+  ],
+  'display/picture': [
+    ['crt', 'CRT effect', ['crt-enabled', 'crt-scanlines', 'crt-vignette', 'crt-grain', 'crt-flicker', 'crt-curvature', 'crt-whole-screen', 'crt-ignore-theme-bias']],
+    ['motion', 'Motion', ['boot-power-anim', 'guide-anim', 'guide-anim-speed']],
+    ['shape', 'Picture mode & aspect', ['picture-mode', 'aspect-mode', 'aspect-bars', 'aspect-autofill', 'aspect-autofill-max', 'movie-mode', 'bezel-inset']],
+    ['static', 'Channel static', ['static-enabled', 'static-intensity', 'static-duration']],
+  ],
+  'guidetm/guidegrid': [
+    ['grid', 'Guide', ['guide-slots', 'guide-slot-minutes', 'guide-channel-names', 'guide-rail-logos', 'cable-guide-scale', 'guide-specials-top', 'guide-opens-as', 'guide-live-preview']],
+    ['search', 'Search & shorts', ['guide-merge-shorts', 'search-group-by-title']],
+    ['info', 'Program info', ['program-info-credits', 'guide-card-duration']],
+    ['ondemand', 'On demand', ['ondemand-enabled', 'ondemand-rental-hours', 'ondemand-show-prices', 'ondemand-new-days', 'ondemand-preview-seconds']],
+    ['reminders', 'Program reminders', ['reminder-lead', 'reminder-auto-tune', 'reminder-notify']],
+    ['genre', 'Genre colors', ['guide-genre-colors']],
+  ],
+  'audio/keys': [
+    ['tuning', 'Tuning & controls', ['startup-channel', 'entry-delay', 'scan-dwell', 'sleep-steps', 'sleep-countdown-minutes']],
+    ['buttons', 'Remote buttons', SETTINGS.filter((e) => e.id.startsWith('remote-button-')).map((e) => e.id)],
+    ['controller', 'Game controller', ['gamepad-enabled', 'gamepad-deadzone', 'gamepad-background', 'gamepad-keyboard', 'gamepad-glyphs']],
+  ],
+  'display/screen': [
+    ['where', 'Screen & speakers', ['screen-target', 'tv-mode-screen', 'screen-off-action', 'screen-edge']],
+    ['desk', 'Desk setup window', ['desk-setup-enabled', 'desk-setup-screen', 'desk-setup-open-from', 'desk-setup-at-launch', 'desk-setup-on-close']],
+    ['size', 'App display mode', ['display-aspect', 'display-window', 'hide-titlebar', 'display-resolution', 'display-auto-priority', 'display-overlays-native', 'display-ui-extent']],
+  ],
+};
+
+// Every carded page: home -> [{ id, label, settings: [ids] }], in page order.
+const CARDS = new Map([
+  ['programming/stationbreaks', STATION_BREAK_CARDS.map(([id, label, test]) => ({
+    id, label, settings: SETTINGS.filter((e) => e.home === 'programming/stationbreaks' && test(e)).map((e) => e.id),
+  }))],
+  ...Object.entries(CARD_LISTS).map(([home, cards]) => [home, cards.map(([id, label, settings]) => ({ id, label, settings }))]),
+]);
+CARDS.forEach((cards) => cards.forEach((card) => card.settings.forEach((id) => {
+  const entry = BY_ID.get(id);
+  if (entry) entry.card = card.id;
+})));
+
+/**
+ * The cards of a page, in order, each with its settings' ids (docs/design/18 §3).
+ * @param {string} home The page, as 'section/page'.
+ * @returns {Array<{id: string, label: string, settings: string[]}>} The cards, or [] for a page without cards.
+ */
+export function cardsIn(home) {
+  return CARDS.get(home) || [];
+}
+
+/** Every page that is split into cards. */
+export function cardedHomes() {
+  return [...CARDS.keys()];
+}
+
+/**
+ * Every channel and schedule block that sets its own value for a setting on a page, for that
+ * page's "Channels that differ" strip (docs/design/18 §3.4). Pure: pass the config.
+ * @param {string} home The page, as 'section/page'.
+ * @param {object} config The app config (reads `channels` and each one's `blocks`).
+ * @returns {Array<{channel: number, name: string, block: ?{id: string, name: string}, settings: string[]}>}
+ *   One row per channel or block that differs, channels in number order, each channel before its blocks.
+ */
+export function overridesOn(home, config) {
+  const entries = SETTINGS.filter((e) => e.home === home && e.override);
+  if (!entries.length) return [];
+  const rows = [];
+  const channels = [...((config && config.channels) || [])].sort((a, b) => a.number - b.number);
+  for (const ch of channels) {
+    const own = entries.filter((e) => e.override.channel && overrideValue(e, ch, 'channel') !== undefined).map((e) => e.id);
+    if (own.length) rows.push({ channel: ch.number, name: ch.name || '', block: null, settings: own });
+    for (const block of ch.blocks || []) {
+      const fromBlock = entries.filter((e) => e.override.block && overrideValue(e, block, 'block') !== undefined).map((e) => e.id);
+      if (fromBlock.length) rows.push({ channel: ch.number, name: ch.name || '', block: { id: block.id, name: block.name || '' }, settings: fromBlock });
+    }
+  }
+  return rows;
+}
+
 // The sections of setup, in sidebar order (docs/design/14 §5), with their pages.
 export const SECTIONS = [
   { id: 'channels', label: 'Channels' },
-  { id: 'programming', label: 'Breaks', pages: ['presets', 'credits', 'fit', 'stationbreaks', 'flows', 'pool'] },
+  { id: 'programming', label: 'Breaks', pages: ['presets', 'adpresets', 'credits', 'fit', 'stationbreaks', 'flows', 'pool'] },
   { id: 'library', label: 'Library', pages: ['librarycatalogue', 'libraryreview', 'librarysmart', 'librarypresets', 'autocurate', 'librarysync', 'tagtaxonomy', 'librarysplicer'] },
   { id: 'display', label: 'Picture & sound', pages: ['picture', 'sound', 'screen'] },
   { id: 'guide', label: 'On screen', pages: ['guidetheme', 'logo', 'cards', 'guideonscreen', 'appearance'] },
@@ -2785,7 +3731,7 @@ function clone(v) {
 // Setup page names (index.html's sub-tab buttons), for a client that draws
 // the same pages. tests/settings-registry.test.js keeps them matched.
 export const PAGE_LABELS = {
-  presets: 'Cadence & presets', credits: 'End credits', fit: 'Fit to time slots', stationbreaks: 'Station breaks',
+  presets: 'Ad breaks', adpresets: 'Presets', credits: 'End credits', fit: 'Fit to time slots', stationbreaks: 'Station breaks',
   flows: 'Flows', pool: 'Bumper & ad pool',
   librarycatalogue: 'Catalogue', libraryreview: 'Review', librarysmart: 'Smart channels', librarypresets: 'Presets',
   autocurate: 'Auto-curate', librarysync: 'Sync', tagtaxonomy: 'Tags', librarysplicer: 'Splicer',

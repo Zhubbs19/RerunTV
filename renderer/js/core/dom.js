@@ -307,6 +307,7 @@ export const upNextBarEl = document.getElementById('upnext-bar');
 export const upNextTitleEl = document.getElementById('upnext-title');
 export const stationIdBarEl = document.getElementById('station-id-bar');
 export const stationIdNameEl = document.getElementById('station-id-name');
+export const stationIdentEl = document.getElementById('station-ident');
 export const triviaCardEl = document.getElementById('trivia-card');
 export const triviaTextEl = document.getElementById('trivia-text');
 export const localAvailCardEl = document.getElementById('local-avail-card');

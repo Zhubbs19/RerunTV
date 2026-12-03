@@ -490,6 +490,7 @@ registerCommand('settings.set', {
 // Per-channel fields that are a plain value with no side effects beyond being
 // read. Anything that reorders files, re-anchors, or renumbers is not here.
 const CHANNEL_FIELDS = {
+  playOrder: 'play order', restartHour: 'daily restart', overlayLayouts: 'on-screen layout', seasonStart: 'season start',
   favorite: 'favorite', quickAccess: 'remote quick-tap', vhsQuality: 'VHS', vhsWearLoops: 'wear loops',
   hideFormatDisclaimer: 'format disclaimer', hideRatingBug: 'rating icon', hideEpisodeStatus: 'repeat icon',
   hideDaypartChime: 'daypart chime', hideLocalAvailGlitch: 'local avail glitch',
@@ -500,6 +501,7 @@ const CHANNEL_FIELDS = {
   iconOverrides: 'seasonal icons', logoBugProfiles: 'logo bug placement', dynamicOverlays: 'dynamic overlays',
   anchor: 'schedule anchor', callLetters: 'call letters', logoBugHideNumber: 'logo number', logoBugHidesOnBreak: 'logo in breaks',
   onUnplayable: 'when a file won’t play', pauseForBreaks: 'pause for ad breaks', adIntervalMinutes: 'ad break interval',
+  stationIdAuto: 'generated station ID',
 };
 
 registerCommand('channel.set', {

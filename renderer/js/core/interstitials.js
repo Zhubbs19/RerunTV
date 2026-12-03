@@ -11,12 +11,13 @@
 // the content schedule instead, not something that shifts what plays after it.
 import {
   commercialsForPlan, computeSourcePosition, isWithinBroadcastHours, nextBlockStartMs, nextBroadcastHoursBoundary,
-  prevBroadcastHoursBoundary, resolveActiveCommercials, resolveActiveSource,
+  prevBroadcastHoursBoundary, resolveActiveCommercials, resolveActiveSource, START_RULES,
 } from './schedule.js';
 import { S } from './state.js';
 import { hashString, mulberry32 } from './util.js';
 import { MIN_FIT_BREAK_S, creditsSpeedupFor } from './fit.js';
 import { fadeSnapWindowMs, fadesOf, snapOffsetsToFades } from './fades.js';
+import { overrideValue, settingById, settingFor } from './settings-registry.js';
 
 // The real US TV sweeps months — a pure function of atMs, no per-channel
 // config needed for "which months" (see resolveBreakAt's sweepsPromo gate).
@@ -71,23 +72,88 @@ function matchesWeeklyPreemptionWindow(atMs, w) {
 }
 
 /**
+ * A setting's effective value for the channel and block airing (settingFor: block, then channel,
+ * then box, then default), read against S.config. Pure: config is part of the schedule.
+ * @param {string} id The registry id.
+ * @param {?object} ch The channel config.
+ * @param {?object} block The schedule block airing, or null.
+ * @returns {*} The value.
+ */
+function airingSetting(id, ch, block) {
+  return settingFor(id, { ch: ch || null, block: block || null, config: S.config || {} });
+}
+
+/**
  * How long a trivia card stays on screen: BREAKS › STATION BREAKS › "Trivia card on screen"
- * (trivia.cardSeconds, 4-20, default 8). Part of the schedule, so a pure read of config.
+ * (trivia.cardSeconds, 4-20, default 8), or the channel's or block's own. Part of the schedule.
+ * @param {?object} [ch] The channel config.
+ * @param {?object} [block] The schedule block airing.
  * @returns {number} The card's length in seconds.
  */
-function triviaDurationS() {
-  const v = Number(S.config.trivia && S.config.trivia.cardSeconds);
+function triviaDurationS(ch, block) {
+  const v = Number(airingSetting('trivia-seconds', ch, block));
   return Number.isFinite(v) && v >= 4 ? Math.min(20, v) : 8;
 }
 /**
- * How long a text-only station ID bar stays on screen: BREAKS › STATION BREAKS › "Station ID bar
- * on screen" (stationId.textSeconds, 3-15, default 5). Part of the schedule, so a pure read of
- * config.
- * @returns {number} The bar's length in seconds.
+ * How long a text-only station ID (a pool entry's text, or the generated one) stays on screen:
+ * BREAKS › STATION BREAKS › "Generated station ID on screen" (stationId.textSeconds, 3-20,
+ * default 5), or the channel's or block's own (BREAKS › STATION BREAKS). Part of the schedule.
+ * @param {?object} [ch] The channel config.
+ * @param {?object} [block] The schedule block airing.
+ * @returns {number} Its length in seconds.
  */
-function channelIdTextDurationS() {
-  const v = Number(S.config.stationId && S.config.stationId.textSeconds);
-  return Number.isFinite(v) && v >= 3 ? Math.min(15, v) : 5;
+export function channelIdTextDurationS(ch, block) {
+  const v = Number(airingSetting('stationid-text-seconds', ch, block));
+  return Number.isFinite(v) && v >= 3 ? Math.min(20, v) : 5;
+}
+
+/**
+ * The station ID cadence for the channel and block airing: whether IDs run and how often
+ * (BREAKS › STATION BREAKS, or a channel's or block's own on its STATION ID page).
+ * @param {?object} ch The channel config.
+ * @param {?object} block The schedule block airing, or null.
+ * @returns {?number} The interval in ms, or null when station IDs are off.
+ */
+export function stationIdIntervalMs(ch, block) {
+  const entry = settingById('stationid-enabled');
+  const own = overrideValue(entry, block, 'block') ?? overrideValue(entry, ch, 'channel');
+  // The box's: on unless switched off, but a config with no stationId section at all has none.
+  const sid = S.config && S.config.stationId;
+  if (!(own !== undefined ? own : !!(sid && sid.enabled !== false))) return null;
+  return Math.max(1, Number(airingSetting('stationid-interval', ch, block)) || 15) * 60000;
+}
+
+/**
+ * When station IDs air (BREAKS › STATION BREAKS, or a channel's or block's own): 'clock' (on the
+ * hour's cadence, over the show) or 'between' (between programs, the show waits).
+ * @param {?object} ch The channel config.
+ * @param {?object} block The schedule block airing, or null.
+ * @returns {string} 'clock' or 'between'.
+ */
+export function stationIdTiming(ch, block) {
+  return airingSetting('stationid-timing', ch, block) === 'between' ? 'between' : 'clock';
+}
+
+/**
+ * When trivia cards air: 'clock', 'between' programs, or 'inBreaks' (a card in each ad break).
+ * @param {?object} ch The channel config.
+ * @param {?object} block The schedule block airing, or null.
+ * @returns {string} The timing.
+ */
+export function triviaTiming(ch, block) {
+  const v = airingSetting('trivia-timing', ch, block);
+  return v === 'between' || v === 'inBreaks' ? v : 'clock';
+}
+
+/**
+ * The trivia cadence for the channel and block airing, like stationIdIntervalMs.
+ * @param {?object} ch The channel config.
+ * @param {?object} block The schedule block airing, or null.
+ * @returns {?number} The interval in ms, or null when trivia cards are off.
+ */
+export function triviaIntervalMs(ch, block) {
+  if (!airingSetting('trivia-enabled', ch, block)) return null;
+  return Math.max(1, Number(airingSetting('trivia-interval', ch, block)) || 20) * 60000;
 }
 const SIGNOFF_DURATION_S = 20;
 const SIGNON_DURATION_S = 20;
@@ -339,7 +405,7 @@ export function boundarySlot(source, atMs, knownPos) {
 // nextCandidateBoundary, and everything built on them (next/previous break,
 // the guide's break marks), always agree on where a break is.
 //
-// PROGRAMMING › CADENCE & PRESETS › "Line up mid-show breaks with fades" moves each
+// BREAKS › AD BREAKS › "Line up mid-show breaks with fades" moves each
 // slot to the best nearby fade in the file's own `breakMarks` (found by
 // main/media/breakdetect.js and saved on the playlist entry; core/fades.js).
 // The marks are part of config, so this stays a pure function of (channel,
@@ -379,11 +445,13 @@ function cadenceSlots(bs, { everyMs = 0, percents = null }) {
  *   `boundarySlot`.
  * @param {?object} file The channel file entry in that slot.
  * @param {object} cadence The cadence ({ everyMs } or { percents }).
+ * @param {{ch: ?object, block: ?object}} [where] The channel and block airing, whose own
+ *   "Line up mid-show breaks with fades" settings win over the box's.
  * @returns {Array<{index: number, startMs: number}>} The slots, snapped to fades when that is on.
  */
-export function midSlots(bs, file, cadence) {
+export function midSlots(bs, file, cadence, where) {
   const raw = cadenceSlots(bs, cadence);
-  const windowMs = fadeSnapWindowMs(S.config);
+  const windowMs = fadeSnapWindowMs(S.config, where);
   if (!windowMs || !raw.length || !file || !(file.duration > 0)) return raw;
   // A mark is seconds into the file; the file's slot in the schedule may be
   // stretched or squeezed, so marks map proportionally.
@@ -429,7 +497,7 @@ function sortedPercents(list) {
  * @returns {number} The duration in seconds.
  */
 function entryDurationS(entry, fallbackDurationS) {
-  if (entry.dynamic) return entry.durationS || 15;
+  if (entry.dynamic || entry.generated) return entry.durationS || 15;
   return entry.file ? entry.file.duration : fallbackDurationS;
 }
 
@@ -514,15 +582,22 @@ function windowEndingAt(pool, type, ch, block, seedKey, slotIndex, windowEnd, fa
  * @returns {boolean} Whether the switch is on (block, then channel, then box-wide).
  */
 function noRepeatSetting(key, ch, block) {
-  // A block's or channel's own commercials config can force it on or off;
-  // unset inherits (block, then channel, then the box-wide setting).
-  for (const owner of [block, ch]) {
-    const own = owner && owner.commercials && owner.commercials[key];
+  // A block's or channel's own value (BREAKS › AD BREAKS, a block's SETTINGS panel) can
+  // force it on or off; so can the older switch inside its own ad override
+  // (owner.commercials). Unset inherits: block, then channel, then the box.
+  const entry = settingById(NO_REPEAT_IDS[key]);
+  for (const [owner, level] of [[block, 'block'], [ch, 'channel']]) {
+    const own = overrideValue(entry, owner, level);
     if (own === true || own === false) return own;
+    const legacy = owner && owner.commercials && owner.commercials[key];
+    if (legacy === true || legacy === false) return legacy;
   }
   const cm = S.config.commercials || {};
   return cm[key] != null ? !!cm[key] : !!cm.noRepeatInBreak;
 }
+
+// The registry ids of the three "no repeats" switches, by their config key.
+const NO_REPEAT_IDS = { noRepeatCommercials: 'commercials-no-repeat', noRepeatBumpers: 'bumpers-no-repeat', noRepeatInterstitials: 'interstitials-no-repeat' };
 
 // Generous upper bound on any realistic podMax — keeps each pod's N
 // commercial picks referencing distinct, non-colliding pickDeterministic
@@ -549,6 +624,102 @@ const POD_SLOT_STRIDE = 8;
 function firstNonEmpty(...lists) {
   for (const l of lists) if (l && l.length) return l;
   return undefined;
+}
+
+/**
+ * Which generated bump-ins and bump-outs a break gets (BREAKS › STATION BREAKS › Generated
+ * bump-ins and bump-outs, a channel's or block's own setting first): only where the pool has
+ * no bumper of its own for that end of the break.
+ * @param {object} ch The channel config.
+ * @param {?object} block The schedule block airing, or null.
+ * @returns {?{in: boolean, out: boolean, durationS: number}} What to generate, or null when off.
+ */
+export function generatedBumpers(ch, block) {
+  const config = S.config || {};
+  if (!settingFor('commercials-auto-bumpers', { ch, block, config })) return null;
+  const where = settingFor('commercials-auto-bump-where', { ch, block, config });
+  const secs = Number(settingFor('commercials-auto-bump-seconds', { ch, block, config }));
+  return {
+    in: where !== 'out',
+    out: where !== 'in',
+    durationS: Number.isFinite(secs) ? Math.min(10, Math.max(2, secs)) : 4,
+  };
+}
+
+/**
+ * Whether a break gets a generated network promo, and how (BREAKS › STATION BREAKS › Generated
+ * network promos, a channel's or block's own setting first). Every Nth break by its slot number.
+ * @param {object} ch The channel config.
+ * @param {?object} block The schedule block airing, or null.
+ * @param {number} slotIndex The break's slot number.
+ * @returns {?{durationS: number, place: string}} The promo to lay in, or null.
+ */
+export function generatedPromoFor(ch, block, slotIndex) {
+  const config = S.config || {};
+  if (!settingFor('commercials-auto-promos', { ch, block, config })) return null;
+  const every = Math.max(1, Math.round(Number(settingFor('commercials-auto-promo-every', { ch, block, config })) || 2));
+  if (((Math.round(slotIndex) % every) + every) % every !== 0) return null;
+  const secs = Number(settingFor('commercials-auto-promo-seconds', { ch, block, config }));
+  return {
+    durationS: Number.isFinite(secs) ? Math.min(30, Math.max(10, secs)) : 15,
+    place: settingFor('commercials-auto-promo-place', { ch, block, config }) === 'start' ? 'start' : 'end',
+  };
+}
+
+/**
+ * The stand-in pool entry for a generated bump-in or bump-out: no file, a fixed length.
+ * playback/station-ident.js draws it in the channel's station ID look.
+ * @param {string} kind 'in', 'out' or 'promo' (a network promo, aired as a commercial).
+ * @param {number} durationS Its length in seconds.
+ * @returns {object} The entry (`generated`, `kind`, `durationS`).
+ */
+export function generatedBumperEntry(kind, durationS) {
+  const names = { in: 'Generated bump-in', out: 'Generated bump-out', promo: 'Generated network promo', ident: 'Generated station ID' };
+  return { generated: true, kind, durationS, name: names[kind] || 'Generated' };
+}
+
+/**
+ * Whether a pool entry may air on the day of an instant: its own season (`entry.season`, docs/design/18
+ * §10) is either { from: 'MM-DD', to: 'MM-DD' } (wrapping New Year allowed) or { rule, days }, a
+ * moving date (core/schedule.js START_RULES) and the `days` after it (0 = that day only). No season
+ * means any time.
+ * @param {object} entry The pool entry.
+ * @param {number} atMs The instant, in ms.
+ * @returns {boolean} True when it may air then.
+ */
+export function entryAirsOn(entry, atMs) {
+  const season = entry && entry.season;
+  if (!season || !atMs) return true;
+  const d = new Date(atMs);
+  const key = (m, day) => m * 100 + day;
+  const today = key(d.getMonth() + 1, d.getDate());
+  if (season.rule && START_RULES[season.rule]) {
+    const { month, day } = START_RULES[season.rule].date(d.getFullYear());
+    const start = new Date(d.getFullYear(), month - 1, day).getTime();
+    const end = start + (Math.max(0, Number(season.days) || 0) + 1) * DAY_MS;
+    const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    return dayStart >= start && dayStart < end;
+  }
+  const parse = (s) => { const m = /^(\d{1,2})-(\d{1,2})$/.exec(String(s || '')); return m ? key(Number(m[1]), Number(m[2])) : null; };
+  const from = parse(season.from);
+  const to = parse(season.to);
+  if (from == null || to == null) return true;
+  return from <= to ? today >= from && today <= to : today >= from || today <= to;
+}
+
+/**
+ * The entries of a list that may air at an instant (entryAirsOn). In a break plan (no instant), the
+ * entries with no season of their own, unless the pool has nothing else: seasonal ones then join as
+ * same-length swaps when they're in season (plannedSegments).
+ * @param {Array<object>} list The eligible entries.
+ * @param {number} atMs The break's start, or 0 in a plan.
+ * @returns {Array<object>} The entries to pick from.
+ */
+function inSeason(list, atMs) {
+  if (!list.some((e) => e.season)) return list;
+  if (atMs) return list.filter((e) => entryAirsOn(e, atMs));
+  const yearRound = list.filter((e) => !e.season);
+  return yearRound.length ? yearRound : list;
 }
 
 /**
@@ -589,9 +760,13 @@ function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podM
   const { inTags: optInTags, commTags: optCommTags, outTags: optOutTags, targetTiming, lookup } = opts || {};
   // The planner passes a memoized poolFor; each segment keeps the list its
   // entry was picked from (`alts`) for same-length swaps on later airings.
-  const eligible = (type, tags) => (lookup ? lookup(type, tags, targetTiming) : poolFor(pool, type, ch, block, tags, targetTiming));
-  const lo = Math.max(1, podMin || 1);
-  const hi = Math.max(lo, podMax || lo);
+  const eligibleAll = (type, tags) => (lookup ? lookup(type, tags, targetTiming) : poolFor(pool, type, ch, block, tags, targetTiming));
+  // Seasonal entries (entryAirsOn): only in season at a real instant; in a plan, kept for swaps.
+  const eligible = (type, tags) => inSeason(eligibleAll(type, tags), windowStart);
+  // A preset, flow pod or block ad override passes its own size; otherwise the
+  // "Commercials per break" settings, block then channel then box.
+  const lo = Math.max(1, podMin || Number(airingSetting('commercials-pod-min', ch, block)) || 1);
+  const hi = Math.max(lo, podMax || Number(airingSetting('commercials-pod-max', ch, block)) || lo);
   const sizeRand = mulberry32(hashString(`${seedKey}:podsize:${slotIndex}`))();
   const podSize = lo + Math.floor(sizeRand * (hi - lo + 1));
 
@@ -613,6 +788,8 @@ function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podM
   const segments = [];
   let cursor = windowStart;
 
+  // With none in the pool, a generated bumper (when switched on) stands in at either end.
+  const generated = generatedBumpers(ch, block);
   const inList = eligible('adBreakIn', inTags);
   const inEntry = pickDeterministic(inList, `${seedKey}:in`, slotIndex);
   if (inEntry) used.add(inEntry);
@@ -624,18 +801,63 @@ function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podM
   }
 
   const commList = eligible('commercial', commTags);
-  for (let i = 0; i < podSize; i++) {
+  const commAlts = eligibleAll('commercial', commTags);
+  // "Fill each break to about" (BREAKS › AD BREAKS): ads until the next would pass that length,
+  // instead of a count; a preset, flow pod or block ad override keeps its own count.
+  const fillS = podMin || podMax ? 0 : Math.max(0, Number(airingSetting('commercials-break-seconds', ch, block)) || 0);
+  const spots = fillS ? POD_SLOT_STRIDE : podSize;
+  let adMs = 0;
+  for (let i = 0; i < spots; i++) {
     const entry = pickDeterministic(unusedIf(noRepeatCommercials, commList), seedKey, slotIndex * POD_SLOT_STRIDE + i);
     if (!entry) break;
-    used.add(entry);
     const dur = entryDurationS(entry, 0);
-    const windowEnd = cursor + dur * 1000 + entryWaitMs(entry);
-    segments.push({ type: 'commercial', entry, windowStart: cursor, windowEnd, alts: commList });
-    cursor = windowEnd;
+    const spotMs = dur * 1000 + entryWaitMs(entry);
+    if (fillS && adMs > 0 && adMs + spotMs > fillS * 1000 + 500) break;
+    used.add(entry);
+    segments.push({ type: 'commercial', entry, windowStart: cursor, windowEnd: cursor + spotMs, alts: commAlts });
+    cursor += spotMs;
+    adMs += spotMs;
+  }
+  // Trivia "in breaks" (BREAKS › STATION BREAKS): a card after the ads.
+  if (adMs > 0 && triviaTiming(ch, block) === 'inBreaks' && triviaIntervalMs(ch, block)) {
+    const trivia = pickDeterministic(eligible('trivia', fileTags), `${seedKey}:trivia`, slotIndex);
+    if (trivia) {
+      const cardMs = entryDurationS(trivia, triviaDurationS(ch, block)) * 1000 + entryWaitMs(trivia);
+      segments.push({ type: 'trivia', entry: trivia, windowStart: cursor, windowEnd: cursor + cardMs, alts: [] });
+      cursor += cardMs;
+    }
+  }
+
+  // A generated network promo, first or last among the ads (only in a break that has ads).
+  const promo = segments.some((seg) => seg.type === 'commercial') ? generatedPromoFor(ch, block, slotIndex) : null;
+  if (promo) {
+    const promoMs = promo.durationS * 1000;
+    const entry = generatedBumperEntry('promo', promo.durationS);
+    if (promo.place === 'start') {
+      const firstAd = segments.findIndex((seg) => seg.type === 'commercial');
+      const at = segments[firstAd].windowStart;
+      segments.slice(firstAd).forEach((seg) => { seg.windowStart += promoMs; seg.windowEnd += promoMs; });
+      segments.splice(firstAd, 0, { type: 'commercial', entry, windowStart: at, windowEnd: at + promoMs, alts: [] });
+    } else {
+      segments.push({ type: 'commercial', entry, windowStart: cursor, windowEnd: cursor + promoMs, alts: [] });
+    }
+    cursor += promoMs;
+  }
+
+  // A generated bump-in only opens a break that has ads in it: with none, there's no break.
+  if (!inEntry && generated && generated.in && segments.some((seg) => seg.type === 'commercial')) {
+    const inMs = generated.durationS * 1000;
+    segments.forEach((seg) => { seg.windowStart += inMs; seg.windowEnd += inMs; });
+    segments.unshift({ type: 'adBreakIn', entry: generatedBumperEntry('in', generated.durationS), windowStart, windowEnd: windowStart + inMs, alts: [] });
+    cursor += inMs;
   }
 
   const outList = eligible('adBreakOut', outTags);
-  const outEntry = pickDeterministic(unusedIf(noRepeatBumpers, outList), `${seedKey}:out`, slotIndex);
+  let outEntry = pickDeterministic(unusedIf(noRepeatBumpers, outList), `${seedKey}:out`, slotIndex);
+  // Only after a commercial: a pod that found no ads isn't a break to come back from.
+  if (!outEntry && generated && generated.out && segments.some((seg) => seg.type === 'commercial')) {
+    outEntry = generatedBumperEntry('out', generated.durationS);
+  }
   if (outEntry) {
     const dur = entryDurationS(outEntry, 0);
     const windowEnd = cursor + dur * 1000 + entryWaitMs(outEntry);
@@ -739,6 +961,12 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
       if (inEntry) inPick = { type: 'adBreakIn', entry: inEntry, durS: durOf(inEntry) };
       if (outEntry) outPick = { type: 'adBreakOut', entry: outEntry, durS: durOf(outEntry) };
     }
+    // Generated bumpers come before placeholder slots: they're real airings.
+    const generated = generatedBumpers(ch, block);
+    if (generated && generated.durationS <= roomS) {
+      if (!inPick && generated.in) inPick = { type: 'adBreakIn', entry: generatedBumperEntry('in', generated.durationS), durS: generated.durationS };
+      if (!outPick && generated.out) outPick = { type: 'adBreakOut', entry: generatedBumperEntry('out', generated.durationS), durS: generated.durationS };
+    }
     const placeholderS = Math.min(cfg.placeholderBumperSeconds, roomS);
     if (cfg.placeholders && placeholderS >= MIN_FIT_BREAK_S) {
       if (!inPick) inPick = { type: 'fitPlaceholder', entry: placeholderEntry('bumper', placeholderS), durS: placeholderS };
@@ -757,14 +985,19 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
     // A fitted break can be minutes long; an ad never repeats inside one, so
     // a small pool leaves placeholder slots rather than the same spot on a loop.
     const used = new Set();
-    for (let slot = 0; slot < 64; slot++) {
-      const roomS = (middleEnd - cursor) / 1000;
-      const candidates = poolFor(pool, 'commercial', ch, block, tags.comm).filter((e) => fits(e, roomS) && !used.has(e));
-      const entry = pickDeterministic(candidates, seedKey, slot);
-      if (!entry) break;
-      used.add(entry);
-      push('commercial', entry, durOf(entry));
-    }
+    // "Fill breaks with: shorts and music videos": the pool's filler entries first, then ads.
+    const kinds = cfg.fill === 'fillers' ? ['filler', 'commercial'] : ['commercial'];
+    kinds.forEach((kind) => {
+      for (let slot = 0; slot < 64; slot++) {
+        const roomS = (middleEnd - cursor) / 1000;
+        const candidates = inSeason(poolFor(pool, kind, ch, block, kind === 'filler' ? [] : tags.comm), windowStart)
+          .filter((e) => fits(e, roomS) && !used.has(e));
+        const entry = pickDeterministic(candidates, `${seedKey}:${kind}`, slot);
+        if (!entry) break;
+        used.add(entry);
+        push(kind, entry, durOf(entry));
+      }
+    });
   }
   // Whatever the pool couldn't fill.
   const leftS = (middleEnd - cursor) / 1000;
@@ -832,7 +1065,7 @@ function fitBreakAt(ch, source, atMs, pool, knownPos) {
 // jump, tuning in, the guide — then finds the program minutes further on
 // after every break, as if it had kept playing during the ads.
 //
-// With PROGRAMMING › CADENCE & PRESETS › "Shows pause for ad breaks" on (the
+// With BREAKS › AD BREAKS › "Shows pause for ad breaks" on (the
 // default), every source that isn't fitted to time slots gets a break plan
 // instead: each file is swapped for a copy whose `duration` is its AIR time
 // (program plus its own breaks) and whose `fit` is a plan in core/fit.js's
@@ -858,8 +1091,8 @@ function fitBreakAt(ch, source, atMs, pool, knownPos) {
 // keeps the overlay model.
 
 /**
- * PROGRAMMING › CADENCE & PRESETS › "Shows pause for ad breaks" (default on),
- * which a channel (BREAKS › ADS) or a schedule block can turn on or off for
+ * BREAKS › AD BREAKS › "Shows pause for ad breaks" (default on),
+ * which a channel (BREAKS › AD BREAKS) or a schedule block can turn on or off for
  * itself: pauseForBreaks 'on' | 'off' | unset (follow the next level up).
  * @param {?object} ch The channel.
  * @param {?object} block The schedule block airing, or null.
@@ -875,33 +1108,39 @@ export function breaksPauseProgram(ch, block) {
   return cm.pauseForBreaks !== false;
 }
 
-// PROGRAMMING › CADENCE & PRESETS › "Keep breaks from a show's start and end":
+// BREAKS › AD BREAKS › "Keep breaks from a show's start and end":
 // how close a planned break may sit to either edge before it moves onto that
 // edge. 0 leaves every break where its cadence put it.
 export const PLAN_EDGE_SNAP_DEFAULT_S = 60;
 /**
  * How close, in seconds, a planned break may sit to a show's start or end before it moves onto
- * that edge (commercials.breakEdgeSeconds, 0-300).
+ * that edge (commercials.breakEdgeSeconds, 0-300), or the channel's or block's own.
+ * @param {?object} ch The channel config.
+ * @param {?object} block The schedule block airing, or null.
  * @returns {number} The snap distance in seconds.
  */
-function planEdgeSnapS() {
-  const v = Number(S.config.commercials && S.config.commercials.breakEdgeSeconds);
-  return Number.isFinite(v) && v >= 0 ? Math.min(300, v) : PLAN_EDGE_SNAP_DEFAULT_S;
+function planEdgeSnapS(ch, block) {
+  const raw = airingSetting('commercials-break-edge', ch, block);
+  const v = Number(raw);
+  return raw != null && raw !== '' && Number.isFinite(v) && v >= 0 ? Math.min(300, v) : PLAN_EDGE_SNAP_DEFAULT_S;
 }
 
 /**
- * PROGRAMMING › CADENCE & PRESETS › "Ad variety": which other spots a planned
+ * BREAKS › AD BREAKS › "Ad variety": which other spots a planned
  * break may swap in when it airs again. 'same' (default) takes spots of the
  * same length to the second; 'shorter' also takes spots up to
  * adVarietySeconds shorter (the rest of the slot is held on black, breaks.js);
  * 'off' plays the planned spots every time. Never a longer spot: a planned
  * break's length is part of when everything after it airs.
+ * A channel or block can set its own (BREAKS › AD BREAKS).
+ * @param {?object} ch The channel config.
+ * @param {?object} block The schedule block airing, or null.
  * @returns {{mode: string, shorterS: number}} The variety mode and how much shorter a swap may be, in seconds.
  */
-function adVarietyRule() {
-  const cm = S.config.commercials || {};
-  const mode = cm.adVariety === 'off' || cm.adVariety === 'shorter' ? cm.adVariety : 'same';
-  const n = Number(cm.adVarietySeconds);
+function adVarietyRule(ch, block) {
+  const variety = airingSetting('commercials-ad-variety', ch, block);
+  const mode = variety === 'off' || variety === 'shorter' ? variety : 'same';
+  const n = Number(airingSetting('commercials-ad-variety-seconds', ch, block));
   return { mode, shorterS: Number.isFinite(n) && n > 0 ? Math.min(15, n) : 3 };
 }
 
@@ -967,7 +1206,8 @@ function planDurationS(file) {
 
 /**
  * One spot of a pod or window as the plan stores it: `{ type, label, entry, durMs, swaps }`.
- * `swaps` are the other eligible entries that may air in its place (adVarietyRule).
+ * `alts` (the entries the pick came from) become `swaps` when planFile files the spot
+ * (varietySwaps), since which may swap in depends on the channel's and block's ad variety.
  * @param {string} type The pool entry type.
  * @param {string} [label] 'pre' or 'post' for a boundary pod, else undefined.
  * @param {object} entry The entry picked.
@@ -976,16 +1216,26 @@ function planDurationS(file) {
  * @returns {object} The plan reference.
  */
 function planRef(type, label, entry, durMs, alts) {
-  const rule = adVarietyRule();
-  if (rule.mode === 'off') return { type, label, entry, durMs, swaps: null };
+  return { type, label, entry, durMs, alts: alts || null };
+}
+
+/**
+ * The other eligible entries that may air in a planned spot's place (adVarietyRule), or null.
+ * @param {{mode: string, shorterS: number}} rule The ad variety rule for the channel and block.
+ * @param {object} ref The plan reference (planRef), with its `alts`.
+ * @returns {?Array<object>} The swaps (the spot itself among them), or null for none.
+ */
+function varietySwaps(rule, ref) {
+  if (rule.mode === 'off') return null;
+  const { entry, durMs } = ref;
   const sec = Math.round(durMs / 1000);
   const fits = (e) => {
     const ms = entryDurationS(e, 0) * 1000 + entryWaitMs(e);
     if (Math.round(ms / 1000) === sec) return true;
     return rule.mode === 'shorter' && ms > 0 && ms <= durMs && durMs - ms <= rule.shorterS * 1000;
   };
-  const swaps = (alts || []).filter((e) => e === entry || fits(e));
-  return { type, label, entry, durMs, swaps: swaps.length > 1 ? swaps : null };
+  const swaps = (ref.alts || []).filter((e) => e === entry || fits(e));
+  return swaps.length > 1 ? swaps : null;
 }
 
 /**
@@ -1080,20 +1330,28 @@ function planFile(ch, block, pool, lookup, forcedPool, files, file, i, d, startS
   // airs, so the same files in a different block (an "Only this day" copy) must
   // plan the same breaks. Which spots play still varies per airing (plannedSegments).
   const seedKey = `commercial:${ch.number}:${typeof key === 'string' && key.startsWith('preset:') ? key : 'plan'}`;
-  const credits = creditsSpeedupFor(ch, file);
+  const credits = creditsSpeedupFor(ch, file, block);
   const useCredits = credits && credits.rate > 1 && credits.leadS < d ? credits : null;
   const bodyEndS = useCredits ? d - useCredits.leadS : d;
   const atStart = [];
   const mids = [];
-  const edgeS = planEdgeSnapS();
+  const edgeS = planEdgeSnapS(ch, block);
+  const firstBreakS = Math.max(0, Number(airingSetting('commercials-first-break', ch, block)) || 0) * 60;
+  const variety = adVarietyRule(ch, block);
   let podSeq = 0; // each addAt is one pod (or window); breaks.js and tests can tell them apart
   const addAt = (atS, refs) => {
     if (!refs.length) return;
     const pod = podSeq++;
-    refs.forEach((r) => { r.pod = pod; });
+    refs.forEach((r) => {
+      r.pod = pod;
+      r.swaps = varietySwaps(variety, r);
+      delete r.alts;
+    });
     // A break too close to the program's start or end moves onto that edge
     // (a program-time cadence can otherwise land seconds from the end).
     let at = Math.min(atS, bodyEndS);
+    // "First break no earlier than": a cold open stays whole; the break moves to that minute.
+    if (at > 0 && at < firstBreakS && firstBreakS < bodyEndS) at = firstBreakS;
     if (at < edgeS) at = 0;
     else if (bodyEndS - at < edgeS) at = bodyEndS;
     if (at <= 0) atStart.push(...refs);
@@ -1113,12 +1371,12 @@ function planFile(ch, block, pool, lookup, forcedPool, files, file, i, d, startS
       }
     } else if (timing === 'everyNMinutes') {
       const intervalMs = Math.max(1, cc.intervalMinutes || (S.config.commercials && S.config.commercials.intervalMinutes) || 10) * 60000;
-      for (const slot of midSlots(bs, file, { everyMs: intervalMs })) {
+      for (const slot of midSlots(bs, file, { everyMs: intervalMs }, { ch, block })) {
         const pod = buildPod(pool, ch, block, seedKey, i * 1000 + slot.index, 0, cc.podMin, cc.podMax, tags, podOpts());
         addAt(slot.startMs / 1000, podRefs(pod));
       }
     } else if (timing === 'breakpoints') {
-      for (const { index: bi, startMs } of midSlots(bs, file, { percents: sortedPercents(cc.breakpoints) })) {
+      for (const { index: bi, startMs } of midSlots(bs, file, { percents: sortedPercents(cc.breakpoints) }, { ch, block })) {
         const podStep = (cc.adPodSteps && cc.adPodSteps[bi]) || cc;
         const pod = buildPod(pool, ch, block, seedKey, i * 1000 + bi, 0,
           podStep.podMin != null ? podStep.podMin : cc.podMin, podStep.podMax != null ? podStep.podMax : cc.podMax, tags, podOpts({
@@ -1153,7 +1411,52 @@ function planFile(ch, block, pool, lookup, forcedPool, files, file, i, d, startS
   const upNext = windowFor(pool, 'upNext', ch, block, `upNext:${ch.number}:plan`, i, 0, 0, tags, null, lookup);
   if (upNext && upNext.windowEnd > upNext.windowStart) addAt(0, [planRef('upNext', undefined, upNext.entry, upNext.windowEnd, upNext.alts)]);
 
+  // Station IDs and trivia "between programs": in the schedule, so the show waits for them.
+  if (stationIdIntervalMs(ch, block) && stationIdTiming(ch, block) === 'between') {
+    const win = windowFor(pool, 'channelId', ch, block, `channelId:${ch.number}:plan`, i, 0, 0, tags, null, lookup);
+    if (win && win.entry && win.entry.file && win.windowEnd > win.windowStart) addAt(0, [planRef('channelId', undefined, win.entry, win.windowEnd, win.alts)]);
+    else {
+      const textS = channelIdTextDurationS(ch, block);
+      addAt(0, [planRef('channelId', undefined, generatedBumperEntry('ident', textS), textS * 1000, null)]);
+    }
+  }
+  if (triviaIntervalMs(ch, block) && triviaTiming(ch, block) === 'between') {
+    const win = windowFor(pool, 'trivia', ch, block, `trivia:${ch.number}:plan`, i, 0, triviaDurationS(ch, block), tags, null, lookup);
+    if (win && win.windowEnd > win.windowStart) addAt(0, [planRef('trivia', undefined, win.entry, win.windowEnd - win.windowStart, null)]);
+  }
+
+  capAdMinutes(ch, block, d, atStart, mids);
   return assemblePlan(d, atStart, mids, useCredits);
+}
+
+/**
+ * "Commercial minutes per hour, at most" (BREAKS › AD BREAKS): in a file's plan, ads past the cap for
+ * its length are left out, in airing order; a pod left with no ads loses its bumpers too.
+ * @param {?object} ch The channel.
+ * @param {?object} block The block airing, or null.
+ * @param {number} d The file's length, in seconds.
+ * @param {Array<object>} atStart The refs before the file (changed in place).
+ * @param {Array<{atS: number, refs: Array<object>}>} mids The mid-show pods (changed in place).
+ */
+function capAdMinutes(ch, block, d, atStart, mids) {
+  const perHour = Math.max(0, Number(airingSetting('commercials-ad-cap', ch, block)) || 0);
+  if (!perHour) return;
+  let allowance = perHour * 60000 * Math.max(1, d / 3600);
+  const trim = (refs) => {
+    const kept = refs.filter((r) => {
+      if (r.type !== 'commercial') return true;
+      if (r.durMs <= allowance) { allowance -= r.durMs; return true; }
+      allowance = 0;
+      return false;
+    });
+    // Bumpers around a pod with no ads left go too.
+    const pods = new Set(kept.filter((r) => r.type === 'commercial').map((r) => r.pod));
+    return kept.filter((r) => r.type !== 'adBreakIn' && r.type !== 'adBreakOut' ? true : pods.has(r.pod));
+  };
+  const startKept = trim(atStart);
+  atStart.splice(0, atStart.length, ...startKept);
+  mids.sort((a, b) => a.atS - b.atS).forEach((m) => { m.refs = trim(m.refs); });
+  for (let k = mids.length - 1; k >= 0; k -= 1) if (!mids[k].refs.length) mids.splice(k, 1);
 }
 
 /**
@@ -1216,13 +1519,13 @@ function planFlow(ch, block, pool, lookup, cc, seedKey, file, i, tags, bs, addAt
   const commTags = firstNonEmpty(cc.midCommercialTags, cc.commercialTags);
   const outTags = firstNonEmpty(cc.midBumpOutTags, cc.bumpOutTags);
   if (cc.midTiming === 'everyNMinutes' && cc.midIntervalMinutes) {
-    for (const slot of midSlots(bs, file, { everyMs: Math.max(1, cc.midIntervalMinutes) * 60000 })) {
+    for (const slot of midSlots(bs, file, { everyMs: Math.max(1, cc.midIntervalMinutes) * 60000 }, { ch, block })) {
       const pod = buildPod(pool, ch, block, seedKey, i * 1000 + slot.index, 0, cc.midPodMin || cc.podMin, cc.midPodMax || cc.podMax, tags, podOpts({ inTags, commTags, outTags }));
       addAt(slot.startMs / 1000, podRefs(pod));
     }
     return;
   }
-  for (const { index: bi, startMs } of midSlots(bs, file, { percents: sortedPercents(cc.breakpoints) })) {
+  for (const { index: bi, startMs } of midSlots(bs, file, { percents: sortedPercents(cc.breakpoints) }, { ch, block })) {
     // Same legacy-breakpoint rule as the overlay path: only an auto-derived
     // breakpoint (segmentCount 0) borrows the same-index pod step's settings.
     const podStep = (!cc.segmentCount && cc.adPodSteps && cc.adPodSteps[bi]) || {};
@@ -1317,8 +1620,9 @@ function plannedSegments(ch, seg, breakStart, breakEnd) {
   let cursor = breakStart;
   seg.refs.forEach((ref, j) => {
     let entry = ref.entry;
-    if (ref.swaps) {
-      const options = ref.swaps.filter((e) => e === ref.entry || !used.has(e));
+    const seasonal = ref.entry && !entryAirsOn(ref.entry, breakStart);
+    if (ref.swaps || seasonal) {
+      const options = (ref.swaps || [ref.entry]).filter((e) => (e === ref.entry || !used.has(e)) && entryAirsOn(e, breakStart));
       const pick = pickDeterministic(options, `swap:${ch.number}:${seg.index}:${j}`, airing);
       if (pick && pick !== ref.entry) {
         used.delete(ref.entry);
@@ -1565,7 +1869,7 @@ function breakAtSource(ch, source, atMs) {
       const bs = boundarySlot(source, atMs, posNow);
       if (bs) {
         const intervalMs = Math.max(1, cc.intervalMinutes || (S.config.commercials && S.config.commercials.intervalMinutes) || 10) * 60000;
-        const slot = slotStartedBy(midSlots(bs, posNow.file, { everyMs: intervalMs }), atMs);
+        const slot = slotStartedBy(midSlots(bs, posNow.file, { everyMs: intervalMs }, { ch, block }), atMs);
         if (slot) {
           const pod = buildPod(pool, ch, block, seedKey, bs.ordinal * 1000 + slot.index, slot.startMs, cc.podMin, cc.podMax, fileTags);
           const seg = segmentAt(pod, atMs);
@@ -1658,7 +1962,7 @@ function breakAtSource(ch, source, atMs) {
             // scoped to whatever content segment/file is airing right now
             // instead of being the channel's only ad cadence.
             const intervalMs = Math.max(1, cc.midIntervalMinutes) * 60000;
-            const slot = slotStartedBy(midSlots(bs, posNow.file, { everyMs: intervalMs }), atMs);
+            const slot = slotStartedBy(midSlots(bs, posNow.file, { everyMs: intervalMs }, { ch, block }), atMs);
             if (slot) {
               const podMin = cc.midPodMin || cc.podMin;
               const podMax = cc.midPodMax || cc.podMax;
@@ -1670,7 +1974,7 @@ function breakAtSource(ch, source, atMs) {
               if (seg) return { type: seg.type, entry: seg.entry, windowStart: seg.windowStart, windowEnd: seg.windowEnd };
             }
           } else {
-            for (const { index: i, startMs: slotStart } of midSlots(bs, posNow.file, { percents: sortedPercents(cc.breakpoints) })) {
+            for (const { index: i, startMs: slotStart } of midSlots(bs, posNow.file, { percents: sortedPercents(cc.breakpoints) }, { ch, block })) {
               // A legacy auto-derived breakpoint (no explicit cadence panel
               // set, cc.segmentCount === 0 — see schedule.js's legacyBreakpoints)
               // has a same-index adPodSteps entry with its own pod settings,
@@ -1706,7 +2010,7 @@ function breakAtSource(ch, source, atMs) {
       // regardless of how many other breakpoints exist.
       const bs = boundarySlot(source, atMs, posNow);
       if (bs) {
-        for (const { index: i, startMs: slotStart } of midSlots(bs, posNow.file, { percents: sortedPercents(cc.breakpoints) })) {
+        for (const { index: i, startMs: slotStart } of midSlots(bs, posNow.file, { percents: sortedPercents(cc.breakpoints) }, { ch, block })) {
           const podStep = (cc.adPodSteps && cc.adPodSteps[i]) || cc;
           const podMin = podStep.podMin != null ? podStep.podMin : cc.podMin;
           const podMax = podStep.podMax != null ? podStep.podMax : cc.podMax;
@@ -1751,9 +2055,32 @@ function breakAtSource(ch, source, atMs) {
     }
   }
 
-  const sid = S.config.stationId; // box-wide station-id bumper config ("sid" as in "station ID")
-  if (sid && sid.enabled !== false) {
-    const intervalMs = Math.max(1, sid.intervalMinutes || 15) * 60000;
+  // Between programs on a show that doesn't pause for breaks: over the show's first seconds.
+  if (!source.breakPlan) {
+    const boundary = boundarySlot(source, atMs, posNow);
+    const fileStart = boundary && boundary.fileStartMs;
+    if (fileStart != null) {
+      if (stationIdIntervalMs(ch, block) && stationIdTiming(ch, block) === 'between') {
+        const textS = channelIdTextDurationS(ch, block);
+        const win = windowFor(pool, 'channelId', ch, block, `channelId:${ch.number}:between`, boundary.ordinal, fileStart, textS, fileTags);
+        const end = win ? win.windowEnd - win.windowStart + fileStart : fileStart + textS * 1000;
+        if (atMs >= fileStart && atMs < end) return { type: 'channelId', entry: win ? win.entry : null, windowStart: fileStart, windowEnd: end };
+      }
+      if (triviaIntervalMs(ch, block) && triviaTiming(ch, block) === 'between') {
+        const win = windowFor(pool, 'trivia', ch, block, `trivia:${ch.number}:between`, boundary.ordinal, fileStart, triviaDurationS(ch, block), fileTags);
+        if (win) {
+          const end = fileStart + (win.windowEnd - win.windowStart);
+          if (atMs >= fileStart && atMs < end) return { type: 'trivia', entry: win.entry, windowStart: fileStart, windowEnd: end };
+        }
+      }
+    }
+  }
+
+  // Station IDs: the box's cadence, or the channel's or block's own (BREAKS › STATION BREAKS).
+  const sidIntervalMs = stationIdTiming(ch, block) === 'clock' ? stationIdIntervalMs(ch, block) : null;
+  if (sidIntervalMs) {
+    const intervalMs = sidIntervalMs;
+    const textS = channelIdTextDurationS(ch, block);
     // Real US stations legally ID at/near the top of the clock hour — anchor
     // this slot to the wall-clock hour (NOT source.anchor, the content
     // loop's own arbitrary start time, which every other intervalSlot call
@@ -1763,22 +2090,23 @@ function breakAtSource(ch, source, atMs) {
     const hourAnchorMs = localHourAnchorMs(atMs);
     const { slotIndex, slotStart } = intervalSlot(hourAnchorMs, atMs, intervalMs);
     const seedKey = `channelId:${ch.number}`;
-    const win = windowFor(pool, 'channelId', ch, block, seedKey, slotIndex, slotStart, channelIdTextDurationS(), fileTags);
+    const win = windowFor(pool, 'channelId', ch, block, seedKey, slotIndex, slotStart, textS, fileTags);
     if (win) {
       if (atMs >= win.windowStart && atMs < win.windowEnd) return { type: 'channelId', ...win };
-    } else if (atMs >= slotStart && atMs < slotStart + channelIdTextDurationS() * 1000) {
+    } else if (atMs >= slotStart && atMs < slotStart + textS * 1000) {
       // No authored channelId entries — auto-generated "YOU'RE WATCHING <channel>"
       // text bar, same cadence, matching today's zero-config behavior.
-      return { type: 'channelId', entry: null, windowStart: slotStart, windowEnd: slotStart + channelIdTextDurationS() * 1000 };
+      return { type: 'channelId', entry: null, windowStart: slotStart, windowEnd: slotStart + textS * 1000 };
     }
   }
 
-  const tv = S.config.trivia; // box-wide trivia-break config ("tv" as in "trivia")
-  if (tv && tv.enabled) {
-    const intervalMs = Math.max(1, tv.intervalMinutes || 20) * 60000;
+  // Trivia cards: the box's cadence, or the channel's or block's own.
+  const triviaMs = triviaTiming(ch, block) === 'clock' ? triviaIntervalMs(ch, block) : null;
+  if (triviaMs) {
+    const intervalMs = triviaMs;
     const { slotIndex, slotStart } = intervalSlot(source.anchor, atMs, intervalMs);
     const seedKey = `trivia:${ch.number}`;
-    const win = windowFor(pool, 'trivia', ch, block, seedKey, slotIndex, slotStart, triviaDurationS(), fileTags);
+    const win = windowFor(pool, 'trivia', ch, block, seedKey, slotIndex, slotStart, triviaDurationS(ch, block), fileTags);
     if (win && atMs >= win.windowStart && atMs < win.windowEnd) return { type: 'trivia', ...win };
   }
 
@@ -1897,7 +2225,7 @@ function breakAtSource(ch, source, atMs) {
   // itself doubles as a per-day-unique pickDeterministic slot index
   // (pickDeterministic only needs distinct integers, not a compact
   // ordinal), so no separate day-counting is needed.
-  if (ch.broadcastHours && ch.broadcastHours.enabled && isWithinBroadcastHours(ch, atMs)) {
+  if (ch.broadcastHours && ch.broadcastHours.enabled && ch.broadcastHours.offAir !== 'simulcast' && isWithinBroadcastHours(ch, atMs)) {
     const nextB = nextBroadcastHoursBoundary(ch, atMs);
     if (isFinite(nextB)) {
       // No custom sign-off bumper configured (windowEndingAt returns null
@@ -1953,6 +2281,7 @@ function nextCandidateBoundary(ch, fromMs) {
   const source = resolveActiveSource(ch, fromMs);
   if (!source.anchor) return null;
   if (source.fit) return nextFitCandidate(ch, source, fromMs);
+  const block = source.block;
   const candidates = [];
   // ignoreContentLost: true — same as boundarySlot/resolveBreakAt's own
   // posNow lookups in this file. Without it, this folds in S.contentLostMs,
@@ -1976,13 +2305,13 @@ function nextCandidateBoundary(ch, fromMs) {
       const bs = boundarySlot(source, fromMs, posNow);
       if (bs) {
         const intervalMs = Math.max(1, cc.intervalMinutes || (S.config.commercials && S.config.commercials.intervalMinutes) || 10) * 60000;
-        const next = midSlots(bs, posNow.file, { everyMs: intervalMs }).find((slot) => slot.startMs > fromMs);
+        const next = midSlots(bs, posNow.file, { everyMs: intervalMs }, { ch, block }).find((slot) => slot.startMs > fromMs);
         candidates.push(next ? next.startMs : bs.fileEndMs + BOUNDARY_EPSILON_MS);
       }
     } else if (timing === 'breakpoints') {
       const bs = boundarySlot(source, fromMs, posNow);
       if (bs) {
-        const next = midSlots(bs, posNow.file, { percents: sortedPercents(cc.breakpoints) }).find((slot) => slot.startMs > fromMs);
+        const next = midSlots(bs, posNow.file, { percents: sortedPercents(cc.breakpoints) }, { ch, block }).find((slot) => slot.startMs > fromMs);
         candidates.push(next ? next.startMs : bs.fileEndMs + BOUNDARY_EPSILON_MS);
       }
     } else if (timing === 'flow') {
@@ -1995,10 +2324,10 @@ function nextCandidateBoundary(ch, fromMs) {
         // heavily delayed when nextBreakBoundary's scan loop must brute-force past them.
         if (cc.hasMid && cc.midTiming === 'everyNMinutes' && cc.midIntervalMinutes) {
           const intervalMs = Math.max(1, cc.midIntervalMinutes) * 60000;
-          const next = midSlots(bs, posNow.file, { everyMs: intervalMs }).find((slot) => slot.startMs > fromMs);
+          const next = midSlots(bs, posNow.file, { everyMs: intervalMs }, { ch, block }).find((slot) => slot.startMs > fromMs);
           candidates.push(next ? next.startMs : bs.fileEndMs + BOUNDARY_EPSILON_MS);
         } else if (cc.hasMid) {
-          const next = midSlots(bs, posNow.file, { percents: sortedPercents(cc.breakpoints) }).find((slot) => slot.startMs > fromMs);
+          const next = midSlots(bs, posNow.file, { percents: sortedPercents(cc.breakpoints) }, { ch, block }).find((slot) => slot.startMs > fromMs);
           candidates.push(next ? next.startMs : bs.fileEndMs + BOUNDARY_EPSILON_MS);
         } else {
           candidates.push(bs.fileEndMs + BOUNDARY_EPSILON_MS);
@@ -2009,9 +2338,9 @@ function nextCandidateBoundary(ch, fromMs) {
       if (bs) candidates.push(bs.fileEndMs + BOUNDARY_EPSILON_MS);
     }
   }
-  const sid = S.config.stationId;
-  if (sid && sid.enabled !== false) {
-    const intervalMs = Math.max(1, sid.intervalMinutes || 15) * 60000;
+  const sidIntervalMs = stationIdTiming(ch, source.block) === 'clock' ? stationIdIntervalMs(ch, source.block) : null;
+  if (sidIntervalMs) {
+    const intervalMs = sidIntervalMs;
     // Same wall-clock-hour anchor as the real resolution above (not
     // source.anchor) so this candidate boundary agrees with what
     // resolveBreakAt will actually find there.
@@ -2019,9 +2348,9 @@ function nextCandidateBoundary(ch, fromMs) {
     const { slotStart } = intervalSlot(hourAnchorMs, fromMs, intervalMs);
     candidates.push(slotStart + intervalMs);
   }
-  const tv = S.config.trivia;
-  if (tv && tv.enabled) {
-    const intervalMs = Math.max(1, tv.intervalMinutes || 20) * 60000;
+  const triviaMs = triviaTiming(ch, source.block) === 'clock' ? triviaIntervalMs(ch, source.block) : null;
+  if (triviaMs) {
+    const intervalMs = triviaMs;
     const { slotStart } = intervalSlot(source.anchor, fromMs, intervalMs);
     candidates.push(slotStart + intervalMs);
   }

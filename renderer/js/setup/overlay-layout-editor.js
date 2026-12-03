@@ -67,6 +67,7 @@ const SAMPLE_TEXT = {
   'volume-indicator': 'VOLUME ▮▮▮▮▮▯▯▯',
   'channel-entry': '24',
   'vcr-osd': '▶ PLAY',
+  'station-ident-spot': '06  CLASSIC SITCOMS · GENERATED STATION ID',
 };
 
 // The shapes a placement can be saved for, and the ones "same for all" fills.
@@ -101,9 +102,13 @@ function saveUi(patch) {
  * @param {Function} [opts.onLiveChange] Called after the editor closes so the caller can redraw.
  * @param {object} [opts.perChannelOverlay] `{ targetId, getProfiles, setProfiles }` redirecting one target to a per-channel store.
  * @param {?number} [opts.channelNumber] The channel being edited, if any.
+ * @param {string} [opts.initialTarget] The element to start on (an OVERLAY_LAYOUT_TARGETS id), else the logo.
+ * @param {boolean} [opts.logoScope] The caller's getProfiles/setProfiles follow the channel's own logo
+ *   placement when it has one, else the box's (the O key): the panel then offers "This channel / All
+ *   channels" for the logo (docs/design/18 §4.3).
  * @returns {Promise<void>} Resolves once the editor is showing.
  */
-export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveChange, perChannelOverlay, channelNumber }) {
+export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveChange, perChannelOverlay, channelNumber, initialTarget, logoScope = false }) {
   const profileSnapshot = (getProfiles() || []).map((profile) => ({ ...profile }));
   const displayModeSnapshot = { ...(S.config.displayMode || {}) };
   const autoAdjustSnapshot = Boolean(S.config.display && S.config.display.logoBugAutoAdjust);
@@ -135,6 +140,10 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
   const logo = document.getElementById('logo-bug');
   if (!crt || !app || !logo) { await showSetupScreen(); return; } // don't strand the user on the TV screen
   const targetLabels = new Map([['logo-bug', 'CHANNEL LOGO'], ...displayMode.OVERLAY_LAYOUT_TARGETS.map(({ id, label }) => [id, label])]);
+  // Per-channel placements for the program cards, pop-ups and ticker (docs/design/18 §4.3):
+  // ch.overlayLayouts[id] (ch.tickerLayout for the ticker), edited here and saved with the rest.
+  const scopeCh = channelNumber != null ? channels.getChannel(channelNumber) : null;
+  const channelLayoutsAtOpen = scopeCh ? { overlayLayouts: deepClone(scopeCh.overlayLayouts ?? null), tickerLayout: deepClone(scopeCh.tickerLayout ?? null) } : null;
   const previewElements = new Map([...targetLabels.keys()].map((id) => {
     const element = document.getElementById(id);
     return [id, element && { className: element.className, style: element.getAttribute('style') }];
@@ -172,15 +181,17 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
     return handle;
   });
   overlay.append(safeAction, safeTitle, pictureFrame, othersLayer, ...gaps, guideV, guideH, selection, tag);
+  // hoverBox is created with the element list below and added to the stage there.
 
   // ---------- Panel ----------
 
   const status = el('div', { className: 'logobug-live-status', attrs: { 'aria-live': 'polite' } });
   const context = el('div', { className: 'logobug-live-context' });
   const scopePill = el('div', { className: 'logobug-live-context logobug-live-scope' });
-  const undoButton = el('button', { type: 'button', className: 'btn logobug-live-small', text: '↶ UNDO', title: 'Undo the last move (Ctrl+Z)' });
-  const redoButton = el('button', { type: 'button', className: 'btn logobug-live-small', text: '↷ REDO', title: 'Redo (Ctrl+Y)' });
-  const dockButton = el('button', { type: 'button', className: 'btn logobug-live-small', text: 'MOVE PANEL', title: 'Put the controls on the other edge of the screen' });
+  const undoButton = el('button', { type: 'button', className: 'btn logobug-live-small', text: '↶', title: 'Undo the last move (Ctrl+Z)', attrs: { 'aria-label': 'Undo' } });
+  const redoButton = el('button', { type: 'button', className: 'btn logobug-live-small', text: '↷', title: 'Redo (Ctrl+Y)', attrs: { 'aria-label': 'Redo' } });
+  const dockButton = el('button', { type: 'button', className: 'btn logobug-live-small logobug-live-dock', text: '⇆', title: 'Put the panel on the other side of the screen', attrs: { 'aria-label': 'Move the panel to the other side' } });
+  const closeButton = el('button', { type: 'button', className: 'btn logobug-live-small logobug-live-close', text: '✕', title: 'Cancel (Esc)', attrs: { 'aria-label': 'Cancel' } });
   const hideButton = el('button', { type: 'button', className: 'btn logobug-live-small logobug-live-hide', text: 'HIDE', title: 'Hide the controls and the guides to see the placement on its own (H)', attrs: { 'aria-pressed': 'false' } });
   const chipApply = el('button', { type: 'button', className: 'btn btn-primary logobug-live-small logobug-live-chip-apply', text: 'APPLY', title: 'Save this placement' });
   function field(labelText, control, extraClass = '') {
@@ -200,10 +211,45 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
 
   const targetSelect = select([...targetLabels.entries()]);
   if (perChannelOverlay) targetSelect.value = perChannelOverlay.targetId;
+  else if (initialTarget && targetLabels.has(initialTarget)) targetSelect.value = initialTarget;
+  // The select still drives the choice (and the tests); people pick from the grouped list below.
   const targetField = field('EDITING', targetSelect, 'logobug-live-target');
   const head = el('div', { className: 'logobug-live-head' },
-    el('div', { className: 'logobug-live-title', text: 'LIVE OVERLAY LAYOUT' }), context, scopePill, status, targetField,
-    el('div', { className: 'logobug-live-head-buttons' }, undoButton, redoButton, dockButton, chipApply, hideButton));
+    el('div', { className: 'logobug-live-title', text: 'ON-SCREEN LAYOUT' }),
+    el('div', { className: 'logobug-live-head-buttons' }, undoButton, redoButton, dockButton, chipApply, hideButton, closeButton),
+    context, status, targetField);
+
+  // ---------- The element list (docs/design/18 §4.2) ----------
+  const groupOf = (id) => (id === 'logo-bug' ? 'branding' : (displayMode.OVERLAY_LAYOUT_TARGETS.find((t) => t.id === id) || {}).group || 'cards');
+  const shortOf = (id) => (id === 'logo-bug' ? 'Channel logo' : (displayMode.OVERLAY_LAYOUT_TARGETS.find((t) => t.id === id) || {}).short || targetLabels.get(id));
+  const groupState = saved.groups || {};
+  const listItems = new Map();
+  const list = el('nav', { className: 'logobug-live-list', attrs: { 'aria-label': 'Elements on screen' } });
+  displayMode.OVERLAY_LAYOUT_GROUPS.forEach(([groupId, groupLabel]) => {
+    const ids = [...targetLabels.keys()].filter((id) => groupOf(id) === groupId);
+    if (!ids.length) return;
+    const details = el('details', { className: 'logobug-live-list-group' });
+    details.dataset.group = groupId;
+    // Each group remembers being opened or folded; at first only the selected element's is open.
+    const startTarget = perChannelOverlay ? perChannelOverlay.targetId : (initialTarget && targetLabels.has(initialTarget) ? initialTarget : 'logo-bug');
+    details.open = groupState[groupId] !== undefined ? groupState[groupId] !== false : groupOf(startTarget) === groupId;
+    details.addEventListener('toggle', () => saveUi({ groups: { ...(loadUi().groups || {}), [groupId]: details.open } }));
+    details.append(el('summary', { text: `${groupLabel} (${ids.length})` }));
+    ids.forEach((id) => {
+      const dot = el('span', { className: 'logobug-live-item-dot', attrs: { 'aria-hidden': 'true' } });
+      const tagEl = el('span', { className: 'logobug-live-item-tag' });
+      const item = el('button', { type: 'button', className: 'logobug-live-item', attrs: { 'data-target': id } },
+        dot, el('span', { className: 'logobug-live-item-name', text: shortOf(id) }), tagEl);
+      item.addEventListener('click', () => chooseTarget(id));
+      item.addEventListener('mouseenter', () => showHover(id));
+      item.addEventListener('mouseleave', () => showHover(null));
+      listItems.set(id, { item, dot, tagEl, details });
+      details.appendChild(item);
+    });
+    list.appendChild(details);
+  });
+  const hoverBox = el('div', { className: 'logobug-live-hoverbox hidden', attrs: { 'aria-hidden': 'true' } });
+  overlay.appendChild(hoverBox);
 
   const aspectSelect = select([['16:9', '16:9'], ['4:3', '4:3'], ['auto', 'AUTO']]);
   const windowSelect = select([['letterbox', 'LETTERBOX'], ['lockWindow', 'LOCK WINDOW']]);
@@ -238,7 +284,7 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
   const opacityField = el('label', { className: 'logobug-live-field logobug-live-opacity' },
     el('span', { className: 'logobug-live-label', text: 'OPACITY' }),
     el('span', { className: 'logobug-live-slider' }, opacitySlider, opacityValue));
-  const resetButton = el('button', { type: 'button', className: 'btn logobug-live-small logobug-live-reset', text: 'REVERT THIS ONE', title: 'Put this placement back to how it was when you opened the editor' });
+  const resetButton = el('button', { type: 'button', className: 'btn logobug-live-small logobug-live-reset', text: 'PUT IT BACK', title: 'Put this placement back to how it was when you opened the editor' });
   const allShapesButton = el('button', { type: 'button', className: 'btn logobug-live-small', text: 'SAME FOR ALL SHAPES', title: 'Copy this placement to every picture shape and resolution (16:9 and 4:3, native, SD 480, SD 240)' });
   // A 3x3 pad: put the element in a corner, an edge or the middle, with the
   // usual gap from the edge.
@@ -264,39 +310,76 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
 
   const actions = el('div', { className: 'logobug-live-actions' });
   const cancel = el('button', { type: 'button', className: 'btn', text: 'CANCEL' });
-  const apply = el('button', { type: 'button', className: 'btn btn-primary', text: 'APPLY PLACEMENT' });
-  actions.append(cancel, apply);
+  const apply = el('button', { type: 'button', className: 'btn btn-primary', text: 'SAVE' });
+  const keysButton = el('button', { type: 'button', className: 'btn logobug-live-small logobug-live-keys-btn', text: '?', title: 'Keys', attrs: { 'aria-label': 'Keyboard shortcuts', 'aria-expanded': 'false' } });
+  actions.append(cancel, keysButton, apply);
 
   const confirmKeep = el('button', { type: 'button', className: 'btn', text: 'KEEP EDITING' });
   const confirmDiscard = el('button', { type: 'button', className: 'btn btn-danger', text: 'DISCARD CHANGES' });
   const confirmBox = el('div', { className: 'logobug-live-confirm hidden', attrs: { role: 'alertdialog', 'aria-label': 'Discard changes?' } },
     el('span', { text: 'Leave without saving? Your moves in this editor will be lost.' }), confirmKeep, confirmDiscard);
 
-  const toolsGroup = group('TOOLS', null, resetButton, allShapesButton, othersLabel, compareButton);
+  // The selected element: its name, who it applies to, where it is and how big.
+  const inspectorTitle = el('div', { className: 'logobug-live-inspector-title' });
+  const scopeThis = el('button', { type: 'button', className: 'btn logobug-live-small', text: 'THIS CHANNEL', attrs: { 'aria-pressed': 'false' } });
+  const scopeAll = el('button', { type: 'button', className: 'btn logobug-live-small', text: 'ALL CHANNELS', attrs: { 'aria-pressed': 'false' } });
+  const scopeSwitch = el('div', { className: 'logobug-live-scope-switch hidden', attrs: { role: 'group', 'aria-label': 'Applies to' } }, scopeThis, scopeAll);
+  const scopeRow = el('div', { className: 'logobug-live-scope-row' }, el('span', { className: 'logobug-live-label', text: 'APPLIES TO' }), scopePill, scopeSwitch);
+  const inspector = el('section', { className: 'logobug-live-inspector', attrs: { 'aria-label': 'Selected element' } },
+    inspectorTitle, scopeRow,
+    group('POSITION & SIZE', null,
+      field('PLACE', nine, 'logobug-live-place'),
+      field('X %', inputs.x, 'logobug-live-coordinate'), field('Y %', inputs.y, 'logobug-live-coordinate'),
+      fieldA, fieldB, lockLabel, opacityField),
+    el('div', { className: 'logobug-live-inspector-actions' }, resetButton));
+
+  // Rarely needed, folded away (open state remembered).
+  const toolsGroup = group('TOOLS', null, allShapesButton, othersLabel, compareButton);
   toolsGroup.classList.add('logobug-live-tools');
-  const body = el('div', { className: 'logobug-live-body' },
-    group('PICTURE IT IS SAVED FOR',
-      null, field('ASPECT', aspectSelect), field('WINDOW', windowSelect), field('RESOLUTION', resolutionSelect), autoLabel),
+  const pictureGroup = group('PICTURE IT IS SAVED FOR',
+    null, field('ASPECT', aspectSelect), field('WINDOW', windowSelect), field('RESOLUTION', resolutionSelect), autoLabel);
+  pictureGroup.appendChild(previewHelp);
+  const more = el('details', { className: 'logobug-live-more' },
+    el('summary', { text: 'MORE: PICTURE SHAPE, SNAP, GUIDES, PREVIEW' }),
+    pictureGroup,
     group('VIEW & AIDS', null,
       field('SNAP GRID', snapSelect, 'logobug-live-snap'), field('NUDGE STEP', stepSelect), field('GUIDES', guidesSelect, 'logobug-live-guides'),
       field('PREVIEW ON', pictureSelect, 'logobug-live-preview')),
-    actions,
-    group('POSITION & SIZE', null,
-      field('X %', inputs.x, 'logobug-live-coordinate'), field('Y %', inputs.y, 'logobug-live-coordinate'),
-      fieldA, fieldB, lockLabel, opacityField, field('PLACE', nine, 'logobug-live-place')),
     toolsGroup);
-  const hint = el('p', { className: 'logobug-live-hint',
-    text: 'Drag to move (it snaps to edges, centres and other elements; hold Alt to turn that off) · handles resize, Shift keeps proportions · arrow keys nudge · + / − resize · [ ] switch element · H hides the controls · hold B for the original · Ctrl+Z undo · Esc cancels' });
-  const toolbar = el('div', { className: 'logobug-live-toolbar' }, head, body, hint, confirmBox);
-  toolbar.dataset.dock = saved.dock === 'top' ? 'top' : 'bottom';
-  body.children[0].appendChild(previewHelp);
+  more.open = Boolean(saved.more);
+  more.addEventListener('toggle', () => saveUi({ more: more.open }));
+  // Kept for the code that still reads it (the custom overlay editor shares the class names).
+  const body = el('div', { className: 'logobug-live-body' }, list, inspector, more);
+
+  const keys = [
+    ['Drag', 'move (snaps to edges, centres and other elements; Alt turns that off)'],
+    ['Handles', 'resize; Shift keeps proportions'],
+    ['Arrow keys', 'nudge; Shift for bigger steps'],
+    ['+ / −', 'resize'],
+    ['[ ]', 'previous / next element'],
+    ['H', 'hide the panel and guides'],
+    ['Hold B', 'see the original'],
+    ['Ctrl+Z / Ctrl+Y', 'undo / redo'],
+    ['Esc', 'cancel'],
+  ];
+  const hint = el('div', { className: 'logobug-live-hint logobug-live-keys hidden', attrs: { role: 'dialog', 'aria-label': 'Keyboard shortcuts' } },
+    el('dl', {}, ...keys.flatMap(([k, what]) => [el('dt', { text: k }), el('dd', { text: what })])));
+  const toolbar = el('div', { className: 'logobug-live-toolbar logobug-live-side' }, head, body, actions, hint, confirmBox);
+  toolbar.dataset.dock = saved.dock === 'left' ? 'left' : 'right';
+  const showKeys = (show) => {
+    hint.classList.toggle('hidden', !show);
+    keysButton.setAttribute('aria-expanded', String(show));
+    if (show) saveUi({ keysSeen: true });
+  };
+  keysButton.addEventListener('click', () => showKeys(hint.classList.contains('hidden')));
+  if (!saved.keysSeen) showKeys(true);
 
   const logoWasHidden = logo.classList.contains('hidden');
   logo.classList.remove('hidden');
   let activeId = null;
-  let activeTarget = perChannelOverlay ? perChannelOverlay.targetId : 'logo-bug';
+  let activeTarget = perChannelOverlay ? perChannelOverlay.targetId : (initialTarget && targetLabels.has(initialTarget) ? initialTarget : 'logo-bug');
   let dragging = false;
-  let dockPinned = saved.dock === 'top' || saved.dock === 'bottom';
+  let dockPinned = saved.dock === 'left' || saved.dock === 'right';
   let dirty = false;
   let comparing = false;
   let otherBoxes = [];
@@ -501,6 +584,7 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
       return own ? `CHANNEL ${channelNumber} ONLY` : 'ALL CHANNELS WITHOUT THEIR OWN';
     }
     if (perChannelOverlay && activeTarget === perChannelOverlay.targetId) return `CHANNEL ${channelNumber} ONLY`;
+    if (ownChannelProfiles(activeTarget)) return `CHANNEL ${channelNumber} ONLY`;
     return 'ALL CHANNELS';
   }
 
@@ -510,17 +594,34 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
   const targetElement = () => document.getElementById(activeTarget);
   const isBarTarget = () => activeTarget === 'ticker-bar';
 
+  // The channel's own placements for a target when it has them (not the logo, not a target the
+  // caller redirected), else null: the box's apply.
+  function ownChannelProfiles(id) {
+    if (!scopeCh || id === 'logo-bug' || (perChannelOverlay && id === perChannelOverlay.targetId)) return null;
+    return displayMode.channelOverlayProfiles(scopeCh, id);
+  }
+
+  function writeChannelProfiles(id, profiles) {
+    if (id === 'ticker-bar') { scopeCh.tickerLayout = profiles; return; }
+    const next = { ...(scopeCh.overlayLayouts || {}) };
+    if (profiles == null) delete next[id]; else next[id] = profiles;
+    if (Object.keys(next).length) scopeCh.overlayLayouts = next; else delete scopeCh.overlayLayouts;
+  }
+
   function targetProfiles() {
     if (activeTarget === 'logo-bug') return channels.normalizeLogoBugProfiles(getProfiles());
     if (perChannelOverlay && activeTarget === perChannelOverlay.targetId) {
       return (perChannelOverlay.getProfiles() || []).map((profile) => ({ ...profile }));
     }
+    const own = ownChannelProfiles(activeTarget);
+    if (own) return own.map((profile) => ({ ...profile }));
     return (((S.config.display || {}).overlayLayouts || {})[activeTarget] || []).map((profile) => ({ ...profile }));
   }
 
   function setTargetProfiles(profiles) {
     if (activeTarget === 'logo-bug') { setProfiles(profiles); return; }
     if (perChannelOverlay && activeTarget === perChannelOverlay.targetId) { perChannelOverlay.setProfiles(profiles); return; }
+    if (ownChannelProfiles(activeTarget)) { writeChannelProfiles(activeTarget, profiles); return; }
     S.config.display.overlayLayouts = { ...(S.config.display.overlayLayouts || {}), [activeTarget]: profiles };
   }
 
@@ -648,6 +749,7 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
       logo: deepClone(getProfiles() || []),
       layouts: deepClone((S.config.display && S.config.display.overlayLayouts) || {}),
       per: perChannelOverlay ? deepClone(perChannelOverlay.getProfiles() || []) : null,
+      ch: scopeCh ? { overlayLayouts: deepClone(scopeCh.overlayLayouts ?? null), tickerLayout: deepClone(scopeCh.tickerLayout ?? null) } : null,
     };
   }
 
@@ -655,7 +757,13 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
     setProfiles(deepClone(state.logo));
     S.config.display.overlayLayouts = deepClone(state.layouts);
     if (perChannelOverlay && state.per) perChannelOverlay.setProfiles(deepClone(state.per));
+    if (scopeCh && state.ch) restoreChannelLayouts(state.ch);
     selectProfileForContext();
+  }
+
+  function restoreChannelLayouts(saved) {
+    if (saved.overlayLayouts == null) delete scopeCh.overlayLayouts; else scopeCh.overlayLayouts = deepClone(saved.overlayLayouts);
+    if (saved.tickerLayout == null) scopeCh.tickerLayout = null; else scopeCh.tickerLayout = deepClone(saved.tickerLayout);
   }
 
   // Called before something changes, so Ctrl+Z can come back to now. A burst
@@ -872,7 +980,8 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
     context.textContent = comparing ? 'SHOWING THE ORIGINAL'
       : logoIsPinned() ? `SAVING FOR ${shape} · ALL CONTENT`
         : autoAdjust.checked ? `SAVING FOR ${shape} · NOW PLAYING` : `SAVING FOR ${shape}`;
-    scopePill.textContent = `APPLIES TO ${scopeLabel()}`;
+    scopePill.textContent = scopeLabel();
+    renderListAndScope();
     const overlapping = renderOthers();
     const snap = snapIncrement();
     const shown = shownXY(profile);
@@ -895,8 +1004,8 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
   // worse than one in the way.
   function updateDock() {
     if (dockPinned || dragging) return;
-    const middle = selection.offsetTop + selection.offsetHeight / 2;
-    toolbar.dataset.dock = middle > H() / 2 ? 'top' : 'bottom';
+    const middle = selection.offsetLeft + selection.offsetWidth / 2;
+    toolbar.dataset.dock = middle > W() / 2 ? 'left' : 'right';
   }
 
   const DELETE = Symbol('DELETE');
@@ -1223,6 +1332,8 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
     activeId = null;
     syncAutoState();
     selectProfileForContext();
+    const entry = listItems.get(id);
+    if (entry && !entry.details.open) entry.details.open = true;
   }
 
   autoAdjust.addEventListener('change', () => {
@@ -1241,7 +1352,7 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
   targetSelect.addEventListener('change', () => chooseTarget(targetSelect.value));
   dockButton.addEventListener('click', () => {
     dockPinned = true;
-    toolbar.dataset.dock = toolbar.dataset.dock === 'top' ? 'bottom' : 'top';
+    toolbar.dataset.dock = toolbar.dataset.dock === 'left' ? 'right' : 'left';
     saveUi({ dock: toolbar.dataset.dock });
   });
   // HIDE shrinks the panel to a small chip and clears the grid, guides, handles
@@ -1255,6 +1366,104 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
     renderProfile();
   }
   hideButton.addEventListener('click', () => setControlsHidden(!toolbar.classList.contains('is-collapsed')));
+  closeButton.addEventListener('click', () => askToDiscard());
+
+  // ---------- The list's marks and the logo's scope (docs/design/18 §4.2-4.3) ----------
+  const scopeChannel = logoScope && channelNumber != null ? channels.getChannel(channelNumber) : null;
+  const ownLogoAtOpen = scopeChannel ? deepClone(scopeChannel.logoBugProfiles ?? null) : null;
+  let scopeConfirming = false;
+  function hasPlacement(id) {
+    if (id === 'logo-bug') return (getProfiles() || []).length > 0;
+    if (perChannelOverlay && id === perChannelOverlay.targetId) return (perChannelOverlay.getProfiles() || []).length > 0;
+    if (ownChannelProfiles(id)) return ownChannelProfiles(id).length > 0;
+    return ((((S.config.display || {}).overlayLayouts || {})[id]) || []).length > 0;
+  }
+  function channelOwn(id) {
+    if (id === 'logo-bug') {
+      const channel = channelNumber != null ? channels.getChannel(channelNumber) : null;
+      return !!(channel && channel.logoBugProfiles && getProfiles() === channel.logoBugProfiles);
+    }
+    return !!(perChannelOverlay && id === perChannelOverlay.targetId) || !!ownChannelProfiles(id);
+  }
+  // Whether the selected element can switch between this channel and every channel here.
+  const canSwitchScope = (id) => (id === 'logo-bug' ? !!scopeChannel : !!scopeCh && !(perChannelOverlay && id === perChannelOverlay.targetId));
+  function renderListAndScope() {
+    listItems.forEach(({ item, dot, tagEl }, id) => {
+      const active = id === activeTarget;
+      item.classList.toggle('active', active);
+      item.setAttribute('aria-current', active ? 'true' : 'false');
+      dot.classList.toggle('on', hasPlacement(id));
+      dot.title = hasPlacement(id) ? 'Placed by you' : '';
+      tagEl.textContent = channelOwn(id) ? `CH ${channelNumber}` : '';
+    });
+    inspectorTitle.textContent = shortOf(activeTarget).toUpperCase();
+    const switchable = canSwitchScope(activeTarget);
+    scopeSwitch.classList.toggle('hidden', !switchable);
+    scopePill.classList.toggle('hidden', switchable);
+    if (switchable) {
+      const own = channelOwn(activeTarget);
+      scopeThis.setAttribute('aria-pressed', String(own));
+      scopeAll.setAttribute('aria-pressed', String(!own));
+      scopeThis.classList.toggle('active', own);
+      scopeAll.classList.toggle('active', !own);
+      scopeAll.textContent = scopeConfirming ? 'DROP CH ' + channelNumber + '’S OWN?' : 'ALL CHANNELS';
+    }
+  }
+  function showHover(id) {
+    const element = id && id !== activeTarget ? document.getElementById(id) : null;
+    const box = element && element.offsetWidth ? boxOf(element) : null;
+    hoverBox.classList.toggle('hidden', !box);
+    if (box) Object.assign(hoverBox.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+  }
+  // This channel: the channel starts its own placement from the one it shows now.
+  scopeThis.addEventListener('click', () => {
+    if (activeTarget !== 'logo-bug') {
+      if (!canSwitchScope(activeTarget) || channelOwn(activeTarget)) return;
+      checkpoint(`scope${Date.now()}`);
+      // Placements the editor made up for the box (none saved there yet) move with the switch, so
+      // the box stays as it was; untouched ones are still dropped on save (pruneSeeded).
+      const seeded = seededByTarget.get(activeTarget) || new Set();
+      const boxNow = displayMode.overlayProfilesFor(activeTarget, null);
+      writeChannelProfiles(activeTarget, deepClone(boxNow));
+      if (seeded.size) {
+        const kept = boxNow.filter((profile) => !seeded.has(profile.id));
+        const layouts = { ...(S.config.display.overlayLayouts || {}) };
+        if (kept.length) layouts[activeTarget] = kept; else delete layouts[activeTarget];
+        S.config.display.overlayLayouts = layouts;
+      }
+      dirty = true;
+      scopeConfirming = false;
+      selectProfileForContext();
+      return;
+    }
+    if (!scopeChannel || channelOwn('logo-bug')) return;
+    checkpoint(`scope${Date.now()}`);
+    scopeChannel.logoBugProfiles = deepClone(getProfiles() || []);
+    commitInPlace({ type: 'channel.setFields', channel: scopeChannel.number, fields: { logoBugProfiles: scopeChannel.logoBugProfiles } }, { label: `CH ${scopeChannel.number}: own logo placement` });
+    dirty = true;
+    scopeConfirming = false;
+    selectProfileForContext();
+  });
+  // All channels: asks once (the channel's own placement is dropped), then follows the box.
+  scopeAll.addEventListener('click', () => {
+    if (activeTarget !== 'logo-bug') {
+      if (!canSwitchScope(activeTarget) || !channelOwn(activeTarget)) return;
+      if (!scopeConfirming) { scopeConfirming = true; renderListAndScope(); return; }
+      scopeConfirming = false;
+      checkpoint(`scope${Date.now()}`);
+      writeChannelProfiles(activeTarget, null);
+      dirty = true;
+      selectProfileForContext();
+      return;
+    }
+    if (!scopeChannel || !channelOwn('logo-bug')) return;
+    if (!scopeConfirming) { scopeConfirming = true; renderListAndScope(); return; }
+    scopeConfirming = false;
+    scopeChannel.logoBugProfiles = null;
+    commitInPlace({ type: 'channel.setFields', channel: scopeChannel.number, fields: { logoBugProfiles: null } }, { label: `CH ${scopeChannel.number}: follow the box logo placement` });
+    dirty = true;
+    selectProfileForContext();
+  });
   chipApply.addEventListener('click', () => closeEditor(true));
   undoButton.addEventListener('click', undo);
   redoButton.addEventListener('click', redo);
@@ -1331,6 +1540,11 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
       S.config.display.logoBugAutoAdjust = autoAdjustSnapshot;
       S.config.display.overlaySnapIncrement = snapIncrementSnapshot;
       S.config.display.overlayLayouts = overlayLayoutsSnapshot;
+      if (scopeCh) restoreChannelLayouts(channelLayoutsAtOpen);
+      if (scopeChannel && JSON.stringify(scopeChannel.logoBugProfiles ?? null) !== JSON.stringify(ownLogoAtOpen)) {
+        scopeChannel.logoBugProfiles = deepClone(ownLogoAtOpen);
+        commitInPlace({ type: 'channel.setFields', channel: scopeChannel.number, fields: { logoBugProfiles: scopeChannel.logoBugProfiles } }, { label: 'Cancel on-screen layout' });
+      }
       setProfiles(profileSnapshot.map((profile) => ({ ...profile })));
       displayMode.applyDisplayModeSettled();
     } else {
@@ -1345,6 +1559,14 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
         { type: 'settings.set', path: ['display', 'overlayLayouts'], value: S.config.display.overlayLayouts },
         { type: 'settings.set', path: ['displayMode'], value: S.config.displayMode },
       ], { label: 'Adjust on-screen layout' });
+      // The channel's own card, pop-up and ticker placements, when they changed.
+      if (scopeCh) {
+        const now = { overlayLayouts: scopeCh.overlayLayouts ?? null, tickerLayout: scopeCh.tickerLayout ?? null };
+        const fields = {};
+        if (JSON.stringify(now.overlayLayouts) !== JSON.stringify(channelLayoutsAtOpen.overlayLayouts)) fields.overlayLayouts = now.overlayLayouts ?? undefined;
+        if (!perChannelOverlay && JSON.stringify(now.tickerLayout) !== JSON.stringify(channelLayoutsAtOpen.tickerLayout)) fields.tickerLayout = now.tickerLayout;
+        if (Object.keys(fields).length) commitInPlace({ type: 'channel.setFields', channel: scopeCh.number, fields }, { label: `CH ${scopeCh.number}: on-screen layout` });
+      }
     }
     if (logoWasHidden) logo.classList.add('hidden');
     previewElements.forEach((_, id) => restorePreviewElement(id));
@@ -1376,7 +1598,7 @@ export async function openLiveLogoBugEditor({ getProfiles, setProfiles, onLiveCh
     if (event.key === 'h' || event.key === 'H') { event.preventDefault(); if (!event.repeat) setControlsHidden(!toolbar.classList.contains('is-collapsed')); return; }
     if (event.key === 'b' || event.key === 'B') { if (!event.repeat) setComparing(true); event.preventDefault(); return; }
     if (event.key === '[' || event.key === ']') {
-      const ids = [...targetLabels.keys()];
+      const ids = [...listItems.keys()];
       const next = ids[(ids.indexOf(activeTarget) + (event.key === ']' ? 1 : ids.length - 1)) % ids.length];
       event.preventDefault();
       chooseTarget(next);

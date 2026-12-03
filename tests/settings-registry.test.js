@@ -198,3 +198,70 @@ test('the companion catalogue holds only remote-editable settings, and values ar
   assert.deepEqual(coerceSettingValue(settingById('startup-channel'), '7'), { ok: true, value: 7 });
   assert.equal(coerceSettingValue(settingById('guide-theme'), '../evil').ok, false);
 });
+
+test('every setting on a carded page is on exactly one of its cards', async () => {
+  const { SETTINGS, cardsIn, cardedHomes, settingById } = await load();
+  assert.ok(cardedHomes().length >= 8, 'the Breaks pages and the four long pages have cards');
+  for (const home of cardedHomes()) {
+    const cards = cardsIn(home);
+    const ids = cards.map((c) => c.id);
+    assert.equal(new Set(ids).size, ids.length, `${home}: card ids are unique`);
+    const listed = cards.flatMap((c) => c.settings);
+    assert.equal(new Set(listed).size, listed.length, `${home}: no setting on two cards`);
+    cards.forEach((c) => assert.ok(c.label && c.settings.length, `${home}/${c.id}: a label and at least one setting`));
+    listed.forEach((id) => {
+      const e = settingById(id);
+      assert.ok(e, `${home}: ${id} is a setting`);
+      assert.equal(e.home, home, `${id} lives on ${home}`);
+    });
+    SETTINGS.filter((e) => e.home === home).forEach((e) => assert.ok(listed.includes(e.id), `${e.id} has a card on ${home}`));
+    cards.forEach((c) => c.settings.forEach((id) => assert.equal(settingById(id).card, c.id)));
+  }
+});
+
+test('overridesOn lists every channel and block that differs on a page', async () => {
+  const { overridesOn } = await load();
+  const config = {
+    channels: [
+      { number: 9, name: 'NINE', adVariety: 'off', blocks: [{ id: 'b1', name: 'Night', podMin: 3 }, { id: 'b2', name: 'Day' }] },
+      { number: 4, name: 'FOUR', podMax: 2, breakEdgeSeconds: 0, adIntervalMinutes: 20 },
+      { number: 7, name: 'SEVEN' },
+    ],
+  };
+  assert.deepEqual(overridesOn('programming/presets', config), [
+    { channel: 4, name: 'FOUR', block: null, settings: ['commercials-interval', 'commercials-pod-max', 'commercials-break-edge'] },
+    { channel: 9, name: 'NINE', block: null, settings: ['commercials-ad-variety'] },
+    { channel: 9, name: 'NINE', block: { id: 'b1', name: 'Night' }, settings: ['commercials-pod-min'] },
+  ]);
+  assert.deepEqual(overridesOn('programming/stationbreaks', { channels: [{ number: 5, stationIdCadence: { enabled: 'off' }, stationIdAuto: { style: 'card' } }] })[0].settings,
+    ['stationid-enabled', 'stationid-auto-style']);
+  assert.deepEqual(overridesOn('display/picture', config), [], 'a page with no overrides');
+  assert.deepEqual(overridesOn('programming/presets', {}), []);
+});
+
+test('every card has its panel on its page, holding its static rows', async () => {
+  const { cardedHomes, cardsIn } = await load();
+  for (const home of cardedHomes()) {
+    const [tab, sub] = home.split('/');
+    if (!sub) continue; // a channel- or block-only card (no box-wide page)
+    const tabAt = html.indexOf(`data-tab-panel="${tab}"`);
+    const subAt = html.indexOf(`data-subtab-panel="${sub}"`, tabAt);
+    assert.ok(tabAt >= 0 && subAt >= 0, `${home} is a page`);
+    const pageStart = html.lastIndexOf('<div', subAt);
+    const page = html.slice(pageStart, blockEnd(pageStart));
+    for (const card of cardsIn(home)) {
+      const at = page.indexOf(`data-card="${card.id}"`);
+      assert.ok(at >= 0, `${home}: a panel for card ${card.id}`);
+      const panelStart = page.lastIndexOf('<div class="panel', at);
+      const panelHtml = page.slice(panelStart, (() => {
+        const re = /<div\b|<\/div>/g; re.lastIndex = panelStart; let depth = 0; let m;
+        while ((m = re.exec(page))) { depth += m[0] === '</div>' ? -1 : 1; if (depth === 0) return m.index + 6; }
+        return page.length;
+      })());
+      for (const id of card.settings) {
+        if (!page.includes(`data-setting="${id}"`)) continue; // rendered by script into the card
+        assert.ok(panelHtml.includes(`data-setting="${id}"`), `${id} sits in the ${card.id} card on ${home}`);
+      }
+    }
+  }
+});

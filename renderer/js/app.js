@@ -4,7 +4,7 @@ import { runConfigMigrations } from './core/config-schema.js';
 import { randomInterstitialId, getDisplayTitle, settingNumber, isBackgroundOwner } from './core/util.js';
 import {
   setupScreen, tvScreen, player, staticCanvas, crtContainer, crtToggleFlash, guideGrid, guideSearchEl,
-  channelEntryEl, stationIdBarEl, triviaCardEl, channelFilterEl, shortcutsOverlayEl, detailsOverlayEl,
+  channelEntryEl, triviaCardEl, channelFilterEl, shortcutsOverlayEl, detailsOverlayEl,
   previewBannerEl, pluginChannelContainerEl, viewerLiveLinkEl,
   migrationToastEl, migrationToastTextEl, migrationToastDismissBtn,
 } from './core/dom.js';
@@ -85,6 +85,7 @@ import { initLibrarySync } from './library/sync.js';
 import {
   renderChannelList, renderCommercialsPanel, renderPreemptionWindowsEditor, renderStandbyPanel, renderSettingsPanels, resetSetupTabs,
 } from './setup/index.js';
+import { STATION_IDENT_PREVIEW_ID, hideStationId, previewStationIdOnTv } from './playback/station-ident.js';
 
 window.addEventListener('error', (e) => {
   console.error('[UNCAUGHT RENDERER ERROR]', e.message, e.filename, e.lineno, e.colno, e.error);
@@ -516,6 +517,9 @@ export function handleKey(e) {
         },
         onLiveChange: () => applyLogoBugPlacement(ch),
         channelNumber: ch.number,
+        // getProfiles/setProfiles above follow the channel's own placement when it has one,
+        // so the editor can offer "This channel / All channels" for the logo.
+        logoScope: true,
       }));
       break;
     }
@@ -609,7 +613,10 @@ export async function previewOnTv({ channel, atMs, banner = '', interstitialId =
     previewBannerEl.textContent = banner;
     previewBannerEl.classList.remove('hidden');
   }
-  if (interstitialId) {
+  if (interstitialId === STATION_IDENT_PREVIEW_ID) {
+    const ch = (S.config.channels || []).find((c) => c.number === channel);
+    if (ch) previewStationIdOnTv(ch);
+  } else if (interstitialId) {
     const ch = (S.config.channels || []).find((c) => c.number === channel);
     const entry = ((S.config.interstitials && S.config.interstitials.pool) || []).find((item) => item.id === interstitialId);
     if (ch && entry) {
@@ -1117,7 +1124,7 @@ export async function showSetupScreen() {
   cancelAllScheduledInterrupts();
   resetActiveBreakState();
   triviaCardEl.classList.add('hidden');
-  stationIdBarEl.classList.remove('show');
+  hideStationId();
   crtToggleFlash.classList.remove('show');
   cancelAllInterrupts();
   cancelUpNextBar();

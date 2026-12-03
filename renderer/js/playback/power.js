@@ -6,7 +6,7 @@ import { getChannel } from '../core/channels.js';
 import { computeSourcePosition, getChannelSchedule, resolveActiveSource } from '../core/schedule.js';
 import {
   channelEntryEl, creditsSqueezeVideoEl, crtContainer, crtPreviewEl, crtToggleFlash, guideGrid, guideMuteEl, guideOverlay, hintBarEl, logoBugEl, player,
-  screenCrtOverlayEl, shortcutsOverlayEl, stationIdBarEl, fitSlotCardEl, triviaCardEl, tvBezelEl, tvScreen,
+  screenCrtOverlayEl, shortcutsOverlayEl, fitSlotCardEl, triviaCardEl, tvBezelEl, tvScreen,
   vhsTimestampEl, volumeBarFillEl, volumeIndicatorEl,
 } from '../core/dom.js';
 import { tuneToChannel } from './core.js';
@@ -22,6 +22,7 @@ import { Toast } from '../ui/toast.js';
 import { levelerGain } from './leveler.js';
 import { currentBakedCrop, currentPictureCrop } from './bars.js';
 import { shutsDownPcWithBox, startPcShutdown } from './pc-power.js';
+import { hideStationId } from './station-ident.js';
 
 // Three layers multiply together: the master volume (0-1, the existing +/-
 // keys), a per-channel override (ch.volume, null = inherit 1x — for a
@@ -107,7 +108,7 @@ export function pushRemoteState() {
     // When the show comes back (wall clock, for the phone's countdown): only
     // for a break the show pauses for, since an overlaid one has no fixed end.
     breakEndsAtMs: remoteBreakEnd(ch),
-    // BREAKS › CADENCE & PRESETS › Skipping a break, so the phone offers SKIP
+    // BREAKS › AD BREAKS › Skipping a break, so the phone offers SKIP
     // only where Q would work.
     skipBreaks: (S.config.commercials && S.config.commercials.skipBreaks) || 'always',
     // The outcome of the last settings patch the companion sent (see
@@ -136,7 +137,7 @@ export function applyVolume() {
     : (typeof S.config.contentVolume === 'number' ? S.config.contentVolume : 1);
   // A photo slideshow's own music volume, only while its music is on the player.
   const musicMult = S.slideshowMusicPath && S.slideshowMusicGain != null ? S.slideshowMusicGain : 1;
-  player.volume = Math.min(1, Math.max(0, master * chMult * kindMult * musicMult * levelerGain() * (S.tuneFadeGain == null ? 1 : S.tuneFadeGain) * (S.sleepFadeGain == null ? 1 : S.sleepFadeGain) * (S.creditsDuckGain == null ? 1 : S.creditsDuckGain)));
+  player.volume = Math.min(1, Math.max(0, master * chMult * kindMult * musicMult * levelerGain() * (S.tuneFadeGain == null ? 1 : S.tuneFadeGain) * (S.sleepFadeGain == null ? 1 : S.sleepFadeGain) * (S.creditsDuckGain == null ? 1 : S.creditsDuckGain) * (S.stationIdDuckGain == null ? 1 : S.stationIdDuckGain)));
 
   // Credits-squeeze video mode (playback.js's startCreditsSpeedup) plays a
   // real upNext-pool promo with its own audio while #player is force-muted
@@ -1122,7 +1123,7 @@ export function powerOff({ reason = 'user' } = {}) {
   triviaCardEl.classList.add('hidden');
   fitSlotCardEl.classList.add('hidden');
   clearTimeout(S.fitRateTimer);
-  stationIdBarEl.classList.remove('show');
+  hideStationId();
   crtToggleFlash.classList.remove('show');
   cancelUpNextBar();
   resetCreditsSpeedup();

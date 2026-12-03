@@ -113,12 +113,13 @@ const out = await page.evaluate(async () => {
     r.adsLabel = st.undoLabel();
   }
 
-  // --- credits speedup on the channel ---
+  // --- credits speedup on the channel (BREAKS › END CREDITS, an override row) ---
+  const cards = await import('app://bundle/renderer/js/setup/break-cards.js');
   const creditsHost = document.createElement('div');
-  panels.buildCreditsSpeedupPanel(ch, creditsHost);
-  const creditsBox = creditsHost.querySelector('input[type=checkbox]');
-  if (creditsBox) {
-    creditsBox.checked = !creditsBox.checked; fire(creditsBox, 'change');
+  cards.buildCardRows(creditsHost, ch, 'programming/credits');
+  const creditsSel = creditsHost.querySelector(`#channel-credits-speedup-enabled-${ch.number}`);
+  if (creditsSel) {
+    creditsSel.value = creditsSel.value === 'true' ? 'false' : 'true'; fire(creditsSel, 'change');
     r.creditsLabel = st.undoLabel();
   }
 

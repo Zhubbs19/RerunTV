@@ -23,11 +23,10 @@
 // finale) is the block's own business and is played through schedule.js's
 // sourceFromBlock, so the rules only decide ORDER and WHEN. Pure: no DOM, and
 // every instant is a parameter.
-import { applyBreakPlan, effectiveContentTags } from './interstitials.js';
-import { applyFit } from './fit.js';
+import { effectiveContentTags } from './interstitials.js';
 import {
   channelDefaultCommercials, flowCommercials, hourInRange, isWithinBroadcastHours, ownerInstant, resolveActiveCommercials,
-  resolveActiveSource, sourceFromBlock,
+  resolveActiveSource, sourceFromBlock, finishSource,
 } from './schedule.js';
 import { addDays } from './schedule-query.js';
 
@@ -207,8 +206,8 @@ function findBlock(ch, id) {
  * @returns {object} The content source ({ files, anchor, key, block }).
  */
 export function rulesSource(ch, programming, atMs) {
-  // The same last step resolveActiveSource takes: fit to time slots, else the break plan.
-  const airs = (source) => applyBreakPlan(ch, applyFit(ch, source));
+  // The same last steps resolveActiveSource takes: play order, block start, fit, else the break plan.
+  const airs = (source) => finishSource(ch, source, atMs);
   for (const rule of programming.rules) {
     if (!rule.play || !matchesWhen(rule.when, atMs)) continue;
     if (rule.play.lineup) return airs({ files: ch.files, anchor: ch.anchor, key: -1, block: null });

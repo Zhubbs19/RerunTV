@@ -12,7 +12,6 @@ import {
 } from '../core/dom.js';
 import { attachSliderReadout, ownerFieldsCommand } from './util.js';
 import { S, commitInPlace, dispatch, viewNow } from '../core/state.js';
-import { shuffleArray } from '../core/util.js';
 import { multiSelectFocus, selectedChannels } from './channel-selection.js';
 import { renderChannelList } from './channels.js';
 import { filteredSetupChannels, sortedForSetup } from './channel-list-helpers.js';
@@ -93,16 +92,17 @@ async function setFavoriteOnSelected(value) {
 }
 bulkFavoriteOnBtn.addEventListener('click', () => setFavoriteOnSelected(true));
 bulkFavoriteOffBtn.addEventListener('click', () => setFavoriteOnSelected(false));
+// SHUFFLE ON/OFF sets the selected channels' Play order (core/play-order.js) to shuffled or as listed.
 bulkShuffleOnBtn.addEventListener('click', () => {
   const targets = selectedChannels();
-  targets.forEach((c) => { c.shuffle = true; if (c.files.length > 1) shuffleArray(c.files); });
-  if (targets.length) commitInPlace(targets.map((c) => ownerFieldsCommand(c, ['shuffle', 'files'])), { label: `Shuffle ${targets.length} channel${targets.length === 1 ? '' : 's'}` });
+  targets.forEach((c) => { c.playOrder = 'shuffle'; });
+  if (targets.length) commitInPlace(targets.map((c) => ownerFieldsCommand(c, ['playOrder'])), { label: `Shuffle ${targets.length} channel${targets.length === 1 ? '' : 's'}` });
   renderChannelList();
 });
 bulkShuffleOffBtn.addEventListener('click', () => {
   const targets = selectedChannels();
-  targets.forEach((c) => { c.shuffle = false; });
-  if (targets.length) commitInPlace(targets.map((c) => ownerFieldsCommand(c, ['shuffle'])), { label: `Unshuffle ${targets.length} channel${targets.length === 1 ? '' : 's'}` });
+  targets.forEach((c) => { delete c.playOrder; });
+  if (targets.length) commitInPlace(targets.map((c) => ownerFieldsCommand(c, ['playOrder'])), { label: `Unshuffle ${targets.length} channel${targets.length === 1 ? '' : 's'}` });
   renderChannelList();
 });
 bulkRatingApplyBtn.addEventListener('click', () => {

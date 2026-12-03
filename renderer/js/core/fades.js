@@ -1,22 +1,26 @@
 // Lining breaks up with the fades to black a file was found to have
 // (file.breakMarks, from main/media/breakdetect.js). Pure apart from reading
-// the switch: PROGRAMMING › CADENCE & PRESETS › "Line up mid-show breaks with
+// the switch: BREAKS › AD BREAKS › "Line up mid-show breaks with
 // fades". The marks are part of config, so anything built on these stays a
 // pure function of (channel, timestamp). interstitials.js midSlots is the
 // caller for a channel's own cadence.
+
+import { settingFor } from './settings-registry.js';
 
 // Two breaks closer than this aren't two act breaks.
 const MIN_SNAPPED_GAP_MS = 60000;
 
 /**
  * How far a break may move to reach a fade, in ms; 0 while the switch is off.
+ * A channel or block can set both for itself (BREAKS › AD BREAKS): block, then channel, then box.
  * @param {object} config The app config; reads `config.commercials`.
+ * @param {{ch: ?object, block: ?object}} [where] The channel and block airing.
  * @returns {number} The snap window in ms (minutes capped at 15, default 3).
  */
-export function fadeSnapWindowMs(config) {
-  const c = (config && config.commercials) || {};
-  if (!c.snapToFades) return 0;
-  const minutes = Number(c.snapWindowMinutes);
+export function fadeSnapWindowMs(config, where) {
+  const at = { ch: (where && where.ch) || null, block: (where && where.block) || null, config: config || {} };
+  if (!settingFor('commercials-snap-fades', at)) return 0;
+  const minutes = Number(settingFor('commercials-snap-window', at));
   return (Number.isFinite(minutes) && minutes > 0 ? Math.min(minutes, 15) : 3) * 60000;
 }
 

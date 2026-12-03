@@ -320,7 +320,8 @@ the guide also scrolls backward into the past.
 - **Up-next banner** ~45s before a program ends
 - **Channel logo bug** in the corner, like a network watermark
 - **Live overlay layout editor** — drag and anchor the logo and viewer cards over the
-  running channel, resize with handles, and optionally snap to 1–10% grid increments
+  running channel, resize with handles, and optionally snap to 1–10% grid increments;
+  a side panel lists every element by group and shows which ones you've placed
 - **Theme-scoped guide genre colors** — opt-in palettes for movie, news, sports, kids, and
   any custom taxonomy genre; selected programs keep the theme's own focus treatment
 - **Animated hint bar** — optional slide-up/slide-down transitions with independently

@@ -412,6 +412,20 @@ export function resetCreditsSpeedup() {
 }
 
 /**
+ * The schedule block airing on a channel at the viewed time (its own END CREDITS
+ * and FIT TO TIME SLOTS settings apply), or null.
+ * @param {object} ch The channel config.
+ * @returns {?object} The block, or null.
+ */
+function airingBlock(ch) {
+  try {
+    return resolveActiveSource(ch, viewNow()).block || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
  * Old syndicated stations routinely fast-forwarded a movie's end credits to
  * hit a hard time slot. `leadS` (seconds-before-file-end where credits
  * begin) resolves per-file first (file.creditsLeadS — 0 explicitly opts a
@@ -430,7 +444,7 @@ export function scheduleCreditsSpeedup(ch, pos) {
   // Which files, how fast and from where (core/fit.js). Shared with the break
   // plan, which puts the same speed-up in the schedule when shows pause for
   // breaks; that case runs through scheduleFitCredits instead.
-  const speedup = creditsSpeedupFor(ch, file);
+  const speedup = creditsSpeedupFor(ch, file, airingBlock(ch));
   if (!speedup) return;
   const { leadS, rate } = speedup;
   const remainingMs = (file.duration - pos.offset) * 1000;
@@ -512,7 +526,7 @@ export function startCreditsSpeedup(ch, file, rate, leadS, opts) {
   S.creditsSpeedupFit = !!(opts && opts.fit);
   // Credits sound (END CREDITS / FIT TO TIME SLOTS, core/fit.js creditsAudioFor).
   // A video up-next promo has its own sound, so the program is muted under it.
-  const audio = ch.creditsSpeedup && ch.creditsSpeedup.squeezeMode === 'video' ? 'mute' : creditsAudioFor(ch);
+  const audio = ch.creditsSpeedup && ch.creditsSpeedup.squeezeMode === 'video' ? 'mute' : creditsAudioFor(ch, airingBlock(ch));
   if (audio === 'mute') player.muted = true;
   if (audio === 'lower') S.creditsDuckGain = CREDITS_DUCK_GAIN;
   player.playbackRate = rate;

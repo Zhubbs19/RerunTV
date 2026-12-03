@@ -7,6 +7,7 @@ import { S } from '../core/state.js';
 import { SettingRow } from '../ui/field.js';
 import { boxValue, overrideValue, readPath, settingFor, toOverride } from '../core/settings-registry.js';
 import { commitOwnerFields } from './util.js';
+import { normalizeHexColor } from '../core/station-ident.js';
 
 /**
  * How a setting's value reads in an "inherited" label.
@@ -55,9 +56,10 @@ function writeOverride(owner, key, value) {
  */
 export function OverrideRow(entry, owner, { level = 'channel', channel = null, onChange } = {}) {
   const key = entry.override[level];
+  // A setting with no box-wide value (a channel's END CREDITS) falls back to its own default.
   const inherited = level === 'block'
     ? `Channel setting (${displayValue(entry, settingFor(entry, { ch: channel, config: S.config }))})`
-    : `Box default (${displayValue(entry, boxValue(entry, S.config))})`;
+    : `${entry.path ? 'Box default' : 'Default'} (${displayValue(entry, boxValue(entry, S.config))})`;
   const own = overrideValue(entry, owner, level);
   const id = `${level}-${entry.id}-${level === 'block' ? owner.id : owner.number}`;
   let control;
@@ -78,6 +80,19 @@ export function OverrideRow(entry, owner, { level = 'channel', channel = null, o
       if (!Number.isFinite(n)) return undefined;
       return Math.min(r.max ?? Infinity, Math.max(r.min ?? -Infinity, n)) * scale;
     };
+  } else if (entry.type === 'text') {
+    // Blank follows the level above; a colour must be a hex colour or it is not saved.
+    control = document.createElement('input');
+    control.type = 'text';
+    control.placeholder = inherited;
+    control.value = own == null ? '' : String(own);
+    if (entry.format === 'color') control.spellcheck = false;
+    read = () => {
+      const text = control.value.trim();
+      if (!text) return undefined;
+      if (entry.format !== 'color') return control.value;
+      return normalizeHexColor(text) || undefined;
+    };
   } else {
     control = document.createElement('select');
     control.appendChild(new Option(inherited, ''));
@@ -96,6 +111,7 @@ export function OverrideRow(entry, owner, { level = 'channel', channel = null, o
     const value = read();
     writeOverride(owner, key, value === undefined ? undefined : toOverride(entry, value));
     if (entry.type === 'number') control.value = value === undefined ? '' : String(value / (entry.scale || 1));
+    if (entry.type === 'text') control.value = value === undefined ? '' : String(value);
     commitOwnerFields(owner, [key[0]]);
     if (onChange) onChange(value);
   });

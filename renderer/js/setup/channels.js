@@ -4,6 +4,8 @@
 // setup-schedule.js), and the box-wide config export/import/done buttons.
 import { buildChannelPackage } from '../library/channel-package.js';
 import { buildProgramFitChannelPanel } from './program-fit.js';
+import { buildCardRows, buildCreditsExtras, onlyChanged, onlyChangedFilter } from './break-cards.js';
+import { buildStationIdChannelPanel } from './station-ident.js';
 import { CHANNEL_ASPECT_OPTIONS } from '../playback/power.js';
 import { templateFromChannel } from '../library/channel-builder.js';
 import { confirmDialog, alertDialog, promptDialog } from './dialogs.js';
@@ -15,7 +17,7 @@ import {
 import { channelFilterEl, channelListEl, channelListPaneEl, subChannelsEnabledEl } from '../core/dom.js';
 import { CHANNEL_DISPLAY_ASPECT_OPTIONS, CHANNEL_RESOLUTION_OPTIONS } from '../display/mode.js';
 import {
-  buildChannelAdsPanel, buildChannelIdentityPanel, buildCreditsSpeedupPanel,
+  buildChannelAdsPanel, buildChannelIdentityPanel,
   buildDynamicOverlaysPanel, buildFoldersPanel, buildLogoBugPanel, buildTickerLayoutPanel, buildTitlesPanel,
 } from './panels.js';
 import { buildUnifiedSchedulePanel } from './schedule.js';
@@ -27,7 +29,7 @@ import {
 } from './util.js';
 import { computeLivePosition } from '../core/schedule.js';
 import { BADGE_COLORS, S, dispatch, commitConfigPatch } from '../core/state.js';
-import { getDisplayTitle, shuffleArray, randomInterstitialId, deepClone } from '../core/util.js';
+import { getDisplayTitle, randomInterstitialId, deepClone } from '../core/util.js';
 import { isSlideshowFile } from '../core/slideshow.js';
 import { CALL_LETTERS_MAX, abbreviateChannelName } from '../guide/model.js';
 import {
@@ -189,6 +191,28 @@ function sectionedPage(parts) {
     pageEl.appendChild(section);
     build(ch, body);
   });
+}
+
+/**
+ * A channel's BREAKS tab (docs/design/18 §3.5): the same pages as the Breaks section, in the same
+ * order and cards (Ad breaks, Station breaks, End credits, Fit to time slots), and a switch that
+ * shows only what this channel changes.
+ * @param {object} ch The channel config.
+ * @param {HTMLElement} pageEl The tab's page.
+ */
+function buildChannelBreaksPage(ch, pageEl) {
+  const draw = () => {
+    pageEl.replaceChildren();
+    const filter = onlyChanged();
+    pageEl.appendChild(onlyChangedFilter('channel', draw));
+    sectionedPage([
+      ['ads', 'AD BREAKS', (c, body) => buildChannelAdsPanel(c, body, { filter })],
+      ['stationid', 'STATION BREAKS', (c, body) => buildStationIdChannelPanel(c, body, { filter })],
+      ['credits', 'END CREDITS', (c, body) => buildCardRows(body, c, 'programming/credits', { filter, extras: { 'speed-up': buildCreditsExtras(c, draw) } })],
+      ['fit', 'FIT TO TIME SLOTS', (c, body) => buildProgramFitChannelPanel(c, body, { filter })],
+    ])(ch, pageEl);
+  };
+  draw();
 }
 
 /**
@@ -405,6 +429,8 @@ export function renderChannelList() {
           label: ch.files.length ? `CONTENT (${ch.files.length})` : 'CONTENT',
           build: sectionedPage([
             ['folders', ch.folders.length ? `FOLDERS (${ch.folders.length})` : 'FOLDERS', buildFoldersPanel],
+            // What order the shows play in and when the lineup starts over (core/play-order.js).
+            ['order', 'ORDER', (c, body) => buildCardRows(body, c, 'channels/')],
             ...(ch.files.length ? [['titles', 'TITLES', buildTitlesPanel]] : []),
           ]),
         },
@@ -423,11 +449,7 @@ export function renderChannelList() {
         {
           id: 'breaks',
           label: (ch.creditsSpeedup && ch.creditsSpeedup.enabled) || (ch.programFit && ch.programFit.mode) ? 'BREAKS ✓' : 'BREAKS',
-          build: sectionedPage([
-            ['ads', 'ADS', (c, body) => buildChannelAdsPanel(c, body)],
-            ['credits', 'END CREDITS', buildCreditsSpeedupPanel],
-            ['fit', 'FIT TO TIME SLOTS', buildProgramFitChannelPanel],
-          ]),
+          build: buildChannelBreaksPage,
         },
         { id: 'advanced', label: 'PLAYBACK', build: (c, p) => p.appendChild(advancedOptions) },
       ];
@@ -599,26 +621,6 @@ export function renderChannelList() {
         nowLine.textContent = pos && pos.file ? `NOW: ${getDisplayTitle(pos.file)}` : 'NOW: —';
       }
 
-      const shuffleLabel = document.createElement('label');
-      shuffleLabel.className = 'shuffle-toggle';
-      const shuffleCheckbox = document.createElement('input');
-      shuffleCheckbox.type = 'checkbox';
-      shuffleCheckbox.checked = !!ch.shuffle;
-      shuffleCheckbox.addEventListener('change', () => {
-        // Only actually reshuffle on a real off->on transition — this used
-        // to run shuffleArray any time the box read `checked: true` on
-        // 'change', including a channel that already had shuffle on (e.g. a
-        // re-render's checkbox re-synced against a since-unrelated event).
-        // Real, permanent data loss already happened from this exact
-        // pattern once before (see the CDP-testing gotcha memory) —
-        // guarding on the previous value costs nothing and makes it safe.
-        const wasOn = !!ch.shuffle;
-        ch.shuffle = shuffleCheckbox.checked;
-        if (ch.shuffle && !wasOn && ch.files.length > 1) shuffleArray(ch.files);
-        commitOwnerFields(ch, ch.shuffle && !wasOn ? ['shuffle', 'files'] : ['shuffle']);
-      });
-      shuffleLabel.appendChild(shuffleCheckbox);
-      shuffleLabel.appendChild(document.createTextNode('SHUFFLE ORDER'));
 
       const favoriteLabel = document.createElement('label');
       favoriteLabel.className = 'shuffle-toggle';
@@ -1040,7 +1042,7 @@ export function renderChannelList() {
 
       optionGroup(overviewOptions, 'LINEUP', [
         fieldRow(colorLabel, swatches),
-        toggleRow(shuffleLabel), toggleRow(favoriteLabel), toggleRow(quickAccessLabel),
+        toggleRow(favoriteLabel), toggleRow(quickAccessLabel),
         toggleRow(notSubscribedLabel), toggleRow(hiddenLabel),
       ]);
       optionGroup(overviewOptions, 'CONTENT TAGS', [buildChannelContentTags(ch)]);

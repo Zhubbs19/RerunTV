@@ -63,6 +63,18 @@ export default function BreaksPage() {
       </section>
 
       <section>
+        <h2>Generated station IDs, bumpers and network promos</h2>
+        <p>A channel with no station ID of its own in the pool gets one made for it at every station ID slot, from its name, number, call letters, city of license and logo. Choose how it looks under <span className="menu-path">Setup › Breaks › Station breaks</span>, with a live preview beside the settings, or start from a period look: <strong>Retro cable box</strong>, a converter's <strong>channel readout</strong>, a <strong>public-access character generator</strong> page, an <strong>'80s local station</strong>, a <strong>'90s cable network</strong>, <strong>neon late night</strong> or a <strong>modern network</strong> lower third.</p>
+        <ul>
+          <li><strong>Style:</strong> the plain "You're watching" bar, a lower third or channel readout over the show, a card over a dimmed picture, a full-screen ident, a blue cable box page, a character generator page, or a different one each time, at every slot or only some of them.</li>
+          <li><strong>Look:</strong> a dozen backgrounds (stripes, sunburst, neon grid, starfield, colour bars, cable box blue, your own picture...), panel shape, opacity and trim, scan lines, VHS tracking, film grain and other picture effects, nine kinds of lettering with shadow, outline, glow, 3-D or chrome, and colours from the channel, the theme, your own or a different pair each time.</li>
+          <li><strong>Words:</strong> your own main line, slogans (several, to rotate), a legal-ID small print line, the time and what's on next.</li>
+          <li><strong>Motion and sound:</strong> twelve ways in and six ways out at three speeds, a slow push and pulse while it's up, and a choice of jingles (or your own file), with the show's sound turned down or off under a covering ident.</li>
+        </ul>
+        <p>The show keeps running underneath a station ID, so nothing in the schedule moves. <strong>Generated bump-ins and bump-outs</strong> ("We'll be right back", "Now back to...") and <strong>network promos</strong> (a headline, what's coming up and when, and an end card) go inside the ad breaks instead, where the show is already paused, so they take real time like any spot. A channel can change any of it on its <span className="menu-path">Breaks › Station ID</span> and <span className="menu-path">Ads</span> pages, and a schedule block, a marathon say, can have its own. The lower third and channel readout can be placed anywhere in the live layout editor (<kbd>O</kbd>).</p>
+      </section>
+
+      <section>
         <h2>Skip a break, or inspect one</h2>
         <p>Press <kbd>Q</kbd> (the blue button on a remote) to skip the break you're in. Like a DVR skipping ads, it moves you ahead to where the break ends and the show comes back. You choose whether <kbd>Q</kbd> works always, only in the time machine, or never. In the time machine, <kbd>\</kbd> jumps to a few seconds before a break ends, so you can check the cut back without sitting through the ads. In setup, <span className="menu-path">Air check</span> is a console that shows, for any channel and time, which source, block, show position and break policy the schedule resolves to and why, with the eligible pool entries and buttons to step to the previous or next boundary. <span className="menu-path">Force on TV</span> previews one entry without changing the real schedule.</p>
       </section>
@@ -70,9 +82,10 @@ export default function BreaksPage() {
       <section className="where">
         <h2>Where to find it</h2>
         <ul>
-          <li>Cadence, pausing, ad variety, fades and presets: <span className="menu-path">Setup › Breaks › Cadence &amp; presets</span>.</li>
+          <li>How often breaks come, how long they run (a count, or about a length), a cap on ad minutes per hour, the first break no earlier than a few minutes in, where they go and which ads fill them: <span className="menu-path">Setup › Breaks › Ad breaks</span>. An ad can air only in a season (between two dates, or from a holiday) from its entry in the pool. Named break patterns: <span className="menu-path">Setup › Breaks › Presets</span>.</li>
           <li>End credits, fitting to time slots, station breaks, flows and the pool: their own pages under <span className="menu-path">Setup › Breaks</span>.</li>
-          <li>A channel's own breaks, ad interval, end credits and time-slot fitting: the channel's <span className="menu-path">Breaks</span> page.</li>
+          <li>A channel's own values for any of these: the channel's <span className="menu-path">Breaks</span> page, with the same pages and cards. A schedule block's own: its <span className="menu-path">Settings</span> button.</li>
+          <li>Which channels and blocks set their own values: the line under each Breaks page's title.</li>
           <li>On a remote: <span className="menu-path">Setup › Breaks</span> in the TV menu.</li>
         </ul>
       </section>

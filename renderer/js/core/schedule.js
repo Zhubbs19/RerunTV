@@ -3,6 +3,8 @@ import { applyFit, mapFitAir } from './fit.js';
 // A cycle (interstitials.js imports this file): applyBreakPlan is only called,
 // never read at module load, so either file can load first.
 import { applyBreakPlan } from './interstitials.js';
+import { applyPlayOrder, restartHourFor } from './play-order.js';
+import { settingFor } from './settings-registry.js';
 
 const DAY_MS = 86400000;
 const DAILY_SAFETY_CAP = 400;
@@ -83,17 +85,72 @@ export function thanksgivingDay(year) {
 }
 
 /**
- * A dateRange trigger with `startRule: 'thanksgiving'` starts on Thanksgiving of
- * atMs's year instead of on its own startMonth/startDay (which only hold the date
- * to show when no year is in play). Everything that reads a trigger's start date
- * goes through this so the rule is honoured the same way everywhere.
+ * The day of the month of the nth `weekday` (0 = Sunday) in a month, or the last one for n = -1.
+ * @param {number} year The full year.
+ * @param {number} month The month, 1-12.
+ * @param {number} weekday 0 (Sunday) to 6.
+ * @param {number} n 1 for the first, 2 for the second, ..., -1 for the last.
+ * @returns {number} The day of the month.
+ */
+export function nthWeekday(year, month, weekday, n) {
+  if (n > 0) {
+    const first = 1 + ((weekday - new Date(year, month - 1, 1).getDay() + 7) % 7);
+    return first + (n - 1) * 7;
+  }
+  const lastDate = new Date(year, month, 0).getDate();
+  const lastDay = new Date(year, month - 1, lastDate).getDay();
+  return lastDate - ((lastDay - weekday + 7) % 7);
+}
+
+/**
+ * Easter Sunday (Western), by the anonymous Gregorian algorithm.
+ * @param {number} year The full year.
+ * @returns {{month: number, day: number}} The date.
+ */
+export function easterDate(year) {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  return { month, day: ((h + l - 7 * m + 114) % 31) + 1 };
+}
+
+// Start dates that move from year to year (a dateRange trigger's `startRule`).
+// Each returns { month, day } for a year.
+export const START_RULES = {
+  thanksgiving: { label: 'Thanksgiving', date: (y) => ({ month: 11, day: thanksgivingDay(y) }) },
+  easter: { label: 'Easter Sunday', date: (y) => easterDate(y) },
+  mothersDay: { label: 'Mother’s Day', date: (y) => ({ month: 5, day: nthWeekday(y, 5, 0, 2) }) },
+  memorialDay: { label: 'Memorial Day', date: (y) => ({ month: 5, day: nthWeekday(y, 5, 1, -1) }) },
+  fathersDay: { label: 'Father’s Day', date: (y) => ({ month: 6, day: nthWeekday(y, 6, 0, 3) }) },
+  laborDay: { label: 'Labor Day', date: (y) => ({ month: 9, day: nthWeekday(y, 9, 1, 1) }) },
+  superBowl: { label: 'Super Bowl Sunday (second Sunday of February)', date: (y) => ({ month: 2, day: nthWeekday(y, 2, 0, 2) }) },
+};
+
+/**
+ * A dateRange trigger with a `startRule` (START_RULES: Thanksgiving, Easter, ...)
+ * starts on that day of atMs's year instead of on its own startMonth/startDay
+ * (which only hold the date to show when no year is in play). Everything that
+ * reads a trigger's start date goes through this so the rule is honoured the
+ * same way everywhere.
  * @param {object} t The dateRange trigger.
  * @param {number} atMs The instant, in ms since the epoch.
- * @returns {object} The trigger, or a copy with its start moved to Thanksgiving.
+ * @returns {object} The trigger, or a copy with its start moved to the rule's date.
  */
 export function effectiveTrigger(t, atMs) {
-  if (!t || t.startRule !== 'thanksgiving') return t;
-  return { ...t, startMonth: 11, startDay: thanksgivingDay(new Date(atMs).getFullYear()) };
+  const rule = t && t.startRule && START_RULES[t.startRule];
+  if (!rule) return t;
+  const { month, day } = rule.date(new Date(atMs).getFullYear());
+  return { ...t, startMonth: month, startDay: day };
 }
 
 /**
@@ -179,7 +236,7 @@ export function matchesTrigger(atMs, block) {
 export function matchingBlocks(ch, atMs) {
   return (ch.blocks || [])
     .map((b, idx) => ({ b, idx }))
-    .filter(({ b }) => b.files && b.files.length > 0 && matchesTrigger(atMs, b))
+    .filter(({ b }) => ((b.files && b.files.length > 0) || b.simulcast != null) && matchesTrigger(atMs, b))
     .sort((x, y) => (y.b.priority || 0) - (x.b.priority || 0) || x.idx - y.idx)
     .map(({ b }) => b);
 }
@@ -505,6 +562,125 @@ function resolveWeeklyOccurrenceSource(block, atMs) {
 }
 
 /**
+ * How many days from `fromDay` (inclusive) to `toDay` (exclusive) fall on one of `days`
+ * (0 = Sunday; empty means every day). Both are local midnights.
+ * @param {number} fromDay Local midnight, in ms.
+ * @param {number} toDay Local midnight, in ms.
+ * @param {?number[]} days The weekdays that count.
+ * @returns {number} The count (negative when toDay is before fromDay).
+ */
+export function countMatchingDays(fromDay, toDay, days) {
+  const total = localDayNumber(toDay) - localDayNumber(fromDay);
+  if (!days || !days.length || days.length >= 7) return total;
+  if (total < 0) return -countMatchingDays(toDay, fromDay, days);
+  const weeks = Math.floor(total / 7);
+  let count = weeks * days.length;
+  const startDay = new Date(fromDay).getDay();
+  for (let i = 0; i < total % 7; i += 1) if (days.includes((startDay + weeks * 7 + i) % 7)) count += 1;
+  return count;
+}
+
+/**
+ * When the current occurrence of a block's window opened (its start hour on the day the
+ * occurrence belongs to), for a block with hours; null for one with none (a whole-day range).
+ * @param {object} t The trigger.
+ * @param {number} atMs The instant, in ms.
+ * @returns {?number} The window start, in ms.
+ */
+function windowStartMs(t, atMs) {
+  if (t.startHour == null || t.endHour == null) return null;
+  const d = new Date(occurrenceDayFor(atMs, t));
+  d.setHours(t.startHour, 0, 0, 0);
+  return d.getTime();
+}
+
+/**
+ * The block's first day that counts: the first day, on or after its anchor, that matches its
+ * weekdays and whose window hasn't already ended by the anchor.
+ * @param {object} block The block.
+ * @param {number} atMs Fallback when the block has no anchor.
+ * @returns {number} Local midnight, in ms.
+ */
+function firstMatchingDay(block, atMs) {
+  const t = block.trigger;
+  const days = t.days || [];
+  const anchor = block.anchor || atMs;
+  let day = startOfLocalDay(anchor);
+  if (t.startHour != null && t.endHour != null) {
+    const end = new Date(day);
+    end.setHours(t.startHour, 0, 0, 0);
+    const windowH = (((t.endHour - t.startHour) % 24) + 24) % 24 || 24;
+    if (end.getTime() + windowH * 3600000 <= anchor) day = addLocalDays(day, 1);
+  }
+  for (let i = 0; i < 7 && days.length && !days.includes(new Date(day).getDay()); i += 1) day = addLocalDays(day, 1);
+  return day;
+}
+
+/**
+ * "Air one episode per day" (docs/design/18 §10) for a day-of-week block: the nth day it airs since
+ * its anchor shows the nth file, counted from the calendar, never from what aired.
+ * @param {object} block The schedule block (mode 'daily', dayOfWeek trigger).
+ * @param {number} atMs The instant, in ms.
+ * @returns {?object} The source ({ files, anchor, key, block, single }), or null before it starts.
+ */
+function resolveStrippedSource(block, atMs) {
+  const t = block.trigger;
+  const occurrenceDay = occurrenceDayFor(atMs, t);
+  const index = countMatchingDays(firstMatchingDay(block, atMs), occurrenceDay, t.days);
+  if (index < 0 || !block.files.length) return null;
+  const start = new Date(occurrenceDay);
+  start.setHours(t.startHour || 0, 0, 0, 0);
+  return { files: [block.files[index % block.files.length]], anchor: start.getTime(), key: `${block.id}-s${index}`, block, single: true };
+}
+
+/**
+ * A block's "When the block comes on" (docs/design/18 §10): pick up where the clock says (as
+ * always), start from its first show each time it comes on, or carry on where it left off,
+ * counting only the block's own airtime. Only for a block with hours; a loop block otherwise.
+ * @param {object} source The block's source.
+ * @param {number} atMs The instant, in ms.
+ * @returns {object} The source, or a copy with its anchor (and key) moved.
+ */
+function applyBlockStart(source, atMs) {
+  const block = source && source.block;
+  if (!block || source.single || source.simulcast != null) return source;
+  const mode = settingFor('block-start', { block, config: S.config || {} });
+  if (mode !== 'first' && mode !== 'continue') return source;
+  const t = block.trigger;
+  const start = windowStartMs(t, atMs);
+  if (start == null) {
+    // A whole-day date range: its first show at the range's own start each year.
+    return t.type === 'dateRange' && mode === 'first' ? { ...source, anchor: rangeAnchorMs(block, atMs) } : source;
+  }
+  if (mode === 'first') return { ...source, anchor: start, key: `${source.key}@w${start}` };
+  const windowMs = ((((t.endHour - t.startHour) % 24) + 24) % 24 || 24) * 3600000;
+  const fromDay = t.type === 'dateRange' ? cycleStartMs(occurrenceDayFor(atMs, t), effectiveTrigger(t, atMs)) : firstMatchingDay(block, atMs);
+  const before = Math.max(0, countMatchingDays(fromDay, occurrenceDayFor(atMs, t), t.days));
+  return { ...source, anchor: start - before * windowMs, key: `${source.key}@w${start}` };
+}
+
+/**
+ * The channel a channel number names, from the config.
+ * @param {number} number The channel number.
+ * @returns {?object} The channel, or null.
+ */
+function channelByNumber(number) {
+  return ((S.config && S.config.channels) || []).find((c) => c.number === number) || null;
+}
+
+/**
+ * Play order and restart (core/play-order.js), then a block's start mode, fit to time slots and the
+ * break plan, in that order, on whichever source won.
+ * @param {object} ch The channel.
+ * @param {object} source The raw source.
+ * @param {number} atMs The instant, in ms.
+ * @returns {object} The source as it airs.
+ */
+export function finishSource(ch, source, atMs) {
+  return applyBreakPlan(ch, applyFit(ch, applyPlayOrder(ch, applyBlockStart(source, atMs), atMs)));
+}
+
+/**
  * Which file list + anchor is broadcasting on this channel at a given
  * moment: highest-priority matching block wins (daily/weekly dateRange
  * blocks resolve via resolveDailySource, weekly-mode dayOfWeek blocks via
@@ -519,13 +695,28 @@ function resolveWeeklyOccurrenceSource(block, atMs) {
  * @param {number} atMs The instant, in ms since the epoch.
  * @returns {object} The source ({ files, anchor, key, block }, plus `fit` or `breakPlan` when applied).
  */
-export function resolveActiveSource(ch, atMs) {
+export function resolveActiveSource(ch, atMs, depth = 0) {
+  // Overnight, a channel can carry another one (BROADCAST HOURS › off the air).
+  if (depth < 2 && carryingOvernight(ch, atMs)) {
+    const other = overnightCarry(ch);
+    const carried = resolveActiveSource(other, atMs, depth + 1);
+    return { ...carried, block: null, key: `overnight:${carried.key}`, simulcast: other.number };
+  }
   const candidates = matchingBlocks(ch, atMs);
   for (let i = 0; i < candidates.length; i++) {
-    const source = sourceFromBlock(candidates[i], atMs);
-    if (source) return applyBreakPlan(ch, applyFit(ch, source)); // null: walked back past this block's own start — try the next candidate
+    const b = candidates[i];
+    // A block that carries another channel airs that channel's schedule as it
+    // stands (its own fit and breaks); a loop of channels carrying each other stops here.
+    if (b.simulcast != null) {
+      const other = channelByNumber(Number(b.simulcast));
+      if (!other || other === ch || depth >= 2) continue;
+      const carried = resolveActiveSource(other, atMs, depth + 1);
+      return { ...carried, block: b, key: `${b.id}-sim:${carried.key}`, simulcast: other.number };
+    }
+    const source = sourceFromBlock(b, atMs);
+    if (source) return finishSource(ch, source, atMs); // null: walked back past this block's own start — try the next candidate
   }
-  return applyBreakPlan(ch, applyFit(ch, { files: ch.files, anchor: ch.anchor, key: -1, block: null }));
+  return finishSource(ch, { files: ch.files, anchor: ch.anchor, key: -1, block: null }, atMs);
 }
 
 /**
@@ -539,10 +730,15 @@ export function resolveActiveSource(ch, atMs) {
  */
 export function sourceFromBlock(b, atMs) {
   if (b.trigger.type === 'dateRange' && (b.mode === 'daily' || b.mode === 'weekly')) {
-    return resolveDailySource(b, atMs);
+    const daily = resolveDailySource(b, atMs);
+    return daily && !daily.key.endsWith('-finale') ? { ...daily, single: true } : daily;
+  }
+  if (b.trigger.type === 'dayOfWeek' && b.mode === 'daily') {
+    return resolveStrippedSource(b, atMs);
   }
   if (b.trigger.type === 'dayOfWeek' && b.mode === 'weekly' && b.trigger.days && b.trigger.days.length === 1) {
-    return resolveWeeklyOccurrenceSource(b, atMs);
+    const weekly = resolveWeeklyOccurrenceSource(b, atMs);
+    return weekly && { ...weekly, single: true };
   }
   const anchor = b.anchorToRange && b.trigger.type === 'dateRange' ? rangeAnchorMs(b, atMs) : b.anchor;
   return { files: b.files, anchor, key: b.id, block: b };
@@ -581,7 +777,7 @@ const BOUNDARY_SCAN_HOURS = 24 * 35;
  * @returns {number} The boundary in ms, or Infinity when none is found.
  */
 export function nextSourceBoundary(ch, fromMs, capMs) {
-  if (!ch.blocks || ch.blocks.length === 0) return Infinity;
+  if ((!ch.blocks || ch.blocks.length === 0) && restartHourFor(ch, null) == null && !overnightCarry(ch)) return Infinity;
   const from = resolveActiveSource(ch, fromMs);
   const b = from.block;
   const isDailyRollover = b && b.trigger.type === 'dateRange' && (b.mode === 'daily' || b.mode === 'weekly') &&
@@ -633,7 +829,32 @@ export function nextSourceBoundary(ch, fromMs, capMs) {
 export function isWithinBroadcastHours(ch, atMs) {
   const bh = ch.broadcastHours;
   if (!bh || !bh.enabled) return true;
+  // Carrying another channel overnight keeps this one on the air (overnightCarry).
+  if (bh.offAir === 'simulcast' && overnightCarry(ch)) return true;
   return hourInRange(new Date(atMs).getHours(), bh);
+}
+
+/**
+ * The channel a channel carries outside its broadcast hours (broadcastHours.offAir 'simulcast'),
+ * or null when it signs off or shows a test pattern instead.
+ * @param {object} ch The channel config.
+ * @returns {?object} The carried channel, or null.
+ */
+export function overnightCarry(ch) {
+  const bh = ch && ch.broadcastHours;
+  if (!bh || !bh.enabled || bh.offAir !== 'simulcast' || bh.offAirChannel == null) return null;
+  const other = channelByNumber(Number(bh.offAirChannel));
+  return other && other !== ch ? other : null;
+}
+
+/**
+ * Whether an instant is outside a channel's broadcast hours that carry another channel.
+ * @param {object} ch The channel config.
+ * @param {number} atMs The instant, in ms.
+ * @returns {boolean} True while it carries the other channel.
+ */
+function carryingOvernight(ch, atMs) {
+  return !!overnightCarry(ch) && !hourInRange(new Date(atMs).getHours(), ch.broadcastHours);
 }
 
 /**
@@ -835,7 +1056,7 @@ function computeActiveCommercials(ch, atMs, fileTags, planBlock) {
 /**
  * The ad policy a channel falls back to when no flow, preset or block sets one:
  * its own legacy commercials object, else the box-wide cadence with the
- * channel's own "Ad break every" (BREAKS › ADS, ch.adIntervalMinutes) on top.
+ * channel's own "Ad break every" (BREAKS › AD BREAKS, ch.adIntervalMinutes) on top.
  * Exported for the rule-stack resolver (programming-rules.js).
  * @param {object} ch The channel config.
  * @param {?object} boxCommercials The box-wide cadence (`S.config.commercials`).
@@ -844,7 +1065,10 @@ function computeActiveCommercials(ch, atMs, fileTags, planBlock) {
 export function channelDefaultCommercials(ch, boxCommercials) {
   if (ch.commercials) return ch.commercials;
   const own = Number(ch.adIntervalMinutes);
-  return { ...(boxCommercials || {}), enabled: true, ...(own > 0 ? { intervalMinutes: own } : {}) };
+  // Pod size is left out: buildPod reads "Commercials per break" itself, so a
+  // channel's or block's own size (BREAKS › AD BREAKS) wins over the box's.
+  const { podMin: _podMin, podMax: _podMax, ...box } = boxCommercials || {};
+  return { ...box, enabled: true, ...(own > 0 ? { intervalMinutes: own } : {}) };
 }
 
 /**
@@ -1121,6 +1345,29 @@ export function computeSourcePosition(source, atMs, opts) {
     acc += d;
   }
   return { fileIndex: 0, offset: 0, total, elapsed, loopCount, files, file: files[0] };
+}
+
+/**
+ * NEW EPISODE or REPEAT for the program at a position (docs/design/18 §10): REPEAT once it has aired
+ * before. With a season start (On Screen › Program cards, or a channel's own), it is NEW again on its
+ * first airing after the most recent one: its previous airing, one loop earlier, came before it.
+ * Pure: computed from the anchor and the loop length, no history.
+ * @param {object} pos A position from computeSourcePosition.
+ * @param {number} atMs The instant, in ms.
+ * @param {?string} seasonStart 'MM-DD', or null/'off' for none.
+ * @returns {string} 'NEW EPISODE' or 'REPEAT'.
+ */
+export function episodeStatusAt(pos, atMs, seasonStart) {
+  if (!pos || typeof pos.loopCount !== 'number') return 'NEW EPISODE';
+  if (pos.loopCount === 0) return 'NEW EPISODE';
+  const m = /^(\d{1,2})-(\d{1,2})$/.exec(String(seasonStart || ''));
+  if (!m) return 'REPEAT';
+  const d = new Date(atMs);
+  let start = new Date(d.getFullYear(), Number(m[1]) - 1, Number(m[2])).getTime();
+  if (start > atMs) start = new Date(d.getFullYear() - 1, Number(m[1]) - 1, Number(m[2])).getTime();
+  const airedAt = atMs - pos.offset * 1000;
+  const previous = airedAt - pos.total * 1000;
+  return previous < start ? 'NEW EPISODE' : 'REPEAT';
 }
 
 /**

@@ -4,9 +4,10 @@ import '../playback/core.js';
 import { renderChannelList } from '../setup/index.js';
 import { BADGE_COLORS, S, commitInPlace } from './state.js';
 import {
-  hashString, randomId, randomInterstitialId, shuffleArray,
+  hashString, randomId, randomInterstitialId,
 } from './util.js';
 import { virtualChannelNumbers } from '../playback/virtual.js';
+import { migrateShuffleSwitch } from './play-order.js';
 import { normalizeTrackCard } from '../library/channel-builder.js';
 import { isFavorite, isHiddenForProfile } from '../personal/state.js';
 import { applyGuideView } from './guide-filter.js';
@@ -193,7 +194,7 @@ export function freshBroadcastHours() {
  */
 export function freshChannel() {
   return {
-    number: nextChannelNumber(), name: '', folders: [], files: [], anchor: null, shuffle: false, icon: null,
+    number: nextChannelNumber(), name: '', folders: [], files: [], anchor: null, icon: null,
     adsEnabled: true, contentTags: [], favorite: false, rating: null, vhsQuality: false,
     logoBugProfiles: null, volume: null, broadcastHours: freshBroadcastHours(),
     quickAccess: false, dynamicOverlays: null, tickerLayout: null, tickerContent: null, trackCard: null,
@@ -682,6 +683,7 @@ export function mergeFolderEntries(existing, incoming) {
  * @returns {object} The same channel.
  */
 export function normalizeChannel(ch) {
+  migrateShuffleSwitch(ch);
   if (!ch.folders) {
     ch.folders = ch.folder ? [ch.folder] : [];
     if (ch.folder && ch.files) {
@@ -1056,7 +1058,6 @@ export function addFilesToChannel(ch, entries) {
   added.forEach((e) => ch.files.push({
     path: e.path, duration: e.duration, folder: e.folder || null, source: e.source || 'local',
   }));
-  if (ch.shuffle) shuffleArray(ch.files);
   if (!ch.anchor) ch.anchor = Date.now();
   return added;
 }

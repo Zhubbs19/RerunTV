@@ -46,7 +46,7 @@ export default function LookPage() {
       <section>
         <h2>The logo bug</h2>
         <p>A channel can show its logo in a corner, like a network watermark. Leave it in one spot long enough and it develops a faint burn-in ghost, the way a real tube did. That's on purpose.</p>
-        <p>Press <kbd>O</kbd> for the live layout editor: drag and anchor the logo and on-screen cards over the running channel, resize them with handles, and snap to a grid if you like.</p>
+        <p>Press <kbd>O</kbd> for the live layout editor: drag and anchor the logo and on-screen cards over the running channel, resize them with handles, and snap to a grid if you like. A panel on the side of the screen lists every element by group (channel branding, program cards, pop-ups, the ticker), marks the ones you've placed, and says whether a placement is for this channel only or every channel. Picture shape, snap and guides are under <span className="menu-path">More</span>; <kbd>?</kbd> lists the keys.</p>
       </section>
 
       <section>

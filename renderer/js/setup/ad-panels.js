@@ -3,18 +3,19 @@
 import { freshCommercialsConfig } from '../core/channels.js';
 import { S } from '../core/state.js';
 import { attachTagAutocomplete, buildBreakpointTrack, commitOwnerFields, parsePositiveInt } from './util.js';
-import { channelOverrides, settingById } from '../core/settings-registry.js';
-import { OverrideRow } from './override-row.js';
+import { buildCardRows } from './break-cards.js';
 
 /**
- * Per-channel BREAKS › ADS page: the channel's master switch for ads, then
- * every box-wide break setting a channel may override (the registry's
- * override.page 'ads': shows pause for breaks, ad break interval), as
- * OverrideRows. Content tags moved to OVERVIEW (buildChannelContentTags).
+ * Per-channel BREAKS › AD BREAKS: the channel's master switch for ads, then
+ * the Ad breaks page's cards (How often, Where breaks go, Which ads) as
+ * OverrideRows (break-cards.js, docs/design/18 §3.5). Content tags moved to
+ * OVERVIEW (buildChannelContentTags).
  * @param {object} ch The channel config.
  * @param {HTMLElement} panelEl The panel element to fill.
+ * @param {object} [opts] Options.
+ * @param {boolean} [opts.filter] Show only what the channel sets.
  */
-export function buildChannelAdsPanel(ch, panelEl) {
+export function buildChannelAdsPanel(ch, panelEl, opts = {}) {
   panelEl.innerHTML = '';
 
   const enabledLabel = document.createElement('label');
@@ -30,14 +31,11 @@ export function buildChannelAdsPanel(ch, panelEl) {
   enabledLabel.appendChild(document.createTextNode('ADS ENABLED ON THIS CHANNEL'));
   panelEl.appendChild(enabledLabel);
 
-  const rows = document.createElement('div');
-  rows.className = 'setting-rows';
-  channelOverrides('ads').forEach((entry) => rows.appendChild(OverrideRow(entry, ch)));
-  panelEl.appendChild(rows);
+  buildCardRows(panelEl, ch, 'programming/presets', { filter: !!opts.filter });
 
   const hint = document.createElement('div');
   hint.className = 'titles-empty';
-  hint.textContent = 'POD SIZE, PRESETS, FLOWS AND THE BUMPER POOL ARE IN THE BREAKS SECTION. A SCHEDULE BLOCK CAN SET ITS OWN ADS.';
+  hint.textContent = 'PRESETS, FLOWS AND THE BUMPER POOL ARE IN THE BREAKS SECTION; A PRESET OR FLOW KEEPS ITS OWN POD SIZE. A SCHEDULE BLOCK CAN SET ITS OWN (ITS SETTINGS BUTTON).';
   panelEl.appendChild(hint);
 }
 
@@ -96,11 +94,6 @@ export function buildCommercialsPanel(owner, panelEl, opts) {
     panelEl.innerHTML = '';
 
     if (opts.allowInherit) {
-      // Whether shows pause for this block's breaks is its own choice, ads override or not.
-      const pauseRows = document.createElement('div');
-      pauseRows.className = 'setting-rows';
-      pauseRows.appendChild(OverrideRow(settingById('commercials-pause-for-breaks'), owner, { level: 'block', channel: opts.channel || null }));
-      panelEl.appendChild(pauseRows);
 
       const inheritLabel = document.createElement('label');
       inheritLabel.className = 'shuffle-toggle';
@@ -286,13 +279,14 @@ export function buildCommercialsPanel(owner, panelEl, opts) {
     podRow.appendChild(podSuffix);
     panelEl.appendChild(podRow);
 
-    // Per-channel/block "no repeats" overrides of the box-wide switches
-    // (SETTINGS › Break cadence). Unset inherits.
+    // The older "no repeats" switches inside a block's own ad override. The
+    // block's NO REPEAT rows above replace them; one is shown only while it is
+    // still set, so it can be cleared (core/interstitials.js still reads it).
     [
       ['noRepeatCommercials', 'NO REPEAT ADS'],
       ['noRepeatBumpers', 'NO REPEAT BUMPERS'],
       ['noRepeatInterstitials', 'NO REPEAT INTERSTITIALS'],
-    ].forEach(([key, label]) => {
+    ].filter(([key]) => cc[key] === true || cc[key] === false).forEach(([key, label]) => {
       const row = document.createElement('div');
       row.className = 'block-row';
       const text = document.createElement('span');

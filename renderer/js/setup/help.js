@@ -35,7 +35,7 @@ const HELP_GUIDE = [
     'STEP 2: Click "ADD FOLDER" and pick a folder of video files on your computer. The app scans it, figures out how long each video is, and builds a playlist for you automatically. A big folder might take a minute — that\'s normal.',
     'STEP 3: Want more than one folder on the same channel? Just repeat step 2. You could put cartoons and movies on the same channel, or keep them on separate channels — totally up to you.',
     'NOTE: You can rename a channel or change its number any time by clicking directly on its NAME or NUMBER in the list.',
-    'TIP: Turning on Shuffle order (a channel’s OVERVIEW page) mixes up the playback order once. It won\'t keep re-shuffling every time the channel loops — uncheck and recheck it whenever you want a new shuffle.',
+    'TIP: PLAY ORDER (a channel’s CONTENT › ORDER card) shuffles the lineup. On its own the shuffled order stays the same every time the channel loops; with START THE LINEUP OVER EACH DAY set, it is a new order every day.',
     'STEP 4: When you\'re ready, click "START WATCHING" in the bottom-right corner to leave this screen and start watching. That\'s it!',
   ] },
   { group: 'SECTION 2 — GETTING STARTED', title: '2.2 Trying RerunTV Without Your Own Media', body: [
@@ -93,7 +93,7 @@ const HELP_GUIDE = [
     'The GLOBAL DEFAULT AD CADENCE sets how often breaks happen for any channel that hasn\'t set its own. Drag directly on the timeline, or type in exact break points.',
   ] },
   { group: 'SECTION 4 — THE BREAKS SECTION', title: '4.2 Ad Presets and the Show & Ad Flow Builder', body: [
-    'CADENCE & PRESETS lets you save a break pattern and apply it to anything with a matching tag, instead of picking one channel at a time — handy if you want every "sitcom"-tagged show to break the same way.',
+    'PRESETS (BREAKS › PRESETS) lets you save a break pattern and apply it to anything with a matching tag, instead of picking one channel at a time — handy if you want every "sitcom"-tagged show to break the same way.',
     'ADVANCED FLOWS is a visual builder for the rare channel that needs an exact order of segments, bumpers, ad pods, and IDs instead of the usual automatic cadence.',
   ] },
   { group: 'SECTION 4 — THE BREAKS SECTION', title: '4.3 On-Screen Extras', body: [
@@ -107,11 +107,22 @@ const HELP_GUIDE = [
   ] },
   { group: 'SECTION 4 — THE BREAKS SECTION', title: '4.5 Breaks at Fades, End Credits, and Fitting Programs to Time Slots', body: [
     'Three options make a channel run more like a real station. All of them are off until you turn them on.',
-    'LINE UP MID-SHOW BREAKS WITH FADES (BREAKS › CADENCE & PRESETS) moves each break inside a show to the nearest fade to black, within 3 minutes by default, so a break lands where the show was really cut for commercials instead of in the middle of a scene. A break with no fade nearby stays where it was.',
+    'LINE UP MID-SHOW BREAKS WITH FADES (BREAKS › AD BREAKS › WHERE BREAKS GO) moves each break inside a show to the nearest fade to black, within 3 minutes by default, so a break lands where the show was really cut for commercials instead of in the middle of a scene. A break with no fade nearby stays where it was.',
     'STEP 1: First the shows have to be read once to find their fades. FIND FADES on that same page does every show on channels that break inside shows; AUTO-FILL › Find act breaks and end credits on a channel\'s TITLES page does just the files you pick. Expect about half a minute per episode and a few minutes per film. You can stop and pick up later.',
     'SPEED UP END CREDITS (a channel\'s BREAKS › END CREDITS) plays the credits fast while the screen promotes what\'s on next, the way networks squeeze credits to the side. Choose from four layouts. The same reading that finds fades also finds where a film\'s credits really start, so the speed-up begins there instead of a fixed time before the end.',
     'FIT PROGRAMS TO TIME SLOTS (box-wide under BREAKS › FIT TO TIME SLOTS, or per channel under BREAKS) makes every program end on the next half hour or hour. A program that runs a little long is shortened by speeding up its credits, then by playing it slightly fast, within limits you set, and opens with a formatted-for-television card. One that runs short gets breaks to fill the gap, from your ad pool or as placeholder slots.',
     'TIP: Keep PLAY A PROGRAM FASTER BY AT MOST at 5% or below. Stations really did this, but above that voices start to sound rushed.',
+  ] },
+  { group: 'SECTION 4 — THE BREAKS SECTION', title: '4.6 Finding Your Way Around the Breaks Pages', body: [
+    'Each Breaks page is split into titled cards, with a row of links at the top that jumps to each one; a number on a link counts the settings on that card you changed from the default.',
+    'When a channel or schedule block sets its own value for something on a page, a line under the page title says so. SHOW lists them, and each one opens that channel or block.',
+    'A channel’s BREAKS tab has the same pages and cards (Ad breaks, Station breaks, End credits, Fit to time slots), each row starting on "Box default". SHOW ONLY WHAT THIS CHANNEL CHANGES hides the rest.',
+    'A schedule block’s SETTINGS button opens the same pages for that block, each row starting on "Channel setting", plus its own ad schedule. USE THE CHANNEL’S SETTINGS clears everything the block sets.',
+  ] },
+  { group: 'SECTION 4 — THE BREAKS SECTION', title: '4.7 Play Order, Stripping, Holidays and More Break Options', body: [
+    'PLAY ORDER (a channel’s CONTENT › ORDER, or a block’s SETTINGS › ORDER) plays shows shuffled, one episode of each show in turn, or season by season. START THE LINEUP OVER EACH DAY AT begins every day with the first show at that hour; shuffled, the order is new each day.',
+    'A weekday block can air ONE EPISODE PER DAY (its mode on the block card), and a block can CARRY another channel for its hours. A date-range block can start on a holiday that moves: Easter, Mother’s Day, Memorial Day, Father’s Day, Labor Day, Thanksgiving or Super Bowl Sunday. Outside broadcast hours a channel can show a test pattern or carry another channel overnight.',
+    'BREAKS › AD BREAKS can fill each break to about a length, cap commercial minutes per hour, and keep the first break a few minutes into a show. BREAKS › STATION BREAKS can air station IDs and trivia between programs (the show waits) and trivia inside each ad break. An entry in the pool can air only in a season.',
   ] },
   { group: 'SECTION 5 — PICTURE & SOUND, ON SCREEN, GUIDE & TIME MACHINE', title: '5.1 Picture Adjustments and the CRT Look', body: [
     'The CRT sliders — SCANLINES, VIGNETTE, GRAIN, FLICKER, CURVATURE, and BURN-IN — recreate the look of an old TV screen. Watch the preview update live as you drag each one.',

@@ -93,7 +93,7 @@ test('a preset with no programming loops its content slots 24/7 and leaves the b
   assert.ok(channel.files.every((file) => file.kind === 'music'));
   assert.equal(channel.files[0].artist, 'Band', 'library metadata rides onto the playlist for the track card');
   assert.deepEqual(channel.trackCard, { enabled: true, atStart: true, atEnd: true, seconds: 8 });
-  assert.equal(channel.shuffle, true);
+  assert.equal(channel.playOrder, 'shuffle');
   assert.equal(contentTag, 'music-videos');
   assert.deepEqual(channel.contentTags, ['music-videos']);
   assert.equal(channel.adsEnabled, true);
@@ -149,13 +149,13 @@ test('compileTemplate still returns the channel alone', () => {
 
 test('a channel with no blocks exports as a 24/7 preset, and its ad tag becomes a breaks slot', () => {
   const template = builder.templateFromChannel({
-    name: 'Music TV', shuffle: true, adsEnabled: true, contentTags: ['music-tv'], trackCard: { enabled: true, seconds: 6 },
+    name: 'Music TV', playOrder: 'shuffle', adsEnabled: true, contentTags: ['music-tv'], trackCard: { enabled: true, seconds: 6 },
     files: [{ path: 'secret1.mp4', kind: 'music' }, { path: 'secret2.mp4', kind: 'music' }],
   }, { id: 'music-tv', name: 'Music TV' });
   assert.equal(JSON.stringify(template).includes('secret'), false);
   assert.deepEqual(template.programming, []);
   assert.deepEqual(template.slots.loop.match, { kind: 'music' }, 'the kind every file shares');
-  assert.equal(template.channel.shuffle, true);
+  assert.equal(template.channel.playOrder, 'shuffle');
   assert.equal(template.channel.trackCard.seconds, 6);
   assert.deepEqual(template.breaks, { pool: { slot: 'ads' }, contentTag: 'music-tv' });
   assert.equal(template.slots.ads.optional, true);

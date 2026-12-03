@@ -6183,3 +6183,159 @@ html.remote-nav .setup-remote-hint { display: inline-block; min-width: 0; overfl
    is also open in the desk window (html.desk-setup-open, set from deskSetup:changed). */
 .setup-desk-note { display: none; margin-right: 12px; color: var(--accent); font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
 html.desk-setup-open:not(.desk-setup-window) .setup-desk-note { display: inline-block; }
+
+/* ---------- On-this-page index (setup/page-index.js, docs/design/18 §3.3) ---------- */
+.page-index {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -8px 0 14px;
+  padding: 6px 0;
+  background: var(--bg, transparent);
+}
+.page-index-link {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.page-index-link:hover,
+.page-index-link:focus-visible { color: var(--text); border-color: var(--accent); }
+.page-index-link.active { color: var(--selected-text); background: var(--selected-bg); border-color: var(--button-selected-border); }
+.page-index-count {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.25);
+  color: var(--text);
+  font-size: 10px;
+  text-align: center;
+}
+
+/* ---------- Channels that differ (setup/differs.js, docs/design/18 §3.4) ---------- */
+.differs-strip {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border: 1px dashed rgba(var(--accent-rgb), 0.5);
+  border-radius: var(--radius-sm, 6px);
+}
+.differs-strip-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.differs-strip-summary { font-family: var(--font-ui); font-size: 12px; color: var(--text); }
+.differs-strip-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.differs-strip-row {
+  width: 100%;
+  text-align: left;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 6px);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.differs-strip-row::after { content: ' ›'; }
+.differs-strip-row:hover, .differs-strip-row:focus-visible { color: var(--text); border-color: var(--accent); }
+
+/* ---------- The layout editor's side panel (docs/design/18 §4.1) ----------
+   A narrow column on the edge away from the selection, instead of a banner
+   across the picture. The custom overlay editor keeps the plain toolbar row. */
+.logobug-live-toolbar.logobug-live-side[data-dock] {
+  top: 18px;
+  bottom: 18px;
+  width: 340px;
+  max-height: none;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 10px;
+  transform: none;
+}
+.logobug-live-toolbar.logobug-live-side[data-dock="right"] { left: auto; right: 18px; }
+.logobug-live-toolbar.logobug-live-side[data-dock="left"] { left: 18px; right: auto; }
+.logobug-live-side .logobug-live-head { flex: 0 0 auto; gap: 6px 8px; }
+.logobug-live-side .logobug-live-head-buttons { margin-left: auto; gap: 4px; }
+.logobug-live-side .logobug-live-head .logobug-live-context { white-space: normal; flex: 1 1 100%; }
+/* The select still holds the choice; people use the list. */
+.logobug-live-side .logobug-live-target {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.logobug-live-side .logobug-live-body { flex: 1 1 auto; flex-direction: column; flex-wrap: nowrap; min-height: 0; overflow-y: auto; gap: 10px; }
+.logobug-live-list { display: flex; flex-direction: column; gap: 4px; }
+.logobug-live-list-group summary {
+  cursor: pointer;
+  padding: 4px 2px;
+  color: var(--accent-2);
+  font: 700 10px var(--font-ui);
+  letter-spacing: 1.5px;
+}
+.logobug-live-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px 5px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: 12px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.logobug-live-item:hover, .logobug-live-item:focus-visible { color: var(--text); border-color: var(--border); }
+.logobug-live-item.active { color: var(--selected-text); background: var(--selected-bg); border-color: var(--button-selected-border); }
+.logobug-live-item-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--border); }
+.logobug-live-item-dot.on { background: var(--accent); border-color: var(--accent); }
+.logobug-live-item-name { flex: 1 1 auto; }
+.logobug-live-item-tag { font: 700 10px var(--font-ui); color: var(--accent-2); letter-spacing: 1px; }
+.logobug-live-inspector { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.logobug-live-inspector-title { color: var(--accent); font: 700 13px var(--font-ui); letter-spacing: 1px; }
+.logobug-live-scope-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.logobug-live-scope-row .logobug-live-context { white-space: normal; }
+.logobug-live-scope-switch { display: flex; gap: 4px; }
+.logobug-live-scope-switch.hidden, .logobug-live-scope-row .hidden { display: none; }
+.logobug-live-scope-switch .btn.active { background: var(--selected-bg); color: var(--selected-text); border-color: var(--button-selected-border); }
+.logobug-live-inspector-actions { display: flex; gap: 6px; }
+.logobug-live-side .logobug-live-group { flex: 0 0 auto; }
+.logobug-live-side .logobug-live-place { flex: 1 1 100%; }
+.logobug-live-more { border-top: 1px solid var(--border); padding-top: 6px; }
+.logobug-live-more summary { cursor: pointer; color: var(--text-muted); font: 700 10px var(--font-ui); letter-spacing: 1.2px; padding: 4px 0; }
+.logobug-live-more[open] { display: flex; flex-direction: column; gap: 8px; }
+.logobug-live-side .logobug-live-actions { display: flex; gap: 8px; justify-content: space-between; margin: 0; padding-top: 8px; border-top: 1px solid var(--border); }
+.logobug-live-side .logobug-live-actions .btn-primary { margin-left: auto; }
+.logobug-live-keys { position: relative; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.03); }
+.logobug-live-keys.hidden { display: none; }
+.logobug-live-keys dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; }
+.logobug-live-keys dt { color: var(--accent-2); font: 700 11px var(--font-ui); white-space: nowrap; }
+.logobug-live-keys dd { margin: 0; color: var(--text-muted); font: 11px/1.35 var(--font-ui); }
+.logobug-live-hoverbox { position: absolute; pointer-events: none; border: 1px dashed var(--accent-2); border-radius: 2px; }
+.logobug-live-hoverbox.hidden { display: none; }
+/* Hidden (H): the small chip in the corner, as before. */
+.logobug-live-toolbar.logobug-live-side.is-collapsed[data-dock] { top: auto; bottom: 18px; left: auto; right: 18px; width: auto; }
+.logobug-live-side.is-collapsed .logobug-live-actions,
+.logobug-live-side.is-collapsed .logobug-live-keys { display: none; }
+/* The keys list takes only its own height, so the element list and the
+   selected element stay in view the first time the editor opens. */
+.logobug-live-side .logobug-live-keys { flex: 0 0 auto; }
+.logobug-live-side .logobug-live-body { min-height: 260px; }
+/* The list scrolls on its own; the selected element's controls stay in view. */
+.logobug-live-side .logobug-live-body { overflow: hidden; min-height: 0; }
+.logobug-live-side .logobug-live-list { flex: 1 1 auto; min-height: 96px; overflow-y: auto; }
+.logobug-live-side .logobug-live-inspector,
+.logobug-live-side .logobug-live-more { flex: 0 0 auto; }
+.logobug-live-side .logobug-live-more[open] { max-height: 40vh; overflow-y: auto; }

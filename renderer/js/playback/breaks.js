@@ -20,7 +20,7 @@ import { hideTrackCard } from './track-card.js';
 import {
   capabilityBadgeEl, contentAdvisoryCardEl, crtToggleFlash, dynamicBumperTextEl, episodeStatusBugEl, formatDisclaimerCardEl,
   fitSlotCardEl, fitSlotHeaderEl, fitSlotTextEl, guideGrid, localAvailCardEl, localAvailTextEl, logoBugEl, movieRatingCardEl, player, ratingBugEl,
-  stationIdBarEl, stationIdNameEl, testPatternCanvasEl, triviaCardEl, triviaTextEl, upNextBarEl, upNextTitleEl,
+  testPatternCanvasEl, triviaCardEl, triviaTextEl, upNextBarEl, upNextTitleEl,
 } from '../core/dom.js';
 import { applyDisplayMode, cacheVideoSize } from '../display/mode.js';
 import { applyTvBezel, applyVolume, flashMessage } from './power.js';
@@ -31,10 +31,12 @@ import {
 import { S, viewNow, canPlay } from '../core/state.js';
 import { autoHideAfter, formatClock, getDisplayTitle } from '../core/util.js';
 import { getChannel } from '../core/channels.js';
+import { overrideValue, settingById } from '../core/settings-registry.js';
 import { playChannelLive } from './core.js';
 import { timeMachineGoTo, updateTimeShiftBadge } from './timemachine.js';
 import { flashContentAdvisory, flashLocalAvailCut, resetCreditsSpeedup, updateLogoBug } from './broadcast-fx.js';
 import { clearSlideshow } from './slideshow.js';
+import { hideStationId, showGeneratedBumper, showStationId } from './station-ident.js';
 
 /**
  * Scoped by channel number — two channels can otherwise resolve identical
@@ -244,14 +246,21 @@ const DEFAULT_FADE_OUT_MS = 180;
 const DEFAULT_FADE_IN_MS = 220;
 /**
  * "Fade into and out of breaks" (commercials.breakFadeMs, 0-1000): one length
- * for both directions; unset keeps the 180/220 ms pair. An entry's own FADE
- * IN / FADE OUT still win.
- * @param {number} fallback The fade to use when the setting is unset, in ms.
+ * for both directions; unset keeps the 180/220 ms pair. A channel or the block
+ * airing can set its own (BREAKS › AD BREAKS), and an entry's own FADE IN / FADE OUT
+ * still win.
+ * @param {number} fallback The fade to use when nothing sets one, in ms.
+ * @param {?object} [ch] The channel the break is on.
  * @returns {number} The fade length in ms.
  */
-function breakFadeMs(fallback) {
-  const v = Number(S.config.commercials && S.config.commercials.breakFadeMs);
-  return Number.isFinite(v) && v >= 0 && S.config.commercials.breakFadeMs !== null && S.config.commercials.breakFadeMs !== '' ? Math.min(1000, v) : fallback;
+function breakFadeMs(fallback, ch) {
+  const entry = settingById('break-fade-ms');
+  let block;
+  try { block = ch ? resolveActiveSource(ch, viewNow()).block : null; } catch (e) { block = null; }
+  const own = overrideValue(entry, block, 'block') ?? overrideValue(entry, ch, 'channel');
+  const raw = own !== undefined ? own : S.config.commercials && S.config.commercials.breakFadeMs;
+  const v = Number(raw);
+  return raw !== undefined && raw !== null && raw !== '' && Number.isFinite(v) && v >= 0 ? Math.min(1000, v) : fallback;
 }
 // How long checkBreakState will keep deferring a boundary-timer cutoff for a
 // real-file bumper whose probed duration undershot its actual length, before
@@ -372,7 +381,8 @@ function startBreak(ch, resolved, key) {
   const {
     type, entry, label, windowStart, preemptionLabel,
   } = resolved;
-  const isTextOnlyChannelId = type === 'channelId' && !(entry && entry.file);
+  // A generated station ID planned between programs (entry.generated) takes over the screen like a bumper.
+  const isTextOnlyChannelId = type === 'channelId' && !(entry && (entry.file || entry.generated));
   // A planned spot's slot (the schedule's length for it), for padding a shorter swapped-in ad.
   const plannedEndMs = resolved.planned ? resolved.windowEnd : null;
   // Unrecognized types (adBreakIn/adBreakOut/premiereJingle/promo/signOff/
@@ -422,9 +432,7 @@ function startBreak(ch, resolved, key) {
     // Doesn't pause/replace content — just overlays a bar, same as today's
     // always-on auto "YOU'RE WATCHING <channel>" behavior. Nothing swaps on
     // `player`, so no ad-volume multiplier applies here.
-    stationIdNameEl.textContent = (entry && entry.text) || (ch.name || `CHANNEL ${ch.number}`).toUpperCase();
-    stationIdBarEl.classList.add('show');
-    playConfiguredSound('card', ch.number);
+    showStationId(ch, resolved);
     return;
   }
   // Any interrupting break ends an in-flight credits speedup (rate/mute/squeeze
@@ -439,6 +447,15 @@ function startBreak(ch, resolved, key) {
   if (type !== 'trivia') triviaCardEl.classList.add('hidden');
   if (type !== 'localAvail') localAvailCardEl.classList.add('hidden');
   if (type !== 'fitPlaceholder') fitSlotCardEl.classList.add('hidden');
+  // A generated bump-in or bump-out (core/interstitials.js generatedBumperEntry) has no file: it
+  // draws in the channel's station ID look and ends on the boundary timer, like localAvail below.
+  if (entry && entry.generated) {
+    cancelUpNextBar();
+    player.pause();
+    showGeneratedBumper(ch, resolved);
+    return;
+  }
+  hideStationId();
   if (type === 'trivia') {
     cancelUpNextBar();
     player.pause();
@@ -524,8 +541,8 @@ function startBreak(ch, resolved, key) {
   // WAIT AFTER fields) — null/unset falls back to the same defaults every
   // entry used before these fields existed, so an untouched entry's on-air
   // look doesn't change at all.
-  const entryFadeOutMs = entry.fadeOutMs != null ? entry.fadeOutMs : breakFadeMs(DEFAULT_FADE_OUT_MS);
-  const entryFadeInMs = entry.fadeInMs != null ? entry.fadeInMs : breakFadeMs(DEFAULT_FADE_IN_MS);
+  const entryFadeOutMs = entry.fadeOutMs != null ? entry.fadeOutMs : breakFadeMs(DEFAULT_FADE_OUT_MS, ch);
+  const entryFadeInMs = entry.fadeInMs != null ? entry.fadeInMs : breakFadeMs(DEFAULT_FADE_IN_MS, ch);
   const entryWaitAfterMs = entryWaitMs(entry);
 
   if (entry.dynamic) {
@@ -681,7 +698,7 @@ export function forceInterstitialPreview(ch, entry) {
 }
 
 /**
- * When the Q key / blue button may skip a break: PROGRAMMING › CADENCE & PRESETS › "Skipping a
+ * When the Q key / blue button may skip a break: BREAKS › AD BREAKS › "Skipping a
  * break". 'always' (the default), 'timeMachine' (only while the time machine is open, so live TV
  * plays its ads like real TV) or 'never'.
  * @returns {string} 'always', 'timeMachine' or 'never'.
@@ -767,7 +784,7 @@ function endBreak(ch) {
   resetActiveBreakState();
   S.awaitingBumperEnd = false;
   S.breakOverrunSince = null;
-  stationIdBarEl.classList.remove('show');
+  hideStationId();
   triviaCardEl.classList.add('hidden');
   localAvailCardEl.classList.add('hidden');
   fitSlotCardEl.classList.add('hidden');
@@ -795,7 +812,7 @@ function endBreak(ch) {
     if (logoBugHidesOnBreakFor(ch)) updateLogoBug(ch);
     const seq = S.playbackSeq;
     (async () => {
-      await fadeOutPlayer(breakFadeMs(DEFAULT_FADE_OUT_MS));
+      await fadeOutPlayer(breakFadeMs(DEFAULT_FADE_OUT_MS, ch));
       if (seq !== S.playbackSeq || S.currentNumber !== ch.number || !canPlay() || S.activeBreakKey) return;
       // fadeInOnReady: reveal only once the resumed show has actually
       // decoded a frame, instead of unfading immediately after src is set

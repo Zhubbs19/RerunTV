@@ -18,7 +18,7 @@ import { confirmDialog } from './dialogs.js';
 
 export { buildTitlesPanel } from './titles-panel.js';
 export { buildChannelAdsPanel, buildCommercialsPanel } from './ad-panels.js';
-export { buildLogoBugPanel, buildCreditsSpeedupPanel, buildDynamicOverlaysPanel, buildTickerLayoutPanel } from './overlay-panels.js';
+export { buildLogoBugPanel, buildDynamicOverlaysPanel, buildTickerLayoutPanel } from './overlay-panels.js';
 
 /**
  * Builds a channel's FOLDERS panel: the folders and single files it airs, with add and remove controls.

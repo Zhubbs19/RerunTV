@@ -333,7 +333,7 @@ function editorFromTemplate(template, source) {
     description: template.description || '',
     channelName: template.channel.name || '',
     rating: template.channel.rating || '',
-    shuffle: !!template.channel.shuffle,
+    shuffle: template.channel.playOrder === 'shuffle' || template.channel.shuffle === true,
     identity: template.channel.identity || null,
     trackCard: !!trackCard,
     trackSeconds: trackCard ? trackCard.seconds : 8,
@@ -364,7 +364,7 @@ function templateFromEditor(form) {
       ? { dateRange: row.dateRange.map(Number), play: { slot: row.slot } }
       : { days: [...row.days].sort(), hours: [Number(row.hours[0]), Number(row.hours[1])], play: { slot: row.slot } },
   }));
-  const channel = { name: form.channelName.trim() || form.name.trim(), shuffle: !!form.shuffle, adsEnabled: form.breaks !== 'none' };
+  const channel = { name: form.channelName.trim() || form.name.trim(), ...(form.shuffle ? { playOrder: 'shuffle' } : {}), adsEnabled: form.breaks !== 'none' };
   if (form.rating.trim()) channel.rating = form.rating.trim();
   if (form.identity) channel.identity = form.identity;
   if (form.trackCard) channel.trackCard = normalizeTrackCard({ enabled: true, seconds: form.trackSeconds });

@@ -22,7 +22,7 @@ import { hideDynamicOverlay, triggerDynamicOverlays } from './dynamic-overlays.j
 import { hideTrackCard, scheduleTrackCard } from './track-card.js';
 import {
   capabilityBadgeEl, contentAdvisoryCardEl, crtToggleFlash, dynamicBumperTextEl, episodeStatusBugEl, formatDisclaimerCardEl,
-  fitSlotCardEl, guideOverlay, localAvailCardEl, movieRatingCardEl, player, ratingBugEl, stationIdBarEl, testPatternCanvasEl, triviaCardEl,
+  fitSlotCardEl, guideOverlay, localAvailCardEl, movieRatingCardEl, player, ratingBugEl, testPatternCanvasEl, triviaCardEl,
 } from '../core/dom.js';
 import { applyDisplayMode, cacheVideoSize, resolveContentDisplayMode, resolveEffectiveDisplayMode } from '../display/mode.js';
 import { showGuideOverlay } from '../guide/guide.js';
@@ -31,9 +31,10 @@ import { applyBlockTheme, applyChannelIdentity, applyTuneVolume, applyTvBezel, a
 import { noteRecentChannel } from './recent-channels.js';
 import { cancelAllInterrupts, runCoreHooks, scheduleAllInterrupts, tuneGateEntries } from '../plugin/host.js';
 import {
-  computeSourcePosition, isWithinBroadcastHours, nextBroadcastHoursBoundary, nextSourceBoundary,
+  computeSourcePosition, episodeStatusAt, isWithinBroadcastHours, nextBroadcastHoursBoundary, nextSourceBoundary,
   resolveActiveSource,
 } from '../core/schedule.js';
+import { settingFor } from '../core/settings-registry.js';
 import { S, viewNow, commitInPlace, onSchedulingConfigChange, canPlay } from '../core/state.js';
 import { isFavorite, isHiddenForProfile, syncSharedTune } from '../personal/state.js';
 import { exitTimeMachine, stopShuttle, updateTimeShiftBadge, updateVcrOsd } from './timemachine.js';
@@ -57,6 +58,7 @@ import { fitConfigFor, fitDisclaimerFor, playbackRateOf, seekOffsetOf } from '..
 import { resolveBreakAt } from '../core/interstitials.js';
 import { isSlideshowFile, slideshowFrameAt, slideshowMusicAt, slideshowMusicGain } from '../core/slideshow.js';
 import { clearSlideshow, preloadPhoto, showSlideshowPhoto, slideshowPhotoShowing } from './slideshow.js';
+import { hideStationId } from './station-ident.js';
 
 // SYSTEM › POWER & PLAYBACK › "When a file won't play": 'fix' (re-encode once,
 // the original kept in _originals_backup), 'standby' (a technical-difficulties
@@ -842,7 +844,7 @@ export async function playChannelLive(ch, opts) {
     const contentType = file.facets && file.facets.contentType;
     if (isEarlyInProgram && !ch.hideEpisodeStatus && typeof pos.loopCount === 'number'
       && contentType !== 'movie' && contentType !== 'promo' && contentType !== 'bumper') {
-      const episodeStatus = pos.loopCount > 0 ? 'REPEAT' : 'NEW EPISODE';
+      const episodeStatus = episodeStatusAt(pos, viewNow(), settingFor('season-start', { ch, config: S.config }));
       if (!triggerDynamicOverlays(ch, 'episodeStatus')) flashEpisodeStatusBug(ch, episodeStatus);
     }
     // Content advisory — distinct from the rating value, a free-text
@@ -903,7 +905,7 @@ export async function playChannelLive(ch, opts) {
     // belong to this channel.
     // The fitted card has its own switch (FIT TO TIME SLOTS › Show the
     // formatted-for-television card); hideFormatDisclaimer is the aspect card's.
-    const fitDisclaimer = isEarlyInProgram && fitDisclaimerFor(fitConfigFor(ch), file);
+    const fitDisclaimer = isEarlyInProgram && fitDisclaimerFor(fitConfigFor(ch, resolveActiveSource(ch, viewNow()).block), file);
     if (fitDisclaimer) {
       if (!triggerDynamicOverlays(ch, 'formatDisclaimer')) flashFormatDisclaimer(ch, fitDisclaimer);
     } else if (isEarlyInProgram && !ch.hideFormatDisclaimer) try {
@@ -1240,7 +1242,7 @@ export async function tuneToChannel(number, opts) {
   if (localAvailCardEl) localAvailCardEl.classList.add('hidden');
   if (fitSlotCardEl) fitSlotCardEl.classList.add('hidden');
   clearTimeout(S.fitRateTimer);
-  stationIdBarEl.classList.remove('show');
+  hideStationId();
   crtToggleFlash.classList.remove('show');
   // Every start-of-program corner card flashes for 16 s on a timer; tuning away must drop them too, or the
   // old channel's NEW EPISODE/REPEAT bug (etc.) sits on top of whatever is tuned next.
@@ -1368,7 +1370,13 @@ export async function tuneToChannel(number, opts) {
   if (ch.broadcastHours && ch.broadcastHours.enabled && !isWithinBroadcastHours(ch, viewNow())) {
     markStaticReady();
     clearPlayerToBlank();
-    showSignOffCard(ch);
+    // Off the air: the sign-off card, or the test pattern all night (BROADCAST HOURS › off the air).
+    if (ch.broadcastHours.offAir === 'testPattern') {
+      runCoreHooks('draw-test-pattern');
+      testPatternCanvasEl.classList.remove('hidden');
+    } else {
+      showSignOffCard(ch);
+    }
     showGuideOverlay(number, ch);
     scheduleBroadcastHoursRetune(ch);
     return;

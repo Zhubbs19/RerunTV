@@ -3,7 +3,7 @@
 // entry for the file as `breakMarks: [{ at, strength }]`. An empty list means
 // "looked, found none", so a file is never decoded twice. What the marks do
 // to the schedule is interstitials.js midSlots (and fit.js's spread breaks on
-// a fitted channel), behind PROGRAMMING › CADENCE & PRESETS › "Line up mid-show
+// a fitted channel), behind BREAKS › AD BREAKS › "Line up mid-show
 // breaks with fades".
 //
 // The same read finds where the end credits start, saved as `creditsFound:
@@ -12,7 +12,7 @@
 // (core/util.js foundCreditsLead), behind "Speed up credits from where they
 // start".
 import { resolveActiveCommercials } from '../core/schedule.js';
-import { fitConfigFor } from '../core/fit.js';
+import { creditsSettingsFor, fitConfigFor } from '../core/fit.js';
 import { localPathOf } from './local-metadata.js';
 import { shareFileFields } from './file-copies.js';
 
@@ -30,11 +30,15 @@ export function hasMidShowBreaks(ch, atMs) {
   }
 }
 
-/** Whether a channel speeds up end credits (its END CREDITS panel, or its fit to time slots). */
+/** Whether a channel speeds up end credits (its END CREDITS panel, or its fit to time slots), or one of its blocks does. */
 export function speedsUpCredits(ch) {
-  if (ch && ch.creditsSpeedup && ch.creditsSpeedup.enabled) return true;
-  const fit = fitConfigFor(ch);
-  return !!(fit && fit.creditsApplies !== 'never');
+  if (!ch) return false;
+  return [null, ...(ch.blocks || [])].some((block) => {
+    const credits = creditsSettingsFor(ch, block);
+    if (credits && credits.enabled) return true;
+    const fit = fitConfigFor(ch, block);
+    return !!(fit && fit.creditsApplies !== 'never');
+  });
 }
 
 /** Local playlist entries in `channels` not yet searched for fades and credits, one per path. */

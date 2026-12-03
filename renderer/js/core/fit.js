@@ -106,7 +106,7 @@ export function normalizeFitConfig(raw) {
     breakPlacement: r.breakPlacement === 'end' ? 'end' : 'spread',
     breaksPerHalfHour: Math.round(clampNum(r.breaksPerHalfHour, 1, 6, d.breaksPerHalfHour)),
     minProgramMinutes: clampNum(r.minProgramMinutes, 0, 60, d.minProgramMinutes),
-    fill: r.fill === 'placeholders' ? 'placeholders' : 'pool',
+    fill: r.fill === 'placeholders' || r.fill === 'fillers' ? r.fill : 'pool',
     placeholders: r.placeholders !== false,
     placeholderSpotSeconds: clampNum(r.placeholderSpotSeconds, 5, 120, d.placeholderSpotSeconds),
     placeholderBumperSeconds: clampNum(r.placeholderBumperSeconds, 0, 30, d.placeholderBumperSeconds),
@@ -123,33 +123,56 @@ export function normalizeFitConfig(raw) {
 }
 
 /**
- * The box-wide settings (S.config.programFit) with a channel's own
- * (ch.programFit) laid over them, or null when fitting is off for this
- * channel. ch.programFit.mode: 'on' | 'off' | unset (follow the box). For the
- * credits fields, a channel's END CREDITS panel (ch.creditsSpeedup, while it
- * is on) sits between the two: ch.programFit, then ch.creditsSpeedup, then
- * the box.
+ * A channel's END CREDITS settings (ch.creditsSpeedup) with a schedule block's
+ * own (block.creditsSpeedup, its SETTINGS panel) laid over them, field by
+ * field; a block can switch the speed-up on or off for its hours.
  * @param {?object} ch The channel.
+ * @param {?object} [block] The schedule block airing, or null.
+ * @returns {?object} The merged settings, or null when neither sets any.
+ */
+export function creditsSettingsFor(ch, block) {
+  const base = ch && ch.creditsSpeedup;
+  const own = block && block.creditsSpeedup;
+  if (!own) return base || null;
+  const merged = { ...(base || {}) };
+  for (const [key, value] of Object.entries(own)) if (given(value)) merged[key] = value;
+  return merged;
+}
+
+/**
+ * The box-wide settings (S.config.programFit) with a channel's own
+ * (ch.programFit) and then the airing block's own (block.programFit) laid over
+ * them, or null when fitting is off there. programFit.mode: 'on' | 'off' |
+ * unset (follow the level above). For the credits fields, the END CREDITS
+ * settings (creditsSettingsFor, while on) sit between the channel's and the
+ * box's: block.programFit, ch.programFit, END CREDITS, then the box.
+ * @param {?object} ch The channel.
+ * @param {?object} [block] The schedule block airing, or null.
  * @returns {?object} The normalized fit config, or null when fitting is off.
  */
-export function fitConfigFor(ch) {
+export function fitConfigFor(ch, block) {
   if (!ch) return null;
   const box = (S.config && S.config.programFit) || {};
   const own = ch.programFit || {};
-  if (own.mode === 'off') return null;
-  if (own.mode !== 'on' && !box.enabled) return null;
-  const cs = ch.creditsSpeedup && ch.creditsSpeedup.enabled ? ch.creditsSpeedup : {};
+  const blockOwn = (block && block.programFit) || {};
+  const mode = blockOwn.mode === 'on' || blockOwn.mode === 'off' ? blockOwn.mode : own.mode;
+  if (mode === 'off') return null;
+  if (mode !== 'on' && !box.enabled) return null;
+  const credits = creditsSettingsFor(ch, block);
+  const cs = credits && credits.enabled ? credits : {};
   const fromCredits = {
     creditsRate: cs.rate, creditsLeadSeconds: cs.leadSeconds, creditsApplies: cs.applies, creditsMaxSqueezeSeconds: cs.maxSqueezeSeconds,
     creditsAudio: cs.audio,
   };
   const merged = {};
   for (const key of Object.keys(FIT_DEFAULTS)) {
-    if (given(own[key])) merged[key] = own[key];
+    if (given(blockOwn[key])) merged[key] = blockOwn[key];
+    else if (given(own[key])) merged[key] = own[key];
     else if (given(fromCredits[key])) merged[key] = fromCredits[key];
     else merged[key] = given(box[key]) ? box[key] : FIT_DEFAULTS[key];
   }
-  return normalizeFitConfig(merged);
+  // How far a spread break may move to a fade, for this channel and block (BREAKS › AD BREAKS).
+  return { ...normalizeFitConfig(merged), snapWindowMs: fadeSnapWindowMs(S.config, { ch, block: block || null }) };
 }
 
 /**
@@ -174,19 +197,20 @@ function isMovie(file) {
 /**
  * Where a spread layout's n-1 in-program breaks go, in seconds of the
  * program (before its credits): even points, each moved to a nearby fade to
- * black while PROGRAMMING › CADENCE & PRESETS › "Line up mid-show breaks with
+ * black while BREAKS › AD BREAKS › "Line up mid-show breaks with
  * fades" is on (core/fades.js). A point with no fade in reach keeps its even
  * spot; one crowded out by its neighbour is dropped, and its time goes to the
  * break after the program.
  * @param {object} file The playlist file (its fades are read).
  * @param {number} body Seconds of program before the credits.
  * @param {number} n How many breaks the slot gets in all (n-1 fall inside the program).
+ * @param {?number} [snapWindowMs] The channel's and block's fade window (fitConfigFor); unset reads the box's.
  * @returns {Array<number>} The break points, in seconds of the program.
  */
-function spreadBreakPoints(file, body, n) {
+function spreadBreakPoints(file, body, n, snapWindowMs) {
   const even = [];
   for (let k = 1; k < n; k++) even.push((body * k) / n);
-  const windowMs = even.length ? fadeSnapWindowMs(S.config) : 0;
+  const windowMs = even.length ? (snapWindowMs != null ? snapWindowMs : fadeSnapWindowMs(S.config)) : 0;
   const fades = windowMs ? fadesOf(file) : null;
   if (!fades) return even;
   return snapOffsetsToFades(even.map((s) => s * 1000), fades, windowMs)
@@ -262,7 +286,7 @@ export function planFit(file, cursorS, isLast, cfg) {
     n = Math.max(1, Math.min(n, Math.floor(breakTotal / MIN_SPREAD_BREAK_S)));
   }
   const breakLen = Math.floor(breakTotal / n);
-  const points = spreadBreakPoints(file, body, n);
+  const points = spreadBreakPoints(file, body, n, cfg.snapWindowMs);
   const segments = [];
   let air = 0;
   let content = 0;
@@ -386,14 +410,14 @@ export function alignToGrid(anchorMs, gridMinutes) {
 
 /**
  * The source as it airs with fitting applied, or the source unchanged when
- * fitting is off for this channel.
+ * fitting is off for this channel (or for the block airing, source.block).
  * @param {object} ch The channel.
  * @param {?object} source The active source (files and anchor).
  * @returns {?object} A fitted copy of the source, or the source itself.
  */
 export function applyFit(ch, source) {
   if (!source || !source.files || !source.files.length || !source.anchor) return source;
-  const cfg = fitConfigFor(ch);
+  const cfg = fitConfigFor(ch, source.block);
   if (!cfg) return source;
   return { ...source, files: fittedFiles(source.files, cfg), anchor: alignToGrid(source.anchor, cfg.gridMinutes), fit: cfg };
 }
@@ -405,13 +429,15 @@ export function applyFit(ch, source) {
  * in the schedule and broadcast-fx.js's scheduleCreditsSpeedup reads the same
  * answer, so the two can't disagree. leadS (seconds before the end where the
  * credits start) is the file's own value, else where its credits were found,
- * else the channel's lead; MAX TIME SAVED starts it later.
+ * else the channel's lead; MAX TIME SAVED starts it later. A schedule block
+ * airing can set its own (creditsSettingsFor).
  * @param {?object} ch The channel.
  * @param {object} file The playlist file.
+ * @param {?object} [block] The schedule block airing, or null.
  * @returns {?object} `{ leadS, rate }`, or null.
  */
-export function creditsSpeedupFor(ch, file) {
-  const cfg = ch && ch.creditsSpeedup;
+export function creditsSpeedupFor(ch, file, block) {
+  const cfg = creditsSettingsFor(ch, block);
   let leadS = file.creditsLeadS != null ? file.creditsLeadS : (cfg && cfg.enabled ? (foundCreditsLead(file, S.config) || cfg.leadSeconds) : null);
   if (!leadS) return null;
   leadS = Number(leadS);
@@ -484,14 +510,15 @@ export function plainFileEntry(file) {
 /**
  * What the program's sound does while its credits run fast: the channel's END
  * CREDITS choice (when that panel is on), else the fit settings when the
- * channel is fitted, else mute.
+ * channel is fitted, else mute. The block airing's own settings come first.
  * @param {?object} ch The channel.
+ * @param {?object} [block] The schedule block airing, or null.
  * @returns {string} 'mute', 'keep' or 'lower'.
  */
-export function creditsAudioFor(ch) {
-  const cs = ch && ch.creditsSpeedup;
+export function creditsAudioFor(ch, block) {
+  const cs = creditsSettingsFor(ch, block);
   if (cs && cs.enabled && CREDITS_AUDIO.includes(cs.audio)) return cs.audio;
-  const cfg = fitConfigFor(ch);
+  const cfg = fitConfigFor(ch, block);
   return cfg ? cfg.creditsAudio : 'mute';
 }
 

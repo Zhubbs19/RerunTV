@@ -8,6 +8,7 @@
 // self-contained subsystem (own timeline canvas, own simulator) with almost
 // no coupling to the pool/preset/standby UI here beyond the shared
 // labeledField() helper (exported below for that file to reuse).
+import { START_RULES } from '../core/schedule.js';
 import { formatChannelNumber, getChannel, newInterstitialPoolEntry, parseChannelNumber, parseMediaRef, sortedChannels, tryGetDisplayName } from '../core/channels.js';
 import { cloneJson } from '../core/commands.js';
 import {
@@ -34,6 +35,7 @@ import { filesNeedingMarks, findFades, hasMidShowBreaks, speedsUpCredits } from 
 import { beginTask } from './tasks.js';
 import { MenuButton } from '../ui/menu.js';
 import { renderProgramFitPanel } from './program-fit.js';
+import { renderStationIdentPanel } from './station-ident.js';
 
 // ---------- Media sources (import bumpers/ads from a plugin folder) ----------
 // Mirrors setup-channels.js's own CHOOSE SOURCE flow (addPluginSourceToChannel)
@@ -385,6 +387,7 @@ function addPoolEntries(entries) {
  */
 export function renderCommercialsPanel() {
   renderProgramFitPanel();
+  renderStationIdentPanel();
   const cm = S.config.commercials;
   commercialsIntervalEl.value = cm.intervalMinutes || 10;
   for (const [el, key] of NO_REPEAT_TOGGLES) el.checked = cm[key] != null ? !!cm[key] : !!cm.noRepeatInBreak;
@@ -520,6 +523,10 @@ const INTERSTITIAL_TYPE_DEFS = [
   // interstitials.js), using plain channel/block/tag targeting like
   // upNext, not a special "names a target" shape like promo.
   { id: 'sweepsPromo', label: 'SWEEPS EVENT PROMO', contentKind: 'video' },
+  // Shorts and music videos that fill the spare time in a break fitted to a
+  // time slot, when FIT TO TIME SLOTS › Fill breaks with asks for them
+  // (buildFitPod, interstitials.js). Nothing else picks them.
+  { id: 'filler', label: 'FILLER (SHORTS, MUSIC VIDEOS)', contentKind: 'video' },
 ];
 
 /**
@@ -997,6 +1004,62 @@ function buildInterstitialCard(entry, idx, pool, { detail = false } = {}) {
       commitItemEdit('pool', [entry, prior]);
     });
     mainGrid.appendChild(labeledField('WEIGHT', weightInput));
+
+    // When it airs (docs/design/18 §10): any time, between two dates, or around a moving holiday
+    // (core/interstitials.js entryAirsOn).
+    const seasonSelect = document.createElement('select');
+    seasonSelect.className = 'block-hour-select';
+    seasonSelect.title = 'Only air this entry in a season: between two dates each year, or for a few days from a holiday';
+    [['', 'ANY TIME'], ['dates', 'BETWEEN TWO DATES'], ...Object.entries(START_RULES).map(([id, r]) => [`rule:${id}`, `FROM ${r.label.toUpperCase()}`])]
+      .forEach(([v, l]) => seasonSelect.appendChild(new Option(l, v)));
+    const season = entry.season || null;
+    seasonSelect.value = !season ? '' : season.rule ? `rule:${season.rule}` : 'dates';
+    const seasonDetail = document.createElement('input');
+    seasonDetail.type = 'text';
+    seasonDetail.className = 'block-priority-input';
+    const describeSeason = () => {
+      const s = entry.season;
+      seasonDetail.hidden = !s;
+      if (!s) return;
+      if (s.rule) {
+        seasonDetail.placeholder = 'days after (0 = that day)';
+        seasonDetail.value = String(s.days ?? 0);
+        seasonDetail.title = 'How many days after the holiday it keeps airing';
+      } else {
+        seasonDetail.placeholder = 'MM-DD to MM-DD';
+        seasonDetail.value = `${s.from || ''} to ${s.to || ''}`;
+        seasonDetail.title = 'The first and last day each year, like 12-01 to 12-25';
+      }
+    };
+    describeSeason();
+    seasonSelect.addEventListener('change', () => {
+      const prior = cloneJson(entry);
+      const v = seasonSelect.value;
+      if (!v) delete entry.season;
+      else if (v === 'dates') entry.season = { from: '12-01', to: '12-25' };
+      else entry.season = { rule: v.slice(5), days: 0 };
+      describeSeason();
+      commitItemEdit('pool', [entry, prior]);
+    });
+    seasonDetail.addEventListener('change', () => {
+      if (!entry.season) return;
+      const prior = cloneJson(entry);
+      if (entry.season.rule) entry.season.days = Math.max(0, Math.min(60, parseInt(seasonDetail.value, 10) || 0));
+      else {
+        const m = /(\d{1,2})-(\d{1,2})\D+(\d{1,2})-(\d{1,2})/.exec(seasonDetail.value);
+        if (m) {
+          const pad = (n) => String(Math.min(31, Math.max(1, Number(n)))).padStart(2, '0');
+          entry.season.from = `${pad(Math.min(12, m[1]))}-${pad(m[2])}`;
+          entry.season.to = `${pad(Math.min(12, m[3]))}-${pad(m[4])}`;
+        }
+      }
+      describeSeason();
+      commitItemEdit('pool', [entry, prior]);
+    });
+    const seasonWrap = document.createElement('span');
+    seasonWrap.className = 'pool-season';
+    seasonWrap.append(seasonSelect, seasonDetail);
+    mainGrid.appendChild(labeledField('WHEN IT AIRS', seasonWrap));
 
     body.appendChild(mainGrid);
 

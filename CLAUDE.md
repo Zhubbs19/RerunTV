@@ -35,6 +35,12 @@ different timestamp. A channel file's `path` can now be a plain local path (unch
 this layer (parsing/fetching a ref), so schedule.js's scheduling math never had to change to
 support it.
 
+Before fit, `finishSource` (`core/schedule.js`) applies a channel's or block's **play order and daily
+restart** (`core/play-order.js`: a cached reordered list, an anchor at the last restart, a key with `@d<day>`)
+and a block's start mode (`applyBlockStart`). Single-file sources (daily, weekly, stripped) carry `single: true`
+and are left alone. A block or overnight hours can carry another channel (`simulcast`): that source comes back
+already finished from the other channel, so don't finish it twice.
+
 Fit to time slots (`core/fit.js`, opt-in per channel with a box default in `S.config.programFit`)
 lives inside that same pure layer: `resolveActiveSource` passes its source through `applyFit`, which
 aligns the anchor to the :00/:30 grid and swaps each file for a copy whose `duration` is its airing
@@ -71,6 +77,11 @@ Rules that follow from it:
   (ads that change by the clock can't be planned per file). So does everything with the switch off.
 - Q on a planned break (`skipPlannedBreak`, `playback/breaks.js`) moves the view to the break's end
   (`S.timeOffsetMs`), the way a DVR skips ads.
+- **Generated breaks segments** (BREAKS › STATION BREAKS): with no bumper in the pool, `buildPod` lays in a
+  generated bump-in/out (`generatedBumperEntry`, `entry.generated`, a fixed `durationS`), and every Nth pod a
+  generated network promo (type `commercial`, `kind: 'promo'`). They are real schedule time, so they're in the
+  plan like any spot, and only in a pod that has ads. Playback draws them (`playback/station-ident.js`) in the
+  channel's generated station ID look; station IDs themselves stay text-only over the program.
 
 ## Config mutation — read before caching anything
 
@@ -216,6 +227,10 @@ identity theme, leaves it legacy. New installs start on `cable-guide-hd-15`.
   (`display/overlay-signal.js`); a surface that is removed rather than hidden must call the
   unregister function it returns. Plugins that hide while a menu is up read
   `html[data-ui-overlay]`.
+- **Everything drawn on a channel is placeable.** Any element shown over a channel other than the
+  program itself (cards, bars, badges, generated station IDs, tickers) is an `OVERLAY_LAYOUT_TARGETS`
+  entry (`display/mode.js`) with a `SAMPLE_TEXT` entry in `setup/overlay-layout-editor.js`, and its
+  runtime position follows the saved profile (`savedOverlayLayout(id)`). Wire a new one in the same change.
 - **Theme switching in tests** goes through `window.applyTheme()`, not a bare `data-theme` write,
   or the layout never changes.
 - **Compare with reference screens.** Every cable-guide screen is checked side by side with
@@ -251,7 +266,10 @@ With Picture & Sound › Screen › "Setup on the desk monitor" on, setup opens 
   accepts (`SETTING_LABELS` in `core/commands.js`). So a new setting means a registry entry first:
   - `bound: true` wires a plain row through `setup/controls.js`'s `renderPathRows`;
   - `tv: { section }` puts it in the TV menu's SETUP;
-  - `override` gives channels and blocks an `OverrideRow` (`setup/override-row.js`).
+  - `override` gives channels and blocks an `OverrideRow` (`setup/override-row.js`). The pure
+    schedule layer reads such a setting through `settingFor` with the channel and the block
+    airing (`airingSetting` in `core/interstitials.js`, `fitConfigFor(ch, block)`), never
+    `S.config.<section>` directly, or a channel's or block's own value is ignored.
   Defaults come from the registry (`core/setting-defaults.js`).
 - **Channels:** a list plus the selected channel's editor. `S.setupSelectedChannel` picks which
   channel; set it before `renderChannelList()` whenever numbers change.

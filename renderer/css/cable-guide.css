@@ -2636,3 +2636,28 @@ html[data-ui="cable-guide"] .vod-preview { font-family: var(--cg-font); backgrou
 html[data-ui="cable-guide"] .vod-preview-title { color: var(--cg-hilite); }
 html[data-ui="cable-guide"] .vod-preview-act.focus { background: var(--cg-focus-sheen), var(--cg-focus); color: var(--cg-focus-text); }
 html[data-ui="cable-guide"] .vod-preview .vod-glyph { background: var(--cg-sheen), var(--cg-btn); box-shadow: inset 0 0 0 .09em var(--cg-btn-rim); border-radius: var(--cg-radius); color: var(--cg-text); }
+
+/* The on-this-page index (setup/page-index.js): the reference setup screens
+   show no such row, so the cable-guide layout leaves it out (docs/design/18 §3.3). */
+html[data-ui="cable-guide"] .page-index { display: none; }
+
+/* "Channels that differ" (setup/differs.js): a plain row list, flat, in the
+   setup page's own cell colours (docs/design/18 §5). */
+html[data-ui="cable-guide"] .differs-strip {
+  border: 0;
+  border-radius: 0;
+  background: var(--cg-cell);
+  color: var(--cg-cell-text);
+}
+html[data-ui="cable-guide"] .differs-strip-summary { color: var(--cg-cell-text); }
+html[data-ui="cable-guide"] .differs-strip-row {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--cg-cell-text);
+}
+html[data-ui="cable-guide"] .differs-strip-row:is(:hover, :focus-visible) {
+  background: var(--cg-focus);
+  color: var(--cg-focus-text);
+  outline: none;
+}

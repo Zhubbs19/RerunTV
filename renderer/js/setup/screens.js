@@ -246,8 +246,10 @@ export function renderScreenSpeakersSettings() {
   renderScreenPowerAndEdges();
   renderAudioLeveler();
   Promise.all([renderScreenTarget(), renderTvModeScreen(), renderAudioOutput(), renderDeskSetupRows()]).then(() => {
-    const panel = document.getElementById('screen-speakers-panel');
-    if (panel) panel.hidden = [...panel.querySelectorAll('.setting-row')].every((row) => row.hidden);
+    ['screen-speakers-panel', 'desk-setup-panel'].forEach((id) => {
+      const panel = document.getElementById(id);
+      if (panel) panel.hidden = [...panel.querySelectorAll('.setting-row')].every((row) => row.hidden);
+    });
   });
 }
 

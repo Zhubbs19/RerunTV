@@ -1,16 +1,18 @@
 // Fit to time slots settings (core/fit.js).
-//   - renderProgramFitPanel: the box-wide defaults, PROGRAMMING › CADENCE &
-//     PRESETS › FIT TO TIME SLOTS (S.config.programFit, settings.set).
+//   - renderProgramFitPanel: the box-wide defaults, BREAKS › FIT TO TIME SLOTS
+//     (S.config.programFit, settings.set), in the page's three cards, and the
+//     fitted-credits rows on BREAKS › END CREDITS. Built from FIT_FIELDS (the
+//     registry's `fit: true` entries).
 //   - buildProgramFitChannelPanel: a channel's own BREAKS › FIT TO TIME SLOTS
-//     page (ch.programFit). Every field can follow the box or be set here.
-// Both are built from FIT_FIELDS, so a new setting is one entry in that table.
+//     (ch.programFit), the same cards as OverrideRows (break-cards.js), with a
+//     preview of the next programs.
 import { S, dispatch, viewNow } from '../core/state.js';
 import { FIT_DEFAULTS, fitConfigFor } from '../core/fit.js';
 import { getChannelSchedule } from '../core/schedule.js';
 import { SettingRow, syncSettingDependencies } from '../ui/field.js';
 import { formatClock, getDisplayTitle } from '../core/util.js';
-import { commitOwnerFields } from './util.js';
 import { SETTINGS } from '../core/settings-registry.js';
+import { buildCardRows } from './break-cards.js';
 
 // The fields come from the settings registry (core/settings-registry.js, the
 // `fit: true` entries), in the shape this file has always used.
@@ -23,21 +25,19 @@ const FIT_FIELDS = SETTINGS.filter((entry) => entry.fit).map((entry) => ({
   help: entry.help,
   synonyms: entry.synonyms ? entry.synonyms.replace(/^fit time slots ?/, '') : '',
   credits: entry.home === 'programming/credits',
+  card: entry.card,
 }));
 
+// Where a box-wide fit row goes: its card's rows (docs/design/18 §3.1), else the first card.
+const FIT_CARD_HOSTS = { 'fitted-breaks': 'program-fit-breaks-rows', disclaimer: 'program-fit-disclaimer-rows' };
 /**
- * How a field's value reads in a "Box default (…)" choice: its option's label, On/Off, a quoted
- * text, or the number with its unit.
- * @param {object} field The FIT_FIELDS entry.
- * @param {*} value The value.
- * @returns {string} The label.
+ * The rows container for a fit setting's card on the box-wide page.
+ * @param {?string} card The setting's card id.
+ * @param {HTMLElement} fallback The FIT TO TIME SLOTS rows (the Fitting card).
+ * @returns {HTMLElement} The container.
  */
-function optionLabel(field, value) {
-  const hit = (field.options || []).find(([v]) => String(v) === String(value));
-  if (hit) return hit[1];
-  if (field.type === 'checkbox') return value ? 'On' : 'Off';
-  if (field.type === 'text') return value ? `“${value}”` : 'standard';
-  return `${value}${field.unit ? ` ${field.unit}` : ''}`;
+function hostForCard(card, fallback) {
+  return (FIT_CARD_HOSTS[card] && document.getElementById(FIT_CARD_HOSTS[card])) || fallback;
 }
 
 /**
@@ -117,6 +117,7 @@ function buildBoxRows(host, creditsHost) {
   enabledEl.addEventListener('change', () => {
     dispatch({ type: 'settings.set', path: ['programFit', 'enabled'], value: enabledEl.checked });
     syncSettingDependencies(host);
+    Object.values(FIT_CARD_HOSTS).forEach((id) => { const el = document.getElementById(id); if (el) syncSettingDependencies(el); });
     if (creditsHost) syncSettingDependencies(creditsHost);
   });
   boxControls.set('enabled', enabledEl);
@@ -135,7 +136,7 @@ function buildBoxRows(host, creditsHost) {
       if (value === undefined) el.value = FIT_DEFAULTS[field.key];
     });
     boxControls.set(field.key, el);
-    (field.credits && creditsHost ? creditsHost : host).appendChild(SettingRow({
+    (field.credits && creditsHost ? creditsHost : hostForCard(field.card, host)).appendChild(SettingRow({
       key: `program-fit-${field.key}`, label: field.label, control: withUnit(field, el), help: field.help || '',
       dependsOn: BOX_ENABLED_ID, synonyms: `fit time slots ${field.synonyms || ''}`.trim(),
     }));
@@ -162,6 +163,7 @@ export function renderProgramFitPanel() {
     else el.value = String(value);
   });
   syncSettingDependencies(host);
+  Object.values(FIT_CARD_HOSTS).forEach((id) => { const el = document.getElementById(id); if (el) syncSettingDependencies(el); });
   if (creditsHost) syncSettingDependencies(creditsHost);
 }
 
@@ -207,72 +209,19 @@ function previewList(ch) {
 }
 
 /**
- * Builds a channel's own BREAKS › FIT TO TIME SLOTS page (ch.programFit): its on/off choice, every
- * field (each can follow the box), and a preview of the next programs. Redraws after each edit.
+ * Builds a channel's own BREAKS › FIT TO TIME SLOTS page (ch.programFit): the Fit page's cards as
+ * OverrideRows (break-cards.js), each following the box until set, and a preview of the next programs
+ * that redraws after each edit.
  * @param {object} ch The channel config.
  * @param {HTMLElement} panelEl The panel element to fill.
+ * @param {object} [opts] Options.
+ * @param {boolean} [opts.filter] Show only what the channel sets.
  */
-export function buildProgramFitChannelPanel(ch, panelEl) {
-  const save = () => commitOwnerFields(ch, ['programFit']);
-  function render() {
-    panelEl.innerHTML = '';
-    if (!ch.programFit) ch.programFit = {};
-    const own = ch.programFit;
-    const box = boxSettings();
-    const boxValue = (key) => (box[key] != null ? box[key] : FIT_DEFAULTS[key]);
-    const rows = document.createElement('div');
-    rows.className = 'setting-rows';
-
-    const modeEl = document.createElement('select');
-    modeEl.id = `ch-fit-mode-${ch.number}`;
-    [['', `Box default (${box.enabled ? 'on' : 'off'})`], ['on', 'On'], ['off', 'Off']].forEach(([v, l]) => modeEl.appendChild(new Option(l, v)));
-    modeEl.value = own.mode === 'on' || own.mode === 'off' ? own.mode : '';
-    modeEl.addEventListener('change', () => {
-      if (modeEl.value) own.mode = modeEl.value; else delete own.mode;
-      save();
-      render();
-    });
-    rows.appendChild(SettingRow({
-      key: 'channel-program-fit', label: 'Fit programs to time slots', control: modeEl,
-      help: 'Each program ends on the next :00 or :30: shortened a little if it runs just over, otherwise extended with breaks. The box-wide limits are under PROGRAMMING › CADENCE & PRESETS.',
-      synonyms: 'formatted for television time slot half hour fit trim extend',
-    }));
-
-    const active = !!fitConfigFor(ch);
-    FIT_FIELDS.forEach((field) => {
-      const id = `ch-fit-${field.key}-${ch.number}`;
-      let el;
-      const inherited = `Box default (${optionLabel(field, boxValue(field.key))})`;
-      if (field.type === 'checkbox' || field.type === 'select') {
-        el = document.createElement('select');
-        el.id = id;
-        el.appendChild(new Option(inherited, ''));
-        const opts = field.type === 'checkbox' ? [['on', 'On'], ['off', 'Off']] : field.options;
-        opts.forEach(([v, l]) => el.appendChild(new Option(l, String(v))));
-        const cur = own[field.key];
-        el.value = cur == null ? '' : field.type === 'checkbox' ? (cur ? 'on' : 'off') : String(cur);
-      } else {
-        el = makeControl(field, id);
-        el.placeholder = field.type === 'text' ? 'Box default' : String(boxValue(field.key));
-        el.value = own[field.key] != null ? String(own[field.key]) : '';
-      }
-      el.disabled = !active;
-      el.addEventListener('change', () => {
-        let value;
-        if (field.type === 'checkbox') value = el.value === '' ? undefined : el.value === 'on';
-        else if (field.type === 'select') value = el.value === '' ? undefined : (field.key === 'gridMinutes' ? Number(el.value) : el.value);
-        else if (field.type === 'text') value = el.value.trim() === '' ? undefined : el.value.trim();
-        else value = readControl(field, el);
-        if (value === undefined) delete own[field.key]; else own[field.key] = value;
-        save();
-        render();
-      });
-      const row = SettingRow({ key: `channel-program-fit-${field.key}`, label: field.label, control: withUnit(field, el), help: field.help || '' });
-      if (!active) row.classList.add('is-disabled');
-      rows.appendChild(row);
-    });
-    panelEl.appendChild(rows);
-    panelEl.appendChild(previewList(ch));
-  }
-  render();
+export function buildProgramFitChannelPanel(ch, panelEl, opts = {}) {
+  panelEl.innerHTML = '';
+  const holder = document.createElement('div');
+  const refresh = () => holder.replaceChildren(previewList(ch));
+  buildCardRows(panelEl, ch, 'programming/fit', { filter: !!opts.filter, onChange: refresh });
+  panelEl.appendChild(holder);
+  refresh();
 }

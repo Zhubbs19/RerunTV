@@ -645,7 +645,7 @@ export function setBlockFolder({ channel, blockId, folder }) {
   folderScans.set(blockId, entry);
   (async () => {
     try {
-      const { files, unreadable, error } = await scanBlockFolder(folder, { shuffle: !!ch.shuffle, onProgress: (t) => { entry.text = t; } });
+      const { files, unreadable, error } = await scanBlockFolder(folder, { onProgress: (t) => { entry.text = t; } });
       if (error) {
         Object.assign(entry, { state: 'failed', text: error === 'empty' ? 'NO VIDEO FILES IN THAT FOLDER' : "COULDN'T READ ANY VIDEO IN THAT FOLDER" });
         return;

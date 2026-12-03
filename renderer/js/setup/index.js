@@ -38,6 +38,7 @@ import './channels.js';
 import './command-palette.js';
 import './keyboard.js';
 import './dragdrop.js';
+import './page-index.js';
 
 export { renderChannelList } from './channels.js';
 export { renderCommercialsPanel, renderPreemptionWindowsEditor, renderStandbyPanel } from './interstitials.js';

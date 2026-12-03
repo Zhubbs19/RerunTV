@@ -3,7 +3,7 @@
 // special, a "25 days of Christmas"-style takeover), and a date-range block
 // can additionally run in daily/weekly "advent calendar" mode instead of
 // just looping its folder. Highest-priority matching block wins on overlap.
-// A block can also override just its ads (via its ADS button) without
+// A block can also override just its ads (via its SETTINGS panel) without
 // touching content — leave its folder unset to use one purely for ad
 // scheduling.
 //
@@ -16,7 +16,9 @@
 // which renders a single SCHEDULE tab with a BLOCKS/CALENDAR view toggle
 // instead of two separate tabs.
 import { freshBlock, freshBroadcastHours } from '../core/channels.js';
-import { buildCommercialsPanel, buildTitlesPanel } from './panels.js';
+import { buildTitlesPanel } from './panels.js';
+import { blockSettingsCount, buildBlockSettingsPanel } from './block-settings.js';
+import { START_RULES } from '../core/schedule.js';
 import { probeDuration, toggleLazyPanel, showScanStatus, hideScanStatus, hideScanStatusAfter, safeApi } from './util.js';
 import {
   computeSourcePosition, matchesTrigger, matchingBlocks, mdKey, resolveActiveCommercials, resolveActiveSource,
@@ -25,7 +27,7 @@ import { cloneJson } from '../core/commands.js';
 import { MONTHS, BADGE_COLORS, S, WEEKDAYS, commitInPlace, commitItemEdit, dispatch, viewNow } from '../core/state.js';
 import { alertDialog, confirmDialog } from './dialogs.js';
 import { buildOnAirPanel } from './onair.js';
-import { basenameNoExt, formatHourLabel, getDisplayTitle, shuffleArray } from '../core/util.js';
+import { basenameNoExt, formatHourLabel, getDisplayTitle } from '../core/util.js';
 
 /**
  * The number of the channel that owns a block.
@@ -80,7 +82,8 @@ export function blockPickerLabel(block) {
   if (block.name && block.name.trim()) return block.name.trim();
   const t = block.trigger;
   if (t.type === 'dateRange') {
-    let label = `DATE RANGE ${t.startRule === 'thanksgiving' ? 'THANKSGIVING' : `${t.startMonth}/${t.startDay}`}–${t.endMonth}/${t.endDay}`;
+    const rule = t.startRule && START_RULES[t.startRule];
+    let label = `DATE RANGE ${rule ? rule.label.toUpperCase() : `${t.startMonth}/${t.startDay}`}–${t.endMonth}/${t.endDay}`;
     // Optional hour/day narrowing on top of the date range (see
     // matchesDateRangeNarrowing in schedule.js) — surface it in the label so
     // "6-10pm only" or "Fridays only" isn't invisible once named blank.
@@ -166,11 +169,10 @@ export function calendarDayInfo(ch, dayMs) {
  * does. Nothing is assigned here: the caller decides what to do with the files.
  * @param {string} folder The folder's path on this machine.
  * @param {object} [opts={}] Options.
- * @param {boolean} [opts.shuffle] Shuffle the files (the channel's SHUFFLE).
  * @param {(text: string) => void} [opts.onProgress] Called with status text while probing.
  * @returns {Promise<object>} `{ files, unreadable, error }`; `error` is `empty`, `unreadable` or null.
  */
-export async function scanBlockFolder(folder, { shuffle = false, onProgress = null } = {}) {
+export async function scanBlockFolder(folder, { onProgress = null } = {}) {
   const paths = await window.api.scanFolder('local', folder);
   if (!Array.isArray(paths) || !paths.length) return { files: [], unreadable: 0, error: 'empty' };
   const files = [];
@@ -183,7 +185,6 @@ export async function scanBlockFolder(folder, { shuffle = false, onProgress = nu
     files.push({ path: paths[i], duration, source: 'local' });
   }
   if (!files.length) return { files, unreadable, error: 'unreadable' };
-  if (shuffle) shuffleArray(files);
   return { files, unreadable, error: null };
 }
 
@@ -714,6 +715,22 @@ export function buildSchedulePanel(ch, panelEl) {
     dashEl.textContent = '→';
     broadcastHoursWrap.appendChild(dashEl);
     broadcastHoursWrap.appendChild(hourSelect(ch.broadcastHours.endHour, (v) => setBroadcastHours({ endHour: v }), 'Broadcast day ends at'));
+    // Off the air: the sign-off card, the test pattern, or another channel carried overnight.
+    const offAir = document.createElement('select');
+    offAir.className = 'block-hour-select';
+    offAir.setAttribute('aria-label', 'Off the air');
+    offAir.dataset.offAir = String(ch.number);
+    offAir.appendChild(new Option('OFF THE AIR: SIGN-OFF CARD', 'signOff'));
+    offAir.appendChild(new Option('OFF THE AIR: TEST PATTERN', 'testPattern'));
+    (S.config.channels || []).filter((c) => c !== ch).sort((a, b) => a.number - b.number)
+      .forEach((c) => offAir.appendChild(new Option(`OVERNIGHT: CARRY CH ${c.number} ${(c.name || '').toUpperCase()}`.trim(), `simulcast:${c.number}`)));
+    const bh = ch.broadcastHours;
+    offAir.value = bh.offAir === 'simulcast' && bh.offAirChannel != null ? `simulcast:${bh.offAirChannel}` : (bh.offAir === 'testPattern' ? 'testPattern' : 'signOff');
+    offAir.addEventListener('change', () => {
+      const [kind, number] = offAir.value.split(':');
+      setBroadcastHours({ offAir: kind, offAirChannel: number ? Number(number) : null });
+    });
+    broadcastHoursWrap.appendChild(offAir);
   }
   renderBroadcastHours();
 
@@ -1049,11 +1066,26 @@ export function buildSchedulePanel(ch, panelEl) {
         yearlyRow.appendChild(yearlyOption('RESTART FROM ITS FIRST FILE EACH YEAR',
           'Begin the playlist again at the start of the date range every year, instead of continuing from one fixed starting moment',
           !!block.anchorToRange, (on) => { if (on) block.anchorToRange = true; else delete block.anchorToRange; }));
-        yearlyRow.appendChild(yearlyOption('STARTS ON THANKSGIVING',
-          'Begin on the 4th Thursday of November each year instead of the date above',
-          block.trigger.startRule === 'thanksgiving', (on) => {
-            if (on) { block.trigger.startRule = 'thanksgiving'; block.trigger.startMonth = 11; } else delete block.trigger.startRule;
-          }));
+        // A start date that moves each year (core/schedule.js START_RULES): Thanksgiving, Easter, ...
+        const ruleSelect = document.createElement('select');
+        ruleSelect.className = 'block-hour-select';
+        ruleSelect.setAttribute('aria-label', 'Starts on');
+        ruleSelect.title = 'Begin on a day that moves from year to year instead of the date above';
+        [['', 'STARTS ON THE DATE ABOVE'], ...Object.entries(START_RULES).map(([id, r]) => [id, `STARTS ON ${r.label.toUpperCase()}`])]
+          .forEach(([v, l]) => ruleSelect.appendChild(new Option(l, v)));
+        ruleSelect.value = block.trigger.startRule && START_RULES[block.trigger.startRule] ? block.trigger.startRule : '';
+        ruleSelect.addEventListener('change', () => {
+          const prior = cloneJson(block);
+          if (ruleSelect.value) {
+            block.trigger.startRule = ruleSelect.value;
+            const { month, day } = START_RULES[ruleSelect.value].date(new Date(viewNow()).getFullYear());
+            block.trigger.startMonth = month;
+            block.trigger.startDay = day;
+          } else delete block.trigger.startRule;
+          renderBlocks();
+          commitBlockEdit(block, prior);
+        });
+        yearlyRow.appendChild(ruleSelect);
 
         if (narrowed) {
           narrowFieldsRow = document.createElement('div');
@@ -1090,21 +1122,21 @@ export function buildSchedulePanel(ch, panelEl) {
       if (yearlyRow) card.appendChild(yearlyRow);
       if (narrowFieldsRow) card.appendChild(narrowFieldsRow);
 
-      // ---- Mode: dateRange always gets one; dayOfWeek only when exactly
-      // one day is selected (a "weekly rotation" needs a single once-a-week
-      // occurrence to rotate against — see resolveWeeklyOccurrenceSource in
-      // schedule.js). daily/marathon/finale/day-overrides stay
-      // dateRange-only — a dayOfWeek block has no calendar "day 1"/"final
-      // day" for those to mean anything.
+      // ---- Mode: a date range offers loop, marathon, daily (advent) and
+      // weekly; a day-of-week block offers loop, one episode per day it airs
+      // (resolveStrippedSource in core/schedule.js) and, with exactly one day,
+      // a weekly rotation (resolveWeeklyOccurrenceSource). The finale and day
+      // overrides stay date-range only: a weekday block has no calendar
+      // "day 1" or "final day" for them to mean anything.
       let dayOverridesPanel = null;
       const singleDayOfWeek = !isDateRange && block.trigger.days && block.trigger.days.length === 1;
-      if (isDateRange || singleDayOfWeek) {
+      {
         const modeRow = document.createElement('div');
         modeRow.className = 'block-card-row';
 
         const modeOptions = isDateRange
           ? [['loop', 'LOOP'], ['marathon', 'MARATHON'], ['daily', 'DAILY (ADVENT)'], ['weekly', 'WEEKLY']]
-          : [['loop', 'LOOP'], ['weekly', 'WEEKLY ROTATION']];
+          : [['loop', 'LOOP'], ['daily', 'ONE EPISODE PER DAY'], ...(singleDayOfWeek ? [['weekly', 'WEEKLY ROTATION']] : [])];
         const modeSelect = document.createElement('select');
         modeSelect.setAttribute('aria-label', 'Block playback mode');
         modeSelect.className = 'block-hour-select';
@@ -1115,6 +1147,8 @@ export function buildSchedulePanel(ch, panelEl) {
           modeSelect.appendChild(opt);
         });
         modeSelect.value = modeOptions.some(([v]) => v === block.mode) ? block.mode : 'loop';
+        // A weekly rotation needs exactly one day; with more it falls back to a loop.
+        if (!isDateRange && block.mode === 'weekly' && !singleDayOfWeek) block.mode = 'loop';
         modeSelect.addEventListener('change', () => {
           const prior = cloneJson(block);
           block.mode = modeSelect.value;
@@ -1123,6 +1157,12 @@ export function buildSchedulePanel(ch, panelEl) {
         });
         modeRow.appendChild(modeSelect);
 
+        if (!isDateRange && block.mode === 'daily') {
+          const hint = document.createElement('span');
+          hint.className = 'block-count';
+          hint.textContent = 'THE NEXT FILE EACH DAY IT AIRS — LIKE A SYNDICATED SHOW STRIPPED ACROSS THE WEEK';
+          modeRow.appendChild(hint);
+        }
         if (!isDateRange && block.mode === 'weekly') {
           const hint = document.createElement('span');
           hint.className = 'block-count';
@@ -1158,13 +1198,6 @@ export function buildSchedulePanel(ch, panelEl) {
         }
 
         card.appendChild(modeRow);
-      } else if (block.mode && block.mode !== 'loop') {
-        // A dayOfWeek block that had a mode set while narrowed to one day,
-        // then broadened back to multiple/zero days — reset so a stale mode
-        // doesn't linger with no UI to show or change it. resolveActiveSource
-        // already ignores an unrecognized mode safely, this just keeps the
-        // stored value honest.
-        block.mode = 'loop';
       }
 
       // ---- Content: folder + ads ----
@@ -1184,7 +1217,7 @@ export function buildSchedulePanel(ch, panelEl) {
         showScanStatus('SCANNING BLOCK FOLDER…');
         let hideAfterMs = 0;
         try {
-          const { files, unreadable, error } = await scanBlockFolder(folder, { shuffle: !!ch.shuffle, onProgress: showScanStatus });
+          const { files, unreadable, error } = await scanBlockFolder(folder, { onProgress: showScanStatus });
           if (error === 'empty') {
             showScanStatus('NO VIDEO FILES FOUND IN THAT FOLDER — BLOCK LEFT AS IT WAS');
             hideAfterMs = 3000;
@@ -1217,22 +1250,45 @@ export function buildSchedulePanel(ch, panelEl) {
       count.textContent = block.folder ? `${block.files.length} videos` : 'no folder';
       contentRow.appendChild(count);
 
-      const commercialsPanel = document.createElement('div');
-      commercialsPanel.className = 'titles-panel hidden';
-
-      const commercialsBtn = document.createElement('button');
-      commercialsBtn.className = 'btn';
-      commercialsBtn.textContent = block.commercials ? 'ADS ✓' : 'ADS';
-      commercialsBtn.addEventListener('click', () => {
-        toggleLazyPanel(commercialsPanel, () => {
-          buildCommercialsPanel(block, commercialsPanel, {
-            allowInherit: true,
-            channel: ch,
-            onChange: () => { commercialsBtn.textContent = block.commercials ? 'ADS ✓' : 'ADS'; commitBlockFields(block, ['commercials']); },
-          });
-        });
+      // Carry another channel while this block airs (docs/design/18 §10): its schedule as it stands.
+      const carrySelect = document.createElement('select');
+      carrySelect.className = 'block-hour-select';
+      carrySelect.setAttribute('aria-label', 'What this block airs');
+      carrySelect.dataset.blockCarry = block.id;
+      carrySelect.appendChild(new Option('AIRS ITS OWN FOLDER', ''));
+      (S.config.channels || []).filter((c) => c !== ch).sort((a, b) => a.number - b.number)
+        .forEach((c) => carrySelect.appendChild(new Option(`CARRIES CH ${c.number} ${(c.name || '').toUpperCase()}`.trim(), String(c.number))));
+      carrySelect.value = block.simulcast != null ? String(block.simulcast) : '';
+      carrySelect.addEventListener('change', () => {
+        const prior = cloneJson(block);
+        if (carrySelect.value) block.simulcast = Number(carrySelect.value); else delete block.simulcast;
+        renderBlocks();
+        commitBlockEdit(block, prior);
       });
-      contentRow.appendChild(commercialsBtn);
+      contentRow.appendChild(carrySelect);
+
+      // Everything this block sets for itself while it airs (docs/design/18 §3.6): the same pages
+      // and cards as the channel's BREAKS tab, plus its own ad schedule.
+      const settingsPanel = document.createElement('div');
+      settingsPanel.className = 'titles-panel hidden block-settings-panel';
+      const settingsBtn = document.createElement('button');
+      settingsBtn.className = 'btn';
+      settingsBtn.dataset.blockSettings = block.id;
+      const settingsLabel = () => {
+        const n = blockSettingsCount(block);
+        return n ? `SETTINGS · ${n}` : 'SETTINGS';
+      };
+      settingsBtn.textContent = settingsLabel();
+      settingsBtn.title = 'Ads, station breaks, end credits and fitting to time slots while this block airs';
+      settingsBtn.addEventListener('click', () => {
+        toggleLazyPanel(settingsPanel, () => {
+          buildBlockSettingsPanel(block, settingsPanel, ch,
+            () => { settingsBtn.textContent = settingsLabel(); },
+            () => commitBlockFields(block, ['commercials']));
+        });
+        settingsBtn.classList.toggle('active', !settingsPanel.classList.contains('hidden'));
+      });
+      contentRow.appendChild(settingsBtn);
 
       // Per-block title/tag/description editing — mirrors the channel-level
       // TITLES tab (setup-panels.js), but scoped to this block's own file
@@ -1270,7 +1326,7 @@ export function buildSchedulePanel(ch, panelEl) {
       card.appendChild(contentRow);
 
       list.appendChild(card);
-      list.appendChild(commercialsPanel);
+      list.appendChild(settingsPanel);
       list.appendChild(titlesPanel);
       list.appendChild(themePanel);
       if (dayOverridesPanel) list.appendChild(dayOverridesPanel);

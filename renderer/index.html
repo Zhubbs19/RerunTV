@@ -288,7 +288,8 @@
 
         <div class="setup-tab-panel hidden" data-tab-panel="programming">
         <div class="setup-subtabs">
-          <button class="setup-subtab-btn active" data-subtab="presets">CADENCE &amp; PRESETS</button>
+          <button class="setup-subtab-btn active" data-subtab="presets">AD BREAKS</button>
+          <button class="setup-subtab-btn" data-subtab="adpresets">PRESETS</button>
           <button class="setup-subtab-btn" data-subtab="credits">END CREDITS</button>
           <button class="setup-subtab-btn" data-subtab="fit">FIT TO TIME SLOTS</button>
           <button class="setup-subtab-btn" data-subtab="stationbreaks">STATION BREAKS</button>
@@ -300,37 +301,38 @@
         <div class="settings-grid">
 
 
-        <div class="panel span-full">
-          <div class="panel-toggle">BREAK CADENCE</div>
+        <div class="panel span-full" data-card="how-often">
+          <div class="panel-toggle">HOW OFTEN</div>
           <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="commercials-interval" data-synonyms="commercial interval ads frequency">
               <label class="setting-row-label" for="commercials-interval">Ad break every</label>
               <div class="setting-row-control"><input type="number" id="commercials-interval" min="1" value="10"> <span class="setting-row-unit">min</span></div>
               <p class="setting-row-help">The default for every channel. Flows and channels can override it.</p>
             </div>
+            <div class="setting-row" data-setting="commercials-pod-min" data-synonyms="pod size spots per break commercials in a row ad pod length">
+              <label class="setting-row-label" for="commercials-pod-min">Commercials per break, at least</label>
+              <div class="setting-row-control"><input type="number" id="commercials-pod-min" min="1" max="8" step="1" value="1"></div>
+              <p class="setting-row-help">A preset, a flow’s ad pod or a block’s own ads can set their own.</p>
+            </div>
+            <div class="setting-row" data-setting="commercials-pod-max" data-synonyms="pod size spots per break commercials in a row ad pod length">
+              <label class="setting-row-label" for="commercials-pod-max">Commercials per break, at most</label>
+              <div class="setting-row-control"><input type="number" id="commercials-pod-max" min="1" max="8" step="1" value="1"></div>
+              <p class="setting-row-help">Each break picks a number between the two.</p>
+            </div>
+            <div class="setting-row" data-setting="commercials-break-seconds" data-synonyms="break length duration minutes seconds long short ad break">
+              <label class="setting-row-label" for="commercials-break-seconds">Fill each break to about</label>
+              <div class="setting-row-control"><input type="number" id="commercials-break-seconds" min="0" max="300" step="15" value="0"> <span class="setting-row-unit">s</span></div>
+              <p class="setting-row-help">Commercials are added until the break is about this long. 0 uses the counts above.</p>
+            </div>
+            <div class="setting-row" data-setting="commercials-ad-cap" data-synonyms="ad load cap limit commercial minutes hour era">
+              <label class="setting-row-label" for="commercials-ad-cap">Commercial minutes per hour, at most</label>
+              <div class="setting-row-control"><input type="number" id="commercials-ad-cap" min="0" max="30" step="1" value="0"> <span class="setting-row-unit">min</span></div>
+              <p class="setting-row-help">Where shows pause for breaks, ads past this in a program hour are left out. 0 has no limit.</p>
+            </div>
             <div class="setting-row" data-setting="commercials-pause-for-breaks" data-synonyms="pause program commercial skip ahead resume where it left off movie keeps playing ads time machine guide">
               <label class="setting-row-label" for="commercials-pause-for-breaks">Shows pause for ad breaks</label>
               <div class="setting-row-control"><input type="checkbox" id="commercials-pause-for-breaks"></div>
               <p class="setting-row-help">A show stops for its commercials and picks up where it left off, in the guide and the time machine as well as live. Off, the ads play over the show and it runs on underneath them.</p>
-            </div>
-            <div class="setting-row" data-setting="commercials-break-edge" data-synonyms="break start end beginning credits edge snap move">
-              <label class="setting-row-label" for="commercials-break-edge">Keep breaks from a show’s ends</label>
-              <div class="setting-row-control"><input type="number" id="commercials-break-edge" min="0" max="300" step="5" value="60"> <span class="setting-row-unit">s</span></div>
-              <p class="setting-row-help">A break this close to a show’s start or end moves to between programs. 0 leaves every break where its cadence put it.</p>
-            </div>
-            <div class="setting-row" data-setting="commercials-ad-variety" data-synonyms="ad variety swap different commercials repeat same ads">
-              <label class="setting-row-label" for="commercials-ad-variety">Ad variety</label>
-              <div class="setting-row-control"><select id="commercials-ad-variety">
-                <option value="same">Swap in other ads the same length</option>
-                <option value="shorter">Also swap in slightly shorter ads</option>
-                <option value="off">Same ads every time a break airs</option>
-              </select></div>
-              <p class="setting-row-help">Each break keeps its length every time it airs; this picks which ads fill it. A shorter ad leaves the rest of its slot on black.</p>
-            </div>
-            <div class="setting-row" data-setting="commercials-ad-variety-seconds">
-              <label class="setting-row-label" for="commercials-ad-variety-seconds">Shorter by at most</label>
-              <div class="setting-row-control"><input type="number" id="commercials-ad-variety-seconds" min="1" max="15" step="1" value="3"> <span class="setting-row-unit">s</span></div>
-              <p class="setting-row-help">For “Also swap in slightly shorter ads”: the longest stretch of black a swap may leave.</p>
             </div>
             <div class="setting-row" data-setting="commercials-skip-breaks" data-synonyms="skip commercial break q blue button dvr fast forward ads">
               <label class="setting-row-label" for="commercials-skip-breaks">Skipping a break (Q)</label>
@@ -341,25 +343,20 @@
               </select></div>
               <p class="setting-row-help">Where shows pause for breaks, a skip jumps ahead to the end of the break, and the time-shift badge shows how far ahead of live you are.</p>
             </div>
-            <div class="setting-row" data-setting="break-fade-ms" data-synonyms="fade black cut transition commercial break">
-              <label class="setting-row-label" for="break-fade-ms">Fade into and out of breaks</label>
-              <div class="setting-row-control"><input type="number" id="break-fade-ms" min="0" max="1000" step="20" value="200"> <span class="setting-row-unit">ms</span></div>
-              <p class="setting-row-help">The fade to black at each cut between a show and its ads. 0 cuts straight across. An ad’s own FADE IN and FADE OUT still win.</p>
+          </div>
+        </div>
+        <div class="panel span-full" data-card="where">
+          <div class="panel-toggle">WHERE BREAKS GO</div>
+          <div class="panel-body setting-rows">
+            <div class="setting-row" data-setting="commercials-first-break" data-synonyms="cold open first break teaser opening">
+              <label class="setting-row-label" for="commercials-first-break">First break no earlier than</label>
+              <div class="setting-row-control"><input type="number" id="commercials-first-break" min="0" max="20" step="1" value="0"> <span class="setting-row-unit">min into a show</span></div>
+              <p class="setting-row-help">Where shows pause for breaks, a break inside the opening minutes moves to here, so a cold open stays whole. 0 has no limit.</p>
             </div>
-            <div class="setting-row" data-setting="commercials-no-repeat" data-synonyms="commercial ad duplicate repeat same">
-              <label class="setting-row-label" for="commercials-no-repeat">No repeat commercials</label>
-              <div class="setting-row-control"><input type="checkbox" id="commercials-no-repeat"></div>
-              <p class="setting-row-help">Each commercial airs at most once per ad break. A break ends early if it runs out of different ads.</p>
-            </div>
-            <div class="setting-row" data-setting="bumpers-no-repeat" data-synonyms="bumper ident bump-in bump-out duplicate repeat same">
-              <label class="setting-row-label" for="bumpers-no-repeat">No repeat bumpers</label>
-              <div class="setting-row-control"><input type="checkbox" id="bumpers-no-repeat"></div>
-              <p class="setting-row-help">The bump-in and bump-out idents of an ad break can’t be the same clip.</p>
-            </div>
-            <div class="setting-row" data-setting="interstitials-no-repeat" data-synonyms="interstitial flow station id promo duplicate repeat same">
-              <label class="setting-row-label" for="interstitials-no-repeat">No repeat interstitials</label>
-              <div class="setting-row-control"><input type="checkbox" id="interstitials-no-repeat"></div>
-              <p class="setting-row-help">Within one flow’s break sequence, a bumper, promo or ident clip airs at most once.</p>
+            <div class="setting-row" data-setting="commercials-break-edge" data-synonyms="break start end beginning credits edge snap move">
+              <label class="setting-row-label" for="commercials-break-edge">Keep breaks from a show’s ends</label>
+              <div class="setting-row-control"><input type="number" id="commercials-break-edge" min="0" max="300" step="5" value="60"> <span class="setting-row-unit">s</span></div>
+              <p class="setting-row-help">A break this close to a show’s start or end moves to between programs. 0 leaves every break where its cadence put it.</p>
             </div>
             <div class="setting-row" data-setting="commercials-snap-fades" data-synonyms="act break fade to black black frames scene natural break position commercial placement">
               <label class="setting-row-label" for="commercials-snap-fades">Line up mid-show breaks with fades</label>
@@ -378,7 +375,54 @@
             </div>
           </div>
         </div>
+        <div class="panel span-full" data-card="which-ads">
+          <div class="panel-toggle">WHICH ADS</div>
+          <div class="panel-body setting-rows">
+            <div class="setting-row" data-setting="commercials-ad-variety" data-synonyms="ad variety swap different commercials repeat same ads">
+              <label class="setting-row-label" for="commercials-ad-variety">Ad variety</label>
+              <div class="setting-row-control"><select id="commercials-ad-variety">
+                <option value="same">Swap in other ads the same length</option>
+                <option value="shorter">Also swap in slightly shorter ads</option>
+                <option value="off">Same ads every time a break airs</option>
+              </select></div>
+              <p class="setting-row-help">Each break keeps its length every time it airs; this picks which ads fill it. A shorter ad leaves the rest of its slot on black.</p>
+            </div>
+            <div class="setting-row" data-setting="commercials-ad-variety-seconds">
+              <label class="setting-row-label" for="commercials-ad-variety-seconds">Shorter by at most</label>
+              <div class="setting-row-control"><input type="number" id="commercials-ad-variety-seconds" min="1" max="15" step="1" value="3"> <span class="setting-row-unit">s</span></div>
+              <p class="setting-row-help">For “Also swap in slightly shorter ads”: the longest stretch of black a swap may leave.</p>
+            </div>
+            <div class="setting-row" data-setting="commercials-no-repeat" data-synonyms="commercial ad duplicate repeat same">
+              <label class="setting-row-label" for="commercials-no-repeat">No repeat commercials</label>
+              <div class="setting-row-control"><input type="checkbox" id="commercials-no-repeat"></div>
+              <p class="setting-row-help">Each commercial airs at most once per ad break. A break ends early if it runs out of different ads.</p>
+            </div>
+            <div class="setting-row" data-setting="bumpers-no-repeat" data-synonyms="bumper ident bump-in bump-out duplicate repeat same">
+              <label class="setting-row-label" for="bumpers-no-repeat">No repeat bumpers</label>
+              <div class="setting-row-control"><input type="checkbox" id="bumpers-no-repeat"></div>
+              <p class="setting-row-help">The bump-in and bump-out idents of an ad break can’t be the same clip.</p>
+            </div>
+            <div class="setting-row" data-setting="interstitials-no-repeat" data-synonyms="interstitial flow station id promo duplicate repeat same">
+              <label class="setting-row-label" for="interstitials-no-repeat">No repeat interstitials</label>
+              <div class="setting-row-control"><input type="checkbox" id="interstitials-no-repeat"></div>
+              <p class="setting-row-help">Within one flow’s break sequence, a bumper, promo or ident clip airs at most once.</p>
+            </div>
+            <div class="setting-row" data-setting="break-fade-ms" data-synonyms="fade black cut transition commercial break">
+              <label class="setting-row-label" for="break-fade-ms">Fade into and out of breaks</label>
+              <div class="setting-row-control"><input type="number" id="break-fade-ms" min="0" max="1000" step="20" value="200"> <span class="setting-row-unit">ms</span></div>
+              <p class="setting-row-help">The fade to black at each cut between a show and its ads. 0 cuts straight across. An ad’s own FADE IN and FADE OUT still win.</p>
+            </div>
+          </div>
+        </div>
 
+
+        
+
+        </div>
+        </div>
+
+<div class="setup-subtab-panel hidden" data-subtab-panel="adpresets">
+        <div class="settings-grid">
         <div class="panel span-full">
           <label class="panel-toggle" style="cursor:default">SHOW &amp; AD PRESETS</label>
           <span class="panel-status">Named break layouts (interval/breakpoints/pod sizes) scoped to specific channels, specific show content tags, or both. Flow templates take precedence over basic presets when active.</span>
@@ -393,13 +437,12 @@
             <button id="presets-add-btn" class="btn">+ ADD PRESET</button>
           </div>
         </div>
-
         </div>
         </div>
 
 <div class="setup-subtab-panel hidden" data-subtab-panel="credits">
         <div class="settings-grid">
-        <div class="panel span-full">
+        <div class="panel span-full" data-card="speed-up">
           <div class="panel-toggle">SPEEDING UP END CREDITS</div>
           <span class="panel-status">A channel turns sped-up credits on for itself on its BREAKS › END CREDITS page. These settings are where the credits start and, for channels fitted to time slots, how they run.</span>
           <div class="panel-body setting-rows">
@@ -411,7 +454,7 @@
           </div>
         </div>
 
-        <div class="panel span-full">
+        <div class="panel span-full" data-card="when-fitted">
           <div class="panel-toggle">CREDITS ON CHANNELS FITTED TO TIME SLOTS</div>
           <div class="panel-body setting-rows" id="program-credits-rows"></div>
         </div>
@@ -420,16 +463,24 @@
 
 <div class="setup-subtab-panel hidden" data-subtab-panel="fit">
         <div class="settings-grid">
-<div class="panel span-full">
+<div class="panel span-full" data-card="fitting">
           <div class="panel-toggle">FIT TO TIME SLOTS</div>
           <div class="panel-body setting-rows" id="program-fit-rows"></div>
+        </div>
+        <div class="panel span-full" data-card="fitted-breaks">
+          <div class="panel-toggle">BREAKS IN FITTED SLOTS</div>
+          <div class="panel-body setting-rows" id="program-fit-breaks-rows"></div>
+        </div>
+        <div class="panel span-full" data-card="disclaimer">
+          <div class="panel-toggle">DISCLAIMER CARD</div>
+          <div class="panel-body setting-rows" id="program-fit-disclaimer-rows"></div>
         </div>
         </div>
         </div>
 
 <div class="setup-subtab-panel hidden" data-subtab-panel="stationbreaks">
         <div class="settings-grid">
-        <div class="panel span-full" id="station-breaks-panel">
+        <div class="panel span-full" id="station-breaks-panel" data-card="ids-trivia">
           <div class="panel-toggle">STATION IDS &amp; TRIVIA</div>
           <div class="panel-body setting-rows">
 <div class="setting-row" data-setting="stationid-enabled" data-synonyms="station identification bumper">
@@ -440,10 +491,18 @@
               <label class="setting-row-label" for="stationid-interval">Station ID every</label>
               <div class="setting-row-control"><input type="number" id="stationid-interval" min="1" value="15"> <span class="setting-row-unit">min</span></div>
             </div>
-            <div class="setting-row" data-setting="stationid-text-seconds" data-depends-on="stationid-enabled" data-synonyms="station id bar you are watching duration">
-              <label class="setting-row-label" for="stationid-text-seconds">Station ID bar on screen</label>
-              <div class="setting-row-control"><input type="number" id="stationid-text-seconds" min="3" max="15" step="1" value="5"> <span class="setting-row-unit">s</span></div>
-              <p class="setting-row-help">How long the “YOU’RE WATCHING” bar stays up when there is no station ID video.</p>
+            <div class="setting-row" data-setting="stationid-text-seconds" data-depends-on="stationid-enabled" data-synonyms="station id bar you are watching duration generated ident length">
+              <label class="setting-row-label" for="stationid-text-seconds">Generated station ID on screen</label>
+              <div class="setting-row-control"><input type="number" id="stationid-text-seconds" min="3" max="20" step="1" value="5"> <span class="setting-row-unit">s</span></div>
+              <p class="setting-row-help">How long a generated station ID stays up on a channel with no station ID of its own in the pool.</p>
+            </div>
+            <div class="setting-row" data-setting="stationid-timing" data-depends-on="stationid-enabled" data-synonyms="station id between shows top of hour legal id placement">
+              <label class="setting-row-label" for="stationid-timing">Station IDs air</label>
+              <div class="setting-row-control"><select id="stationid-timing">
+                <option value="clock">On the clock, over the show</option>
+                <option value="between">Between programs</option>
+              </select></div>
+              <p class="setting-row-help">On the clock, over the show; or between programs, where the show waits for them.</p>
             </div>
 <div class="setting-row" data-setting="trivia-enabled">
               <label class="setting-row-label" for="trivia-enabled">Trivia cards</label>
@@ -457,6 +516,58 @@
               <label class="setting-row-label" for="trivia-seconds">Trivia card on screen</label>
               <div class="setting-row-control"><input type="number" id="trivia-seconds" min="4" max="20" step="1" value="8"> <span class="setting-row-unit">s</span></div>
               <p class="setting-row-help">How long each trivia card stays up.</p>
+            </div>
+            <div class="setting-row" data-setting="trivia-timing" data-depends-on="trivia-enabled" data-synonyms="trivia placement between shows in breaks">
+              <label class="setting-row-label" for="trivia-timing">Trivia cards air</label>
+              <div class="setting-row-control"><select id="trivia-timing">
+                <option value="clock">On the clock, over the show</option>
+                <option value="between">Between programs</option>
+                <option value="inBreaks">In each ad break</option>
+              </select></div>
+              <p class="setting-row-help">On the clock over the show, between programs, or as a card in each ad break.</p>
+            </div>
+          </div>
+        </div>
+
+<div class="panel span-full" id="station-ident-panel" data-card="generated-id">
+          <div class="panel-toggle">GENERATED STATION IDS</div>
+          <div class="panel-body">
+            <span class="panel-status">Made for every channel that has no station ID of its own in the BUMPER &amp; AD POOL. A channel can change any of these on its BREAKS › STATION ID page.</span>
+            <div class="station-ident-editor">
+              <div class="setting-rows" id="station-ident-rows"></div>
+              <div class="station-ident-preview-col">
+                <div class="station-ident-preview-frame" id="station-ident-preview" aria-label="Station ID preview"></div>
+                <div class="station-ident-preview-actions">
+                  <select id="station-ident-preview-channel" aria-label="Preview channel"></select>
+                  <button type="button" class="btn" id="station-ident-replay">REPLAY</button>
+                  <button type="button" class="btn" id="station-ident-on-tv">PREVIEW ON TV</button>
+                  <button type="button" class="btn" id="station-ident-live-editor" title="Place the lower third or channel readout on the picture in the live overlay layout editor">LIVE EDITOR</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+<div class="panel span-full" id="station-bump-panel" data-card="bumpers">
+          <div class="panel-toggle">GENERATED BUMP-INS &amp; BUMP-OUTS</div>
+          <div class="panel-body">
+            <span class="panel-status">“We’ll be right back” going into an ad break and “Now back to…” coming out, made in the channel’s station ID look wherever the BUMPER &amp; AD POOL has no bump-in or bump-out of its own. A channel or a schedule block can set its own on its ADS page.</span>
+            <div class="setting-rows" id="station-bump-rows"></div>
+          </div>
+        </div>
+
+<div class="panel span-full" id="station-promo-panel" data-card="promos">
+          <div class="panel-toggle">GENERATED NETWORK PROMOS</div>
+          <div class="panel-body">
+            <span class="panel-status">A spot for the channel itself inside its ad breaks: a headline, what’s coming up and when, and an end card with the slogan, in the channel’s station ID look. A channel or a schedule block can set its own on its ADS page.</span>
+            <div class="station-ident-editor">
+              <div class="setting-rows" id="station-promo-rows"></div>
+              <div class="station-ident-preview-col">
+                <div class="station-ident-preview-frame" id="station-promo-preview" aria-label="Network promo preview"></div>
+                <div class="station-ident-preview-actions">
+                  <button type="button" class="btn" id="station-promo-replay">REPLAY</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -845,7 +956,7 @@
 <div class="setup-subtab-panel" data-subtab-panel="picture">
         <div class="settings-grid">
 
-        <div class="panel" data-simple-settings>
+        <div class="panel" data-simple-settings data-card="crt">
           <div class="panel-toggle">CRT EFFECT</div>
           <div id="crt-preview" class="crt-preview">
             <div class="crt-preview-picture"></div>
@@ -894,7 +1005,7 @@
           </div>
         </div>
 
-        <div class="panel">
+        <div class="panel" data-card="motion">
           <div class="panel-toggle">MOTION</div>
           <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="boot-power-anim">
@@ -914,7 +1025,7 @@
           </div>
         </div>
 
-        <div class="panel" data-simple-settings data-reset-keys='[["display","autoFillWidescreen"],["display","autoFillMaxCropPct"],["display","removeBakedBars"],["display","bezelInsetScale"]]'>
+        <div class="panel" data-simple-settings data-reset-keys='[["display","autoFillWidescreen"],["display","autoFillMaxCropPct"],["display","removeBakedBars"],["display","bezelInsetScale"]]' data-card="shape">
           <div class="panel-toggle">PICTURE MODE &amp; ASPECT</div>
           <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="picture-mode" data-simple-settings>
@@ -965,7 +1076,7 @@
 
 
 
-        <div class="panel">
+        <div class="panel" data-card="static">
           <div class="panel-toggle">CHANNEL STATIC</div>
           <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="static-enabled" data-synonyms="snow noise tuning">
@@ -1089,7 +1200,7 @@
 
 <div class="setup-subtab-panel hidden" data-subtab-panel="screen">
         <div class="settings-grid">
-<div class="panel" id="screen-speakers-panel" data-simple-settings>
+<div class="panel" id="screen-speakers-panel" data-card="where" data-simple-settings>
           <div class="panel-toggle">SCREEN &amp; SPEAKERS</div>
           <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="screen-target" data-synonyms="monitor display hdmi tv second screen move window" data-simple-settings>
@@ -1097,6 +1208,34 @@
               <div class="setting-row-control"><select id="screen-target-select"></select></div>
               <p class="setting-row-help" id="screen-target-help">RerunTV opens on this screen, and goes back to it when it reconnects, like after the TV wakes up.</p>
             </div>
+
+
+
+
+
+            <div class="setting-row" data-setting="tv-mode-screen" data-synonyms="tv mode remote layout couch second screen hdmi">
+              <label class="setting-row-label" for="tv-mode-screen-select">TV mode on</label>
+              <div class="setting-row-control"><select id="tv-mode-screen-select"></select></div>
+              <p class="setting-row-help" id="tv-mode-screen-help">Use the remote-friendly TV layout while the window is on this screen, and the desktop layout everywhere else.</p>
+            </div>
+            <div class="setting-row" data-setting="screen-off-action" data-synonyms="tv off standby power follow hdmi sleep">
+              <label class="setting-row-label" for="screen-off-action-select">When the screen turns off</label>
+              <div class="setting-row-control"><select id="screen-off-action-select">
+                <option value="move">MOVE TO ANOTHER SCREEN</option>
+                <option value="standby">TURN THE BOX OFF TOO</option>
+              </select></div>
+              <p class="setting-row-help">Turning the box off too brings it back on when the screen returns. Works if Windows loses the TV when it’s switched off.</p>
+            </div>
+            <div class="setting-row" data-setting="screen-edge" data-synonyms="overscan cut off edges cropped safe area zoom underscan">
+              <label class="setting-row-label" for="screen-edge-slider">Screen edges</label>
+              <div class="setting-row-control"><input type="range" id="screen-edge-slider" min="0" max="6" step="0.5" value="0"> <span id="screen-edge-value">0%</span></div>
+              <p class="setting-row-help" id="screen-edge-help">If the TV cuts off the clock or banners, pull everything in until the white frame shows on all four sides. Saved for this screen only.</p>
+            </div>
+          </div>
+        </div>
+        <div class="panel" data-card="desk" id="desk-setup-panel">
+          <div class="panel-toggle">DESK SETUP WINDOW</div>
+          <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="desk-setup-enabled" data-synonyms="desk monitor second window setup pc computer screen configure while watching">
               <label class="setting-row-label" for="desk-setup-enabled">Setup on the desk monitor</label>
               <div class="setting-row-control"><input type="checkbox" id="desk-setup-enabled"></div>
@@ -1129,28 +1268,11 @@
               </select></div>
               <p class="setting-row-help">Keep the TV on whatever it is showing, or end a preview the desk started and go back to live.</p>
             </div>
-            <div class="setting-row" data-setting="tv-mode-screen" data-synonyms="tv mode remote layout couch second screen hdmi">
-              <label class="setting-row-label" for="tv-mode-screen-select">TV mode on</label>
-              <div class="setting-row-control"><select id="tv-mode-screen-select"></select></div>
-              <p class="setting-row-help" id="tv-mode-screen-help">Use the remote-friendly TV layout while the window is on this screen, and the desktop layout everywhere else.</p>
-            </div>
-            <div class="setting-row" data-setting="screen-off-action" data-synonyms="tv off standby power follow hdmi sleep">
-              <label class="setting-row-label" for="screen-off-action-select">When the screen turns off</label>
-              <div class="setting-row-control"><select id="screen-off-action-select">
-                <option value="move">MOVE TO ANOTHER SCREEN</option>
-                <option value="standby">TURN THE BOX OFF TOO</option>
-              </select></div>
-              <p class="setting-row-help">Turning the box off too brings it back on when the screen returns. Works if Windows loses the TV when it’s switched off.</p>
-            </div>
-            <div class="setting-row" data-setting="screen-edge" data-synonyms="overscan cut off edges cropped safe area zoom underscan">
-              <label class="setting-row-label" for="screen-edge-slider">Screen edges</label>
-              <div class="setting-row-control"><input type="range" id="screen-edge-slider" min="0" max="6" step="0.5" value="0"> <span id="screen-edge-value">0%</span></div>
-              <p class="setting-row-help" id="screen-edge-help">If the TV cuts off the clock or banners, pull everything in until the white frame shows on all four sides. Saved for this screen only.</p>
-            </div>
           </div>
         </div>
 
-<div class="panel">
+
+<div class="panel" data-card="size">
           <div class="panel-toggle">APP DISPLAY MODE</div>
           <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="display-aspect" data-synonyms="aspect 4:3 16:9" title="AUTO picks a shape from the playing file’s real aspect ratio, else its ERA tag, else 16:9.">
@@ -1370,6 +1492,16 @@
               <div class="setting-row-control"><input type="number" id="welcome-back-hours" min="0" max="24" step="1" value="2"> <span class="setting-row-unit">h</span></div>
               <p class="setting-row-help">How long RerunTV has to be closed or the TV off before the card appears.</p>
             </div>
+            <div class="setting-row" data-setting="season-start" data-synonyms="new episode repeat rerun season premiere fall">
+              <label class="setting-row-label" for="season-start">New season starts</label>
+              <div class="setting-row-control"><select id="season-start">
+                <option value="off">Never</option>
+                <option value="09-01">September 1 (the fall season)</option>
+                <option value="01-01">January 1</option>
+                <option value="06-01">June 1 (summer)</option>
+              </select></div>
+              <p class="setting-row-help">A program reads NEW EPISODE on its first airing after this date each year, then REPEAT; Never marks only its very first pass.</p>
+            </div>
           </div>
         </div>
 
@@ -1468,7 +1600,7 @@
         </div>
 <div class="setup-subtab-panel" data-subtab-panel="guidegrid">
         <div class="settings-grid">
-<div class="panel" id="guide-settings-panel" data-simple-settings data-reset-keys='[["display","guideSlots"],["display","guideSlotMinutes"],["display","guideChannelNames"],["display","guideRailLogos"],["display","cableGuideScale"],["display","guideMergeShorts"],["display","searchGroupByTitle"],["display","guideSpecialsAtTop"],["display","guideLivePreview"],["display","programInfoCredits"],["display","guideCardDuration"],["reminderLeadMinutes"]]'>
+<div class="panel" id="guide-settings-panel" data-card="grid" data-simple-settings data-reset-keys='[["display","guideSlots"],["display","guideSlotMinutes"],["display","guideChannelNames"],["display","guideRailLogos"],["display","cableGuideScale"],["display","guideSpecialsAtTop"],["display","guideLivePreview"]]'>
           <div class="panel-toggle">GUIDE</div>
           <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="guide-slots" data-synonyms="guide slots columns hours" data-simple-settings>
@@ -1507,16 +1639,8 @@
               <div class="setting-row-control"><input type="number" id="cable-guide-scale" min="50" max="200" step="5" value="100"> <span class="setting-row-unit">%</span></div>
               <p class="setting-row-help">How big the cable-guide screens draw: the guide, menus, program info and search. 100% is the usual size for this screen.</p>
             </div>
-            <div class="setting-row" data-setting="guide-merge-shorts" data-synonyms="bumpers shorts short programs merge group cartoons clutter">
-              <label class="setting-row-label" for="guide-merge-shorts-enabled">Group shorts and bumpers</label>
-              <div class="setting-row-control"><input type="checkbox" id="guide-merge-shorts-enabled" checked></div>
-              <p class="setting-row-help">Show a run of very short programs as one cell you can open.</p>
-            </div>
-            <div class="setting-row" data-setting="search-group-by-title" data-synonyms="search results group show title airings episodes duplicates">
-              <label class="setting-row-label" for="search-group-by-title-enabled">Group search results by show</label>
-              <div class="setting-row-control"><input type="checkbox" id="search-group-by-title-enabled" checked></div>
-              <p class="setting-row-help">Search lists each show once, with its airings one press away, instead of every airing in a row.</p>
-            </div>
+
+
             <div class="setting-row" data-setting="guide-specials-top" data-synonyms="special channels plugin channels virtual pinned order">
               <label class="setting-row-label" for="guide-specials-top-enabled">Special channels at the top</label>
               <div class="setting-row-control"><input type="checkbox" id="guide-specials-top-enabled"></div>
@@ -1536,6 +1660,29 @@
               <div class="setting-row-control"><input type="checkbox" id="guide-live-preview-enabled" checked></div>
               <p class="setting-row-help">Shrink the picture into a corner box while the full-page guide is open.</p>
             </div>
+
+
+
+          </div>
+        </div>
+        <div class="panel" data-card="search" data-reset-keys='[["display","guideMergeShorts"],["display","searchGroupByTitle"]]'>
+          <div class="panel-toggle">SEARCH &amp; SHORTS</div>
+          <div class="panel-body setting-rows">
+            <div class="setting-row" data-setting="guide-merge-shorts" data-synonyms="bumpers shorts short programs merge group cartoons clutter">
+              <label class="setting-row-label" for="guide-merge-shorts-enabled">Group shorts and bumpers</label>
+              <div class="setting-row-control"><input type="checkbox" id="guide-merge-shorts-enabled" checked></div>
+              <p class="setting-row-help">Show a run of very short programs as one cell you can open.</p>
+            </div>
+            <div class="setting-row" data-setting="search-group-by-title" data-synonyms="search results group show title airings episodes duplicates">
+              <label class="setting-row-label" for="search-group-by-title-enabled">Group search results by show</label>
+              <div class="setting-row-control"><input type="checkbox" id="search-group-by-title-enabled" checked></div>
+              <p class="setting-row-help">Search lists each show once, with its airings one press away, instead of every airing in a row.</p>
+            </div>
+          </div>
+        </div>
+        <div class="panel" data-card="info" data-reset-keys='[["display","programInfoCredits"],["display","guideCardDuration"]]'>
+          <div class="panel-toggle">PROGRAM INFO</div>
+          <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="program-info-credits" data-synonyms="cast starring actors original air date first aired network program info details metadata">
               <label class="setting-row-label" for="program-info-credits-enabled">Cast and air date on program info</label>
               <div class="setting-row-control"><input type="checkbox" id="program-info-credits-enabled" checked></div>
@@ -1546,14 +1693,10 @@
               <div class="setting-row-control"><input type="range" id="guide-card-duration-slider" min="1000" max="8000" step="250" value="4000"></div>
               <p class="setting-row-help">How long the channel name and now-playing card stays up after tuning.</p>
             </div>
-            <div class="setting-row" data-setting="reminder-lead">
-              <label class="setting-row-label" for="reminder-lead-minutes-slider">Reminder lead time</label>
-              <div class="setting-row-control"><input type="range" id="reminder-lead-minutes-slider" min="1" max="30" step="1" value="1"></div>
-              <p class="setting-row-help">How early a program reminder pops up.</p>
-            </div>
           </div>
         </div>
-<div class="panel" id="ondemand-settings-panel" data-reset-keys='[["onDemand","enabled"],["onDemand","rentalHours"],["onDemand","showPrices"],["onDemand","newReleaseDays"],["onDemand","previewSeconds"]]'>
+
+<div class="panel" id="ondemand-settings-panel" data-card="ondemand" data-reset-keys='[["onDemand","enabled"],["onDemand","rentalHours"],["onDemand","showPrices"],["onDemand","newReleaseDays"],["onDemand","previewSeconds"]]'>
           <div class="panel-toggle">ON DEMAND</div>
           <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="ondemand-enabled" data-synonyms="on demand vod rent rental movies library watch any time">
@@ -1588,10 +1731,15 @@
             </div>
           </div>
         </div>
-        <div class="panel span-full" data-reset-keys='[["reminderAutoTune"],["reminderNotify"]]'>
+        <div class="panel span-full" data-card="reminders" data-reset-keys='[["reminderLeadMinutes"],["reminderAutoTune"],["reminderNotify"]]'>
           <div class="panel-toggle">PROGRAM REMINDERS</div>
           <span class="panel-status">Reminders set from the guide's program search (open the guide with G, then press / and search). Each one fires once and clears itself a few minutes after its program ends. REMINDER LEAD TIME above controls how early.</span>
           <div class="panel-body">
+            <div class="setting-row" data-setting="reminder-lead">
+              <label class="setting-row-label" for="reminder-lead-minutes-slider">Reminder lead time</label>
+              <div class="setting-row-control"><input type="range" id="reminder-lead-minutes-slider" min="1" max="30" step="1" value="1"></div>
+              <p class="setting-row-help">How early a program reminder pops up.</p>
+            </div>
             <div class="setting-row" data-setting="reminder-auto-tune">
               <label class="setting-row-label" for="reminder-auto-tune">Tune when a reminder is due</label>
               <div class="setting-row-control"><input type="checkbox" id="reminder-auto-tune"></div>
@@ -1611,7 +1759,7 @@
 
         
 
-        <div class="panel span-full">
+        <div class="panel span-full" data-card="genre">
           <div class="panel-toggle">GUIDE GENRE COLORS</div>
           <span class="panel-status">Optionally color program cells by their first GENRE facet. Each theme keeps its own palette; the active selection color always remains theme-controlled.</span>
           <div class="panel-body guide-genre-settings">
@@ -2054,7 +2202,7 @@
 
 <div class="setup-subtab-panel hidden" data-subtab-panel="keys">
         <div class="settings-grid">
-<div class="panel" data-reset-keys='[["controls"],["channelVolumes"]]'>
+<div class="panel" data-reset-keys='[["controls"],["channelVolumes"]]' data-card="tuning">
           <div class="panel-toggle">TUNING &amp; CONTROLS</div>
           <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="startup-channel" data-synonyms="boot power on first channel resume">
@@ -2084,7 +2232,7 @@
           </div>
         </div>
 
-        <div class="panel" data-reset-keys='[["remote","buttons"]]'>
+        <div class="panel" data-reset-keys='[["remote","buttons"]]' data-card="buttons">
           <div class="panel-toggle">REMOTE BUTTONS</div>
           <span class="panel-status">What these buttons do on live TV in TV mode. The guide, menus and dialogs keep their own keys.</span>
           <div class="panel-body setting-rows" id="remote-buttons-rows" data-setting="remote-buttons"></div>
@@ -2095,7 +2243,7 @@
           <span class="panel-status">Pick the key for each action while watching. Click a key, then press the one you want; Esc cancels. Digits, the volume keys, the arrows and a few plug-in keys can't be reassigned. The hint bar and the shortcuts list follow your choices.</span>
           <div id="keymap-editor" class="keymap-editor"></div>
         </div>
-        <div class="panel span-full" data-reset-keys='[["gamepad","enabled"],["gamepad","deadzone"],["gamepad","background"],["gamepad","keyboard"],["gamepad","buttons"]]'>
+        <div class="panel span-full" data-reset-keys='[["gamepad","enabled"],["gamepad","deadzone"],["gamepad","background"],["gamepad","keyboard"],["gamepad","buttons"]]' data-card="controller">
           <div class="panel-toggle">GAME CONTROLLER</div>
           <span class="panel-status" id="gamepad-status">Press any button on the controller to connect it.</span>
           <div class="panel-body setting-rows">
@@ -2932,6 +3080,11 @@
       <span class="station-id-label">YOU'RE WATCHING</span>
       <span class="station-id-name" id="station-id-name"></span>
     </div>
+
+    <!-- Generated station ID (playback/station-ident.js), for channels with none of their own -->
+    <div id="station-ident" class="station-ident hidden" aria-hidden="true"></div>
+    <!-- Where a generated lower third / channel readout goes: placed in the live overlay layout editor -->
+    <div id="station-ident-spot" class="station-ident-spot" aria-hidden="true"></div>
 
     <!-- Now-playing guide banner -->
     <div id="guide-overlay" class="guide-overlay hidden" data-slot="guide-banner">

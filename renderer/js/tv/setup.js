@@ -15,7 +15,11 @@ import { applyTheme } from '../display/themes.js';
 import { applyDisplayMode } from '../display/mode.js';
 import { applyEra, clearEra, listEras } from '../display/eras.js';
 import { cycleChoice, stepNumber } from './setup-model.js';
-import { boxValue, tvSettings } from '../core/settings-registry.js';
+import { boxValue, settingById, tvSettings } from '../core/settings-registry.js';
+import { PLAY_ORDERS } from '../core/play-order.js';
+
+// The daily restart's steps: off, then every hour.
+const RESTART_HOURS = ['off', ...Array.from({ length: 24 }, (_, h) => h)];
 import { openLearnMode, openRemoteTest } from '../remote/test.js';
 import { openOnScreenKeyboard } from '../ui/on-screen-keyboard.js';
 import { isFavorite, toggleFavorite } from '../personal/state.js';
@@ -121,6 +125,11 @@ function channelMenu(ch) {
       valueItem('FAVOURITE', () => onOff(isFavorite(ch.number)), () => toggleFavorite(ch.number)),
       valueItem('RATING', () => ch.rating || 'NONE', (d) => dispatch({ type: 'channel.set', channel: ch.number, field: 'rating', value: cycleChoice(RATINGS, ch.rating || '', d) || null })),
       valueItem('SHOWS PAUSE FOR ADS', () => PAUSE_LABELS[ch.pauseForBreaks || ''], (d) => dispatch({ type: 'channel.set', channel: ch.number, field: 'pauseForBreaks', value: cycleChoice(['', 'on', 'off'], ch.pauseForBreaks || '', d) || null })),
+      // What order its shows play in, and when its lineup starts over (core/play-order.js).
+      valueItem('PLAY ORDER', () => choiceLabel(settingById('play-order'), ch.playOrder || 'asListed'),
+        (d) => dispatch({ type: 'channel.set', channel: ch.number, field: 'playOrder', value: cycleChoice(PLAY_ORDERS, ch.playOrder || 'asListed', d) })),
+      valueItem('START OVER EACH DAY AT', () => choiceLabel(settingById('restart-hour'), ch.restartHour ?? 'off'),
+        (d) => dispatch({ type: 'channel.set', channel: ch.number, field: 'restartHour', value: cycleChoice(RESTART_HOURS, ch.restartHour ?? 'off', d) })),
       {
         label: 'RENAME…',
         keepOpen: true,

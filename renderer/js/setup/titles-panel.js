@@ -779,7 +779,7 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
     if (result.checked) commitConfigPatch('Find act breaks', { delay: 100 });
     if (result.unavailable) { alertDialog('ffmpeg wasn’t found, so act breaks can’t be found (SYSTEM › ffmpeg).'); return; }
     const snapOff = !(S.config.commercials && S.config.commercials.snapToFades);
-    alertDialog(`Checked ${result.checked} of ${files.length} file${files.length === 1 ? '' : 's'}; ${result.withFades} had fades to line breaks up with, and the end credits were found in ${result.withCredits}.${snapOff ? ' Turn on PROGRAMMING › CADENCE & PRESETS › Line up mid-show breaks with fades to use the fades.' : ''}`);
+    alertDialog(`Checked ${result.checked} of ${files.length} file${files.length === 1 ? '' : 's'}; ${result.withFades} had fades to line breaks up with, and the end credits were found in ${result.withCredits}.${snapOff ? ' Turn on BREAKS › AD BREAKS › Line up mid-show breaks with fades to use the fades.' : ''}`);
     renderRows(search.value);
   });
 

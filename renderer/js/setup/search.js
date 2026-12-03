@@ -146,7 +146,7 @@ function channelEntries(words) {
     }));
 }
 
-const OVERRIDE_PAGES = { ads: 'breaks', credits: 'breaks', fit: 'breaks', logo: 'look', advanced: 'advanced' };
+const OVERRIDE_PAGES = { ads: 'breaks', credits: 'breaks', fit: 'breaks', stationid: 'breaks', logo: 'look', advanced: 'advanced' };
 /**
  * Search results for a channel's own value for a box-wide setting (the registry's overrides,
  * docs/design/14 §3): "Shows pause for ad breaks · CH 67". Without a channel

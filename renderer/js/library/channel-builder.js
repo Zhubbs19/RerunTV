@@ -12,7 +12,8 @@
 //   {
 //     id, name, description?,
 //     slots: { <id>: { label, match: <where>, min?, optional?, order? } },
-//     channel: { name, rating?, shuffle?, adsEnabled?, identity?, trackCard? },
+//     channel: { name, rating?, playOrder?, adsEnabled?, identity?, trackCard? } (an older
+//     preset's `shuffle: true` means playOrder 'shuffle'),
 //     programming: [ { block: { days, hours, play: { slot } } }
 //                  | { block: { dateRange: [m, d, m, d], play: { slot } } } ],
 //       // [] or absent: the slots loop 24/7 with no blocks
@@ -20,6 +21,7 @@
 //       // entries aimed at the channel through a content tag, so a Christmas
 //       // channel airs only Christmas ads
 //   }
+import { PLAY_ORDERS } from '../core/play-order.js';
 import { materializeItems, runQuery } from './query.js';
 
 const WEEKDAYS = [1, 2, 3, 4, 5];
@@ -39,7 +41,7 @@ const planId = (prefix) => `${prefix}-${++idCounter}`;
  */
 function blankChannel(number) {
   return {
-    number, name: '', folders: [], files: [], anchor: null, shuffle: false, icon: null,
+    number, name: '', folders: [], files: [], anchor: null, icon: null,
     adsEnabled: true, contentTags: [], favorite: false, rating: null, vhsQuality: false,
     logoBugProfiles: null, volume: null, broadcastHours: { enabled: false, startHour: 6, endHour: 0 },
     quickAccess: false, dynamicOverlays: null, tickerLayout: null, tickerContent: null, trackCard: null,
@@ -57,7 +59,7 @@ function blankBlock(type) {
 
 // The channel fields a preset may set. Anything else in `channel` is dropped
 // at compile time, so a preset file can't smuggle in paths or a lineup.
-const CHANNEL_FIELDS = ['name', 'rating', 'shuffle', 'adsEnabled', 'identity', 'trackCard', 'icon', 'vhsQuality'];
+const CHANNEL_FIELDS = ['name', 'rating', 'playOrder', 'adsEnabled', 'identity', 'trackCard', 'icon', 'vhsQuality'];
 
 export const BUILTIN_TEMPLATES = Object.freeze([
   {
@@ -67,7 +69,7 @@ export const BUILTIN_TEMPLATES = Object.freeze([
       videos: { label: 'Music videos', match: { kind: 'music' }, min: 10, order: 'shuffle' },
       ads: { label: 'Ads and bumpers for the breaks', match: { kind: ['commercial', 'bumper'], any: [{ 'facets.genre': 'music' }, { tags: 'music' }, { text: 'music' }] }, optional: true },
     },
-    channel: { name: 'Music Videos', shuffle: true, trackCard: { enabled: true, atStart: true, atEnd: true, seconds: 8 } },
+    channel: { name: 'Music Videos', playOrder: 'shuffle', trackCard: { enabled: true, atStart: true, atEnd: true, seconds: 8 } },
     programming: [],
     breaks: { pool: { slot: 'ads' }, contentTag: 'music-videos' },
   },
@@ -302,6 +304,8 @@ export function compilePreset(resolved, { number, atMs, existingPool = [], newId
   CHANNEL_FIELDS.forEach((field) => {
     if (template.channel[field] !== undefined) channel[field] = JSON.parse(JSON.stringify(template.channel[field]));
   });
+  if (template.channel.shuffle === true && !channel.playOrder) channel.playOrder = 'shuffle';
+  if (channel.playOrder && !PLAY_ORDERS.includes(channel.playOrder)) delete channel.playOrder;
   channel.number = number;
   channel.anchor = atMs;
   if (channel.trackCard) channel.trackCard = normalizeTrackCard(channel.trackCard);
@@ -406,7 +410,7 @@ export function templateFromChannel(channel, { id = 'saved-channel', name = chan
   }
   const out = {
     templateVersion: 1, id, name, slots,
-    channel: { name: channel.name, rating: channel.rating, identity: channel.identity, shuffle: !!channel.shuffle, adsEnabled: channel.adsEnabled !== false },
+    channel: { name: channel.name, rating: channel.rating, identity: channel.identity, ...(channel.playOrder ? { playOrder: channel.playOrder } : {}), adsEnabled: channel.adsEnabled !== false },
     programming,
   };
   if (channel.trackCard) out.channel.trackCard = normalizeTrackCard(channel.trackCard);

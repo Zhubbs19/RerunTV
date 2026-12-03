@@ -2,7 +2,7 @@ import { seekOffsetOf } from '../core/fit.js';
 import { sfxGuideToggle, sfxVolumeTick } from '../core/audio.js';
 import { getChannel } from '../core/channels.js';
 import {
-  crtToggleFlash, dynamicBumperTextEl, player, stationIdBarEl, stationIdNameEl, tapeFxEl, timeShiftBadgeEl,
+  crtToggleFlash, dynamicBumperTextEl, player, tapeFxEl, timeShiftBadgeEl,
   fitSlotCardEl, fitSlotHeaderEl, fitSlotTextEl, triviaCardEl, triviaTextEl, vcrModeEl, vcrOsdEl, vcrProgEl, vcrSpeedEl, vcrTimeEl,
 } from '../core/dom.js';
 import { breakEndAt, nextBreakStart, prevBreakStart, resolveBreakAt } from '../core/interstitials.js';
@@ -22,6 +22,7 @@ import { isVirtualChannel, virtualChannelSupportsTimeMachine, virtualChannelTime
 import { Toast } from '../ui/toast.js';
 import { isSlideshowFile, slideshowFrameAt } from '../core/slideshow.js';
 import { clearSlideshow, showSlideshowPhoto } from './slideshow.js';
+import { hideStationId, showGeneratedBumper, showStationId } from './station-ident.js';
 
 // OSD label for each break type while the viewed time is inside a break.
 const BREAK_OSD_LABELS = {
@@ -479,7 +480,7 @@ export function currentProgramStart() {
 function hideShuttleBreakOverlays() {
   triviaCardEl.classList.add('hidden');
   fitSlotCardEl.classList.add('hidden');
-  stationIdBarEl.classList.remove('show');
+  hideStationId();
   dynamicBumperTextEl.classList.add('hidden');
 }
 
@@ -547,7 +548,10 @@ export async function updateShuttlePreview() {
     return;
   }
 
-  if (brk && brk.type === 'fitPlaceholder') {
+  if (brk && brk.entry && brk.entry.generated) {
+    hideShuttleBreakOverlays();
+    showGeneratedBumper(ch, brk, { sound: false });
+  } else if (brk && brk.type === 'fitPlaceholder') {
     hideShuttleBreakOverlays();
     fitSlotHeaderEl.textContent = brk.entry.role === 'bumper' ? (ch.name || `CHANNEL ${ch.number}`).toUpperCase() : 'COMMERCIAL BREAK';
     fitSlotTextEl.textContent = brk.entry.text;
@@ -560,8 +564,7 @@ export async function updateShuttlePreview() {
     // Text-only — doesn't interrupt content, so the underlying video
     // preview below still tracks live content position as usual.
     hideShuttleBreakOverlays();
-    stationIdNameEl.textContent = (brk.entry && brk.entry.text) || (ch.name || `CHANNEL ${ch.number}`).toUpperCase();
-    stationIdBarEl.classList.add('show');
+    showStationId(ch, brk, { sound: false });
   } else {
     hideShuttleBreakOverlays();
   }

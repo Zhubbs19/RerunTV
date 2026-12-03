@@ -40,6 +40,12 @@ export default function SchedulingPage() {
       <section>
         <h2>Playback order</h2>
         <p>A channel's titles can be sorted naturally, reversed, put back in folder order, given a repeatable shuffle, or dragged into the order you want. Changing the order gives the channel a new anchor time, so every automatic reorder shows you the effect and asks before it changes what's live.</p>
+        <p>The <span className="menu-path">Order</span> card plays the list shuffled, one episode of each show in turn, or season by season with each season shuffled, and can start the lineup over at an hour every day, with a fresh shuffle each day. A schedule block can do the same for its own hours, start from its first show every time it comes on, or carry on where it left off.</p>
+      </section>
+
+      <section>
+        <h2>Stripping, holidays and carrying another channel</h2>
+        <p>A weekday block can air <strong>one episode per day</strong>, the next one each day it's on, like a syndicated show stripped across the week. A date-range block can start on Thanksgiving, Easter, Mother's Day, Memorial Day, Father's Day, Labor Day or Super Bowl Sunday, whatever the date that year. A block can carry another channel for its hours, and outside its broadcast hours a channel can carry another one overnight or show a test pattern instead of signing off.</p>
       </section>
 
       <section>
@@ -51,7 +57,8 @@ export default function SchedulingPage() {
         <h2>Where to find it</h2>
         <ul>
           <li>A channel's <span className="menu-path">Schedule</span> page: ON AIR, Blocks and Calendar.</li>
-          <li>Playback order: the channel's <span className="menu-path">Content › Titles</span> page.</li>
+          <li>Playback order: the channel's <span className="menu-path">Content › Titles</span> page; play order and the daily restart: <span className="menu-path">Content › Order</span>.</li>
+          <li>A block's mode, start date and carried channel: its card under <span className="menu-path">Schedule › Blocks</span>; its own order: its <span className="menu-path">Settings</span> button.</li>
           <li>To fill a schedule automatically from your library, see <a href={featureHref('library')}>smart channels and presets</a>.</li>
         </ul>
       </section>

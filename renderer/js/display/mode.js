@@ -348,20 +348,33 @@ export function resolveContentDisplayMode() {
   };
 }
 
+// The overlay editor lists them under these headings, in this order (docs/design/18 §4.2);
+// the channel logo, which isn't in the list below, heads Channel branding.
+export const OVERLAY_LAYOUT_GROUPS = [
+  ['branding', 'CHANNEL BRANDING'],
+  ['cards', 'PROGRAM CARDS'],
+  ['popups', 'POP-UPS'],
+  ['ticker', 'TICKER'],
+];
+
+// Every placeable element over a channel: its id, the long label (tests and the
+// plugin-facing list), its editor group and the short name the editor shows.
 export const OVERLAY_LAYOUT_TARGETS = [
-  { id: 'guide-overlay', label: 'CHANNEL / NOW PLAYING CARD' },
-  { id: 'station-id-bar', label: "YOU'RE WATCHING CARD" },
-  { id: 'upnext-bar', label: 'UP NEXT CARD' },
-  { id: 'rating-bug', label: 'CONTENT RATING CARD' },
-  { id: 'episode-status-bug', label: 'NEW EPISODE / REPEAT CARD' },
-  { id: 'format-disclaimer-card', label: 'FORMATTED-FOR-YOUR-SCREEN CARD' },
-  { id: 'content-advisory-card', label: 'CONTENT ADVISORY CARD' },
-  { id: 'capability-badge', label: 'CC/SAP/STEREO BADGE' },
-  { id: 'channel-entry', label: 'CHANNEL NUMBER POP-UP' },
-  { id: 'volume-indicator', label: 'VOLUME POP-UP' },
-  { id: 'timeshift-badge', label: 'TIME SHIFT BADGE' },
-  { id: 'vcr-osd', label: 'VCR / TIME MACHINE CARD' },
-  { id: 'ticker-bar', label: 'TEXT TICKER' },
+  { id: 'guide-overlay', label: 'CHANNEL / NOW PLAYING CARD', group: 'cards', short: 'Now playing' },
+  { id: 'station-id-bar', label: "YOU'RE WATCHING CARD", group: 'branding', short: '“You’re watching”' },
+  // Where a generated lower third or channel readout sits (playback/station-ident.js reads it).
+  { id: 'station-ident-spot', label: 'GENERATED STATION ID (LOWER THIRD / READOUT)', group: 'branding', short: 'Station ID spot' },
+  { id: 'upnext-bar', label: 'UP NEXT CARD', group: 'cards', short: 'Up next' },
+  { id: 'rating-bug', label: 'CONTENT RATING CARD', group: 'cards', short: 'Rating' },
+  { id: 'episode-status-bug', label: 'NEW EPISODE / REPEAT CARD', group: 'cards', short: 'New / repeat' },
+  { id: 'format-disclaimer-card', label: 'FORMATTED-FOR-YOUR-SCREEN CARD', group: 'cards', short: 'Formatted for your screen' },
+  { id: 'content-advisory-card', label: 'CONTENT ADVISORY CARD', group: 'cards', short: 'Advisory' },
+  { id: 'capability-badge', label: 'CC/SAP/STEREO BADGE', group: 'cards', short: 'CC · SAP · stereo' },
+  { id: 'channel-entry', label: 'CHANNEL NUMBER POP-UP', group: 'popups', short: 'Channel number' },
+  { id: 'volume-indicator', label: 'VOLUME POP-UP', group: 'popups', short: 'Volume' },
+  { id: 'timeshift-badge', label: 'TIME SHIFT BADGE', group: 'popups', short: 'Time shift' },
+  { id: 'vcr-osd', label: 'VCR / TIME MACHINE CARD', group: 'popups', short: 'VCR / time machine' },
+  { id: 'ticker-bar', label: 'TEXT TICKER', group: 'ticker', short: 'Text ticker' },
 ];
 
 // ticker-bar is the only target in the list above that can also be
@@ -537,11 +550,45 @@ const OVERLAY_BASE_TRANSFORMS = {
 };
 
 /**
+ * The saved placement of one overlay target for what is on screen now, or null when it has none.
+ * @param {string} id The OVERLAY_LAYOUT_TARGETS id.
+ * @returns {?object} The profile ({ x, y, scale, ... }), or null.
+ */
+export function savedOverlayLayout(id) {
+  return pickOverlayLayout(overlayProfilesFor(id, getChannel(S.currentNumber)), resolveOverlayLayoutContext()) || null;
+}
+
+/**
+ * A channel's own placements for an overlay target (ch.overlayLayouts[id], or ch.tickerLayout for
+ * the ticker), or null when it follows the box (docs/design/18 §4.3).
+ * @param {?object} ch The channel config.
+ * @param {string} id The OVERLAY_LAYOUT_TARGETS id.
+ * @returns {?Array<object>} The channel's profiles, or null.
+ */
+export function channelOverlayProfiles(ch, id) {
+  if (!ch) return null;
+  if (PER_CHANNEL_OVERLAY_TARGET_IDS.has(id)) return ch.tickerLayout != null ? ch.tickerLayout : null;
+  const own = ch.overlayLayouts && ch.overlayLayouts[id];
+  return Array.isArray(own) ? own : null;
+}
+
+/**
+ * The placements an overlay target uses on a channel: the channel's own, else the box's.
+ * @param {string} id The OVERLAY_LAYOUT_TARGETS id.
+ * @param {?object} ch The channel config (the tuned one).
+ * @returns {Array<object>} The profiles (may be empty).
+ */
+export function overlayProfilesFor(id, ch) {
+  const own = channelOverlayProfiles(ch, id);
+  if (own != null) return own;
+  return ((S.config.display && S.config.display.overlayLayouts) || {})[id] || [];
+}
+
+/**
  * Positions every overlay target from its saved layout profile for the current display mode (per
  * channel for the ticker), then refreshes the picture insets.
  */
 export function applyOverlayLayouts() {
-  const layouts = (S.config.display && S.config.display.overlayLayouts) || {};
   const context = resolveOverlayLayoutContext();
   const ch = getChannel(S.currentNumber);
   // KEEP OVERLAYS AT FULL RESOLUTION (DISPLAY > APP DISPLAY MODE) — only
@@ -575,8 +622,7 @@ export function applyOverlayLayouts() {
 
   OVERLAY_LAYOUT_TARGETS.forEach(({ id }) => {
     const element = document.getElementById(id);
-    const perChannel = ch && PER_CHANNEL_OVERLAY_TARGET_IDS.has(id) ? ch.tickerLayout : null;
-    const profile = pickOverlayLayout(perChannel != null ? perChannel : layouts[id], context);
+    const profile = pickOverlayLayout(overlayProfilesFor(id, ch), context);
     if (!element) return;
     const invScale = id === 'ticker-bar' ? tickerInvScale : 1;
     if (!profile && invScale === 1) {

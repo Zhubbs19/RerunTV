@@ -14,7 +14,7 @@ import {
   commitOwnerFields, probeDurationForEntry, showScanStatus, hideScanStatus, hideScanStatusAfter, safeApi, tryApi,
 } from './util.js';
 import { S, dispatch, viewNow } from '../core/state.js';
-import { getDisplayTitle, shuffleArray } from '../core/util.js';
+import { getDisplayTitle } from '../core/util.js';
 import {
   buildSlideshowEntry, buildSlideshowMusic, isSlideshowFile, updateSlideshowEntry, withSlideshowMusic, withSlideshowMusicOptions,
 } from '../core/slideshow.js';
@@ -142,7 +142,6 @@ export async function addPluginSourceToChannel(ch, providerId) {
   }
   ch.folders.push(entry);
   ch.files = ch.files.concat(newFiles);
-  if (ch.shuffle) shuffleArray(ch.files);
   if (!ch.anchor) ch.anchor = Date.now();
   if (unreadable) showScanStatus(`ADDED ${newFiles.length} VIDEO${newFiles.length === 1 ? '' : 'S'} — ${unreadable} UNREADABLE FILE${unreadable === 1 ? '' : 'S'} SKIPPED`, 5000);
   else hideScanStatus();
@@ -213,7 +212,6 @@ export async function addFolderToChannel(ch, folderPath = null) {
   }
   ch.folders.push(entry);
   ch.files = ch.files.concat(newFiles);
-  if (ch.shuffle) shuffleArray(ch.files);
   // Anchor is set once, the first time a channel gets any content — later
   // folder additions extend the loop from that same reference point rather
   // than restarting the "always live" clock.

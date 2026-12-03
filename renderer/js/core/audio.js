@@ -14,7 +14,7 @@ export const CUSTOM_SOUND_SLOTS = [
   ['guideOpen', 'GUIDE OPEN'], ['guideClose', 'GUIDE CLOSE'], ['volumeUp', 'VOLUME UP'], ['volumeDown', 'VOLUME DOWN'],
   ['powerOn', 'POWER ON'], ['powerOff', 'POWER OFF'], ['card', 'POP-UP / VIEWER CARD'],
   ['notification', 'NOTIFICATION'], ['unlock', 'UNLOCK / SUCCESS'], ['purchase', 'PURCHASE CONFIRMATION'],
-  ['daypart', 'DAYPART TRANSITION CHIME'],
+  ['daypart', 'DAYPART TRANSITION CHIME'], ['stationId', 'STATION ID JINGLE'],
 ];
 
 // The last custom `Audio` played per slot, so a repeat restarts it instead of overlapping.
@@ -87,10 +87,11 @@ export function getAudioCtx() {
  * @param {string} [opts.type='sine'] Oscillator wave type.
  * @param {number} [opts.endFreq] Frequency to sweep to by the end.
  * @param {number} [opts.gain=0.2] Peak gain.
+ * @param {number} [opts.delay=0] Seconds from now to start it, so a jingle's notes keep exact time.
  */
 export function playTone(opts) {
   const ctx = getAudioCtx();
-  const now = ctx.currentTime;
+  const now = ctx.currentTime + Math.max(0, opts.delay || 0);
   const durationSec = opts.duration / 1000;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
