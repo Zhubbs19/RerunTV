@@ -257,3 +257,15 @@ test('the old SHUFFLE ORDER switch becomes Play order "Shuffled"', async () => {
   const own = normalizeChannel({ number: 3, name: 'C', files: [], folders: [], shuffle: true, playOrder: 'rotation' });
   assert.equal(own.playOrder, 'rotation', 'a channel that already has a play order keeps it');
 });
+
+test('renumbering a channel carries the blocks and overnight hours that carry it', async () => {
+  const { remapChannelRefs } = await load('core/commands.js');
+  const config = { channels: [
+    { number: 5, blocks: [{ id: 'b', simulcast: 9 }, { id: 'c' }], broadcastHours: { enabled: true, offAir: 'simulcast', offAirChannel: 9 } },
+    { number: 9, blocks: [] },
+  ] };
+  remapChannelRefs(config, new Map([[9, 12]]));
+  assert.equal(config.channels[0].blocks[0].simulcast, 12);
+  assert.equal(config.channels[0].blocks[1].simulcast, undefined);
+  assert.equal(config.channels[0].broadcastHours.offAirChannel, 12);
+});

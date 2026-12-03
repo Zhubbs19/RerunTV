@@ -557,7 +557,8 @@ registerCommand('channel.setFields', {
  * now holds the old number. `map` is a Map (or plain object) of oldNumber ->
  * newNumber; a swap is just both directions in one map. Arrays are rewritten in
  * place so object identity survives. Pool channelAffinity may be 'any' (left alone).
- * Favorites live in the personal-profile store, not config, and are not touched here.
+ * Blocks that carry a channel and overnight carry follow too. Favorites live in the
+ * personal-profile store, not config, and are not touched here.
  * @param {?object} config The config to rewrite in place.
  * @param {Map<number, number>|object} map Old channel number to new.
  */
@@ -577,6 +578,12 @@ export function remapChannelRefs(config, map) {
     (inter.flows || []).forEach((f) => f && mapArray(f.channels));
   }
   if (config.pinLock) mapArray(config.pinLock.channels);
+  // A block that carries another channel, and overnight carry (docs/design/18 §10).
+  (config.channels || []).forEach((ch) => {
+    if (!ch) return;
+    (ch.blocks || []).forEach((b) => { if (b && typeof b.simulcast === 'number') b.simulcast = get(b.simulcast); });
+    if (ch.broadcastHours && typeof ch.broadcastHours.offAirChannel === 'number') ch.broadcastHours.offAirChannel = get(ch.broadcastHours.offAirChannel);
+  });
   (Array.isArray(config.preemptionWindows) ? config.preemptionWindows : []).forEach((w) => {
     if (w && typeof w.channelNumber === 'number') w.channelNumber = get(w.channelNumber);
   });
