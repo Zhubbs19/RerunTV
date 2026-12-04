@@ -26,6 +26,7 @@
 import { S } from './state.js';
 import { fadeSnapWindowMs, fadesOf, snapOffsetsToFades } from './fades.js';
 import { foundCreditsLead } from './util.js';
+import { formatById, formatFitFields } from './formats.js';
 
 export const FIT_DEFAULTS = Object.freeze({
   enabled: false,
@@ -54,6 +55,15 @@ export const FIT_DEFAULTS = Object.freeze({
   // and let the end credits make up the difference (movies with a known credits start, by default).
   solveBreaks: true,
   creditsAbsorb: 'movies', // 'movies' | 'any' | 'never'
+  // A format (core/formats.js, docs/design/20 C3): '' is Auto, the fields above as they are. A format
+  // sets the fields above as a layer, plus its break shape and kids' rules below.
+  format: '',
+  breakShares: null, // relative break lengths, cycled; null splits evenly
+  coldOpenMinutes: 0, // the first in-program break waits this long
+  stationIdBreak: 'none', // 'last': the break after the program carries the station ID
+  kidsBumpers: false, // "we'll be right back" bumpers on both sides of every break
+  adLimitMinutesPerHour: 0, // kids' ad limit; 0 is none
+  localSeconds: 0, // of the station-ID break, the station's own (local) time at its end
 });
 
 export const CREDITS_ABSORB = ['movies', 'any', 'never'];
@@ -127,6 +137,14 @@ export function normalizeFitConfig(raw) {
     creditsAudio: CREDITS_AUDIO.includes(r.creditsAudio) ? r.creditsAudio : d.creditsAudio,
     solveBreaks: r.solveBreaks !== false,
     creditsAbsorb: CREDITS_ABSORB.includes(r.creditsAbsorb) ? r.creditsAbsorb : d.creditsAbsorb,
+    format: typeof r.format === 'string' && r.format !== 'auto' ? r.format : '',
+    breakShares: Array.isArray(r.breakShares) && r.breakShares.length && r.breakShares.every((n) => Number(n) > 0)
+      ? r.breakShares.slice(0, 12).map(Number) : null,
+    coldOpenMinutes: clampNum(r.coldOpenMinutes, 0, 15, 0),
+    stationIdBreak: r.stationIdBreak === 'last' ? 'last' : 'none',
+    kidsBumpers: r.kidsBumpers === true,
+    adLimitMinutesPerHour: clampNum(r.adLimitMinutesPerHour, 0, 30, 0),
+    localSeconds: clampNum(r.localSeconds, 0, 300, 0),
   };
 }
 
@@ -168,6 +186,10 @@ export function fitConfigFor(ch, block) {
   if (mode !== 'on' && !box.enabled) return null;
   const credits = creditsSettingsFor(ch, block);
   const cs = credits && credits.enabled ? credits : {};
+  // The format picked by the block, else the channel, else the box: a layer between their own
+  // values and the box's (docs/design/20 C3). Auto (none) adds nothing.
+  const formatId = given(blockOwn.format) ? blockOwn.format : (given(own.format) ? own.format : box.format);
+  const fromFormat = formatFitFields(formatById(formatId, S.config));
   const fromCredits = {
     creditsRate: cs.rate, creditsLeadSeconds: cs.leadSeconds, creditsApplies: cs.applies, creditsMaxSqueezeSeconds: cs.maxSqueezeSeconds,
     creditsAudio: cs.audio,
@@ -176,6 +198,7 @@ export function fitConfigFor(ch, block) {
   for (const key of Object.keys(FIT_DEFAULTS)) {
     if (given(blockOwn[key])) merged[key] = blockOwn[key];
     else if (given(own[key])) merged[key] = own[key];
+    else if (given(fromFormat[key])) merged[key] = fromFormat[key];
     else if (given(fromCredits[key])) merged[key] = fromCredits[key];
     else merged[key] = given(box[key]) ? box[key] : FIT_DEFAULTS[key];
   }
@@ -213,17 +236,38 @@ function isMovie(file) {
  * @param {number} body Seconds of program before the credits.
  * @param {number} n How many breaks the slot gets in all (n-1 fall inside the program).
  * @param {?number} [snapWindowMs] The channel's and block's fade window (fitConfigFor); unset reads the box's.
+ * @param {number} [coldS=0] A format's cold open: the first break waits this long, the rest share what's left.
  * @returns {Array<number>} The break points, in seconds of the program.
  */
-function spreadBreakPoints(file, body, n, snapWindowMs) {
+function spreadBreakPoints(file, body, n, snapWindowMs, coldS = 0) {
   const even = [];
-  for (let k = 1; k < n; k++) even.push((body * k) / n);
+  if (coldS > 0 && n > 1 && coldS < body / 2) {
+    for (let k = 1; k < n; k++) even.push(coldS + ((body - coldS) * (k - 1)) / (n - 1));
+  } else {
+    for (let k = 1; k < n; k++) even.push((body * k) / n);
+  }
   const windowMs = even.length ? (snapWindowMs != null ? snapWindowMs : fadeSnapWindowMs(S.config)) : 0;
   const fades = windowMs ? fadesOf(file) : null;
   if (!fades) return even;
   return snapOffsetsToFades(even.map((s) => s * 1000), fades, windowMs)
     .filter((ms) => ms != null && ms > 0 && ms < body * 1000)
     .map((ms) => ms / 1000);
+}
+
+/**
+ * A title's own act breaks (`file.actBreaks`, seconds into the entry), sorted, inside the program body
+ * and at least a minute apart; null when it has none.
+ * @param {object} file The playlist entry.
+ * @param {number} body Seconds of program before the credits.
+ * @returns {?Array<number>} The act breaks, or null.
+ */
+export function actBreaksOf(file, body) {
+  const raw = file && Array.isArray(file.actBreaks) ? file.actBreaks : null;
+  if (!raw || !raw.length) return null;
+  const out = [];
+  raw.map(Number).filter((t) => Number.isFinite(t) && t >= 30 && t <= body - 30).sort((a, b) => a - b)
+    .forEach((t) => { if (!out.length || t - out[out.length - 1] >= 60) out.push(t); });
+  return out.length ? out : null;
 }
 
 /**
@@ -251,26 +295,29 @@ function creditsAbsorbs(file, cfg, leadUsed) {
  * @param {Array<number>} reach Fillable lengths in ms, ascending.
  * @param {object} room How many seconds each side can give or take: `creditsUp`, `creditsDown`,
  *   `compressUp`, `compressDown`.
+ * @param {?Array<number>} [lastReach] Fillable lengths for the last break, when it differs (it carries a
+ *   station ID); defaults to `reach`.
  * @returns {?{lengths: Array<number>, credits: number, compress: number}} The new lengths and the change
  *   to credits and program squeeze (seconds), or null when nothing moved.
  */
-export function sizeBreaksToPool(lengths, reach, room) {
+export function sizeBreaksToPool(lengths, reach, room, lastReach = null) {
   const up = Math.max(0, room.creditsUp) + Math.max(0, room.compressUp);
   const down = Math.max(0, room.compressDown) + Math.max(0, room.creditsDown);
-  const nearest = (ms) => {
+  const nearest = (ms, list) => {
     let lo = 0;
-    let hi = reach.length - 1;
+    let hi = list.length - 1;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (reach[mid] < ms) lo = mid + 1; else hi = mid;
+      if (list[mid] < ms) lo = mid + 1; else hi = mid;
     }
-    return { above: reach[lo] >= ms ? reach[lo] : null, below: reach[lo] <= ms ? reach[lo] : (lo > 0 ? reach[lo - 1] : null) };
+    return { above: list[lo] >= ms ? list[lo] : null, below: list[lo] <= ms ? list[lo] : (lo > 0 ? list[lo - 1] : null) };
   };
   let delta = 0; // seconds of break added (positive) or taken away (negative) so far
   let moved = false;
-  const out = lengths.map((len) => {
+  const out = lengths.map((len, i) => {
     if (!(len > 0)) return len;
-    const { above, below } = nearest(len * 1000);
+    const list = i === lengths.length - 1 && lastReach && lastReach.length ? lastReach : reach;
+    const { above, below } = nearest(len * 1000, list);
     const options = [above, below].filter((r) => r != null && r > 0).map((r) => r / 1000 - len)
       .filter((d) => delta + d <= up + 1e-9 && delta + d >= -down - 1e-9)
       .sort((a, b) => Math.abs(a) - Math.abs(b));
@@ -357,20 +404,33 @@ export function planFit(file, cursorS, isLast, cfg, reach = null) {
   // and the last one after it (before the next program); 'end' puts all the
   // spare time after the program.
   let n = 1;
+  const shares = cfg.breakShares;
   if (cfg.breakPlacement === 'spread') {
-    n = Math.max(1, Math.round((slot / 1800) * cfg.breaksPerHalfHour));
-    n = Math.max(1, Math.min(n, Math.floor(breakTotal / MIN_SPREAD_BREAK_S)));
+    // A format's shares give its break count per grid slot; otherwise the per-half-hour setting.
+    n = shares ? Math.round(shares.length * slot / (cfg.gridMinutes * 60)) : Math.round((slot / 1800) * cfg.breaksPerHalfHour);
+    n = Math.max(1, Math.min(Math.max(1, n), Math.floor(breakTotal / MIN_SPREAD_BREAK_S)));
   }
+  // A title's own act breaks (TITLES › Act breaks, `file.actBreaks`): breaks go exactly there, as
+  // many as fit with at least a minute each (the earliest first); no snapping, no cold-open rule.
+  const acts = actBreaksOf(file, body);
+  if (acts && cfg.breakPlacement === 'spread') n = Math.max(1, Math.min(acts.length + 1, Math.floor(breakTotal / MIN_SPREAD_BREAK_S)));
   const breakLen = Math.floor(breakTotal / n);
-  const points = spreadBreakPoints(file, body, n, cfg.snapWindowMs);
-  let breakLens = points.map(() => breakLen);
+  const points = acts && cfg.breakPlacement === 'spread' ? acts.slice(0, n - 1) : spreadBreakPoints(file, body, n, cfg.snapWindowMs, (cfg.coldOpenMinutes || 0) * 60);
+  // A format's breaks are its shares of the break time (cycled over a longer slot); the last one takes
+  // what's left, as before.
+  const shareTotal = shares ? Array.from({ length: n }, (_, i) => shares[i % shares.length]).reduce((a, b) => a + b, 0) : 0;
+  let breakLens = points.map((_, i) => (shares ? Math.floor((breakTotal * shares[i % shares.length]) / shareTotal) : breakLen));
   if (reach && reach.length && cfg.solveBreaks && breakTotal > 0) {
-    const sized = sizeBreaksToPool([...breakLens, breakTotal - breakLen * points.length], reach, {
+    // The last break also carries a format's station ID, so it is sized with each ID length added.
+    const idMs = cfg.stationIdBreak === 'last' && Array.isArray(reach.idMs) ? reach.idMs : null;
+    const lastReach = idMs && idMs.length ? [...new Set(reach.flatMap((r) => idMs.map((d) => r + d)))].sort((a, b) => a - b) : null;
+    const lastLen = breakTotal - breakLens.reduce((a, b) => a + b, 0);
+    const sized = sizeBreaksToPool([...breakLens, lastLen], reach, {
       creditsUp: creditsAbsorbs(file, cfg, leadUsed) ? creditsMax - creditsSave : 0,
       creditsDown: creditsAbsorbs(file, cfg, leadUsed) ? creditsSave - forced : 0,
       compressUp: compressMax - compressSave,
       compressDown: compressSave,
-    });
+    }, lastReach);
     if (sized) {
       creditsSave += sized.credits;
       compressSave += sized.compress;
@@ -391,9 +451,20 @@ export function planFit(file, cursorS, isLast, cfg, reach = null) {
     air += len;
     content = toContent;
   };
-  const pushBreak = (len, index) => {
+  // The kids' ad limit (a format's adLimitMinutesPerHour): the share of each break that may be ads.
+  const adShare = cfg.adLimitMinutesPerHour > 0 && breakTotal > 0
+    ? Math.min(1, (cfg.adLimitMinutesPerHour * 60 * (slot / 3600)) / breakTotal) : 1;
+  const pushBreak = (len, index, last) => {
     if (len <= 0.001) return;
-    segments.push({ kind: 'break', airStart: air, airEnd: air + len, contentAt: content, index });
+    const seg = { kind: 'break', airStart: air, airEnd: air + len, contentAt: content, index };
+    if (adShare < 1) seg.adMaxS = len * adShare;
+    // A format's station ID rides the break after the program, with the station's own (local) time
+    // just before it.
+    if (last && cfg.stationIdBreak === 'last') {
+      seg.stationId = true;
+      if (cfg.localSeconds > 0) seg.localS = Math.min(cfg.localSeconds, len / 2);
+    }
+    segments.push(seg);
     air += len;
   };
   points.forEach((at, i) => {
@@ -408,7 +479,7 @@ export function planFit(file, cursorS, isLast, cfg, reach = null) {
     content = d;
   }
   // The last break takes whatever is left, so the segments end exactly on the slot.
-  pushBreak(slot - air, points.length);
+  pushBreak(slot - air, points.length, true);
 
   return {
     slotS: slot,
@@ -439,7 +510,11 @@ export function mapFitAir(plan, airS) {
     const s = segs[i];
     if (airS < s.airEnd || i === segs.length - 1) {
       if (s.kind === 'break') {
-        return { kind: 'break', index: s.index, contentS: s.contentAt, segAirStart: s.airStart, segAirEnd: s.airEnd };
+        const hit = { kind: 'break', index: s.index, contentS: s.contentAt, segAirStart: s.airStart, segAirEnd: s.airEnd };
+        if (s.stationId) hit.stationId = true;
+        if (s.adMaxS != null) hit.adMaxS = s.adMaxS;
+        if (s.localS) hit.localS = s.localS;
+        return hit;
       }
       const into = Math.max(0, airS - s.airStart);
       return {
@@ -634,13 +709,42 @@ export function creditsAudioFor(ch, block) {
 
 /**
  * The seconds into the video file a position from computeSourcePosition
- * means: its fitted content offset when the file is fitted, else its offset.
+ * means: its fitted content offset when the file is fitted, else its offset,
+ * plus the file's in point when it airs only part of the video (segmentStartS).
  * @param {?object} pos A position from computeSourcePosition.
  * @returns {number} Seconds into the video file.
  */
 export function seekOffsetOf(pos) {
   if (!pos) return 0;
-  return pos.contentOffset != null ? pos.contentOffset : pos.offset;
+  return (pos.contentOffset != null ? pos.contentOffset : pos.offset) + segmentStartS(pos.file);
+}
+
+/**
+ * Where a playlist entry starts in its video file, in seconds: its in point (`inS`) when it airs only
+ * part of the file (a story out of a two-story episode, docs/design/20 C12.1), else 0. The entry's
+ * `duration` is then the part's length (out point minus in point), so the schedule needs nothing else.
+ * @param {?object} file The playlist entry.
+ * @returns {number} The in point in seconds (0 for a whole file).
+ */
+export function segmentStartS(file) {
+  const v = Number(file && file.inS);
+  return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+/**
+ * A playlist entry for part of a video file: the same file with an in and an out point, its duration
+ * the part's length. Credits found for the whole file don't apply to a part.
+ * @param {object} file The whole file's entry.
+ * @param {number} inS Where the part starts, in seconds.
+ * @param {number} outS Where it ends, in seconds.
+ * @returns {object} The part's entry.
+ */
+export function segmentEntry(file, inS, outS) {
+  const start = Math.max(0, Number(inS) || 0);
+  const end = Math.max(start + 1, Number(outS) || start + 1);
+  const { creditsFound, ...rest } = file || {};
+  void creditsFound;
+  return { ...rest, inS: start, outS: end, duration: end - start };
 }
 
 /**

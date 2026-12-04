@@ -11,7 +11,7 @@ import { FIT_DEFAULTS, fitConfigFor } from '../core/fit.js';
 import { getChannelSchedule } from '../core/schedule.js';
 import { SettingRow, syncSettingDependencies } from '../ui/field.js';
 import { formatClock, getDisplayTitle } from '../core/util.js';
-import { SETTINGS } from '../core/settings-registry.js';
+import { SETTINGS, choicesFor } from '../core/settings-registry.js';
 import { buildCardRows } from './break-cards.js';
 
 // The fields come from the settings registry (core/settings-registry.js, the
@@ -21,6 +21,7 @@ const FIT_FIELDS = SETTINGS.filter((entry) => entry.fit).map((entry) => ({
   label: entry.label,
   type: entry.type === 'switch' ? 'checkbox' : entry.type === 'choice' ? 'select' : entry.type,
   options: entry.choices,
+  entry,
   ...(entry.range || {}),
   help: entry.help,
   synonyms: entry.synonyms ? entry.synonyms.replace(/^fit time slots ?/, '') : '',
@@ -158,6 +159,10 @@ export function renderProgramFitPanel() {
   boxControls.get('enabled').checked = !!box.enabled;
   FIT_FIELDS.forEach((field) => {
     const el = boxControls.get(field.key);
+    // A choice that comes from config (the format list) is refilled, so a new format shows up.
+    if (field.entry && field.entry.choicesFrom) {
+      el.replaceChildren(...choicesFor(field.entry, S.config).map(([v, l]) => new Option(l, String(v))));
+    }
     const value = box[field.key] != null ? box[field.key] : FIT_DEFAULTS[field.key];
     if (field.type === 'checkbox') el.checked = value !== false;
     else el.value = String(value);

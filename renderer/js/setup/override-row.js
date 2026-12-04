@@ -5,7 +5,7 @@
 // `override[level]` key path on the owner; going back to the default deletes it.
 import { S } from '../core/state.js';
 import { SettingRow } from '../ui/field.js';
-import { boxValue, overrideValue, readPath, settingFor, writeOverride } from '../core/settings-registry.js';
+import { boxValue, choicesFor, overrideValue, readPath, settingFor, writeOverride } from '../core/settings-registry.js';
 import { commitOwnerFields } from './util.js';
 import { normalizeHexColor } from '../core/station-ident.js';
 
@@ -78,13 +78,13 @@ export function OverrideRow(entry, owner, { level = 'channel', channel = null, o
   } else {
     control = document.createElement('select');
     control.appendChild(new Option(inherited, ''));
-    const options = entry.type === 'switch' ? [['true', 'On'], ['false', 'Off']] : (entry.choices || []);
+    const options = entry.type === 'switch' ? [['true', 'On'], ['false', 'Off']] : choicesFor(entry, S.config);
     options.forEach(([v, l]) => control.appendChild(new Option(l, String(v))));
     control.value = own == null ? '' : String(own);
     read = () => {
       if (control.value === '') return undefined;
       if (entry.type === 'switch') return control.value === 'true';
-      const hit = (entry.choices || []).find(([v]) => String(v) === control.value);
+      const hit = choicesFor(entry, S.config).find(([v]) => String(v) === control.value);
       return hit ? hit[0] : control.value;
     };
   }

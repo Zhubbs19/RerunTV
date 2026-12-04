@@ -6,7 +6,7 @@
 // of its own beyond the overlay's show/hide.
 import { detailsDescriptionEl, detailsMetaEl, detailsOverlayEl, detailsPosterEl, detailsTagsEl, detailsTitleEl } from '../core/dom.js';
 import { getChannel } from '../core/channels.js';
-import { computeLivePosition } from '../core/schedule.js';
+import { computeLivePosition, resolveActiveSource } from '../core/schedule.js';
 import { S, viewNow } from '../core/state.js';
 import { explainLayers } from '../core/schedule-query.js';
 import { getDisplayTitle } from '../core/util.js';
@@ -16,6 +16,7 @@ import { currentUiMode } from '../cable-guide/mode.js';
 import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
 import { hideDetailsPage, showDetailsPage } from '../cable-guide/details-page.js';
 import { AD_ACTIONS, adLevelOn, adName, adOnScreen, stepAdLevel } from './ad-airs-actions.js';
+import { formatById } from '../core/formats.js';
 
 let detailsPreviouslyFocused = null;
 
@@ -291,6 +292,12 @@ export function showDetailsForCurrentChannel() {
   if (!pos || !pos.file) return;
   let why = '';
   try { why = describeWhyAiring(explainLayers(ch, viewNow())); } catch { /* the card still shows without it */ }
+  // A fitted slot's format (docs/design/20 C3), as a station's log would say it.
+  try {
+    const src = resolveActiveSource(ch, viewNow());
+    const format = src && src.fit && src.fit.format ? formatById(src.fit.format, S.config) : null;
+    if (format) why = [why, `Formatted as ${format.label}`].filter(Boolean).join(' · ');
+  } catch { /* the card still shows without it */ }
   const adEntry = adOnScreen(ch);
   showDetailsOverlay(pos.file, { channelNumber: ch.number, channelName: ch.name, why, ad: adEntry ? { ch, entry: adEntry } : null });
 }

@@ -90,6 +90,11 @@ Rules that follow from it:
   ref carries `lead: true` and is never swapped. A fitted channel's breaks are sized to what its pool can fill
   (`fitBreakReach`, handed to `core/fit.js` via `setBreakReachProvider` because fit.js can't import
   interstitials.js back); the credits, then the program, make up the difference, never slower than real time.
+- **Formats** (docs/design/20 C3, `core/formats.js`): a format is a layer of fit settings plus a break shape
+  (shares, cold open, station-ID break, kids' bumpers and ad limit), picked per box, channel or block with
+  `program-fit-format`. `fitConfigFor` puts it between the owner's own values and the box's; with no format
+  (Auto) it adds nothing, so a change to formats must never alter an Auto plan. A playlist entry can be **part of
+  a file** (`inS`/`outS`, `duration` = the part); seek through `seekOffsetOf`, which adds the in point.
 - **A file's plan is a pipeline** (`planFile`, docs/design/19 G6): `PLAN_CONTRIBUTORS` add pods in order
   (cadence, tag-forced roll, up-next, station ID and trivia between programs), each pod's position goes
   through `PLAN_POSITION_SHAPERS` (clamp to the body, first-break minimum, edge snap), then `PLAN_SHAPERS`

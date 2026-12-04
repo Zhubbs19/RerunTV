@@ -26,6 +26,7 @@ import {
   emptyState, parsePositiveInt, probeDuration, probeDurationForEntry, showScanStatus, hideScanStatus, hideScanStatusAfter, safeApi,
 } from './util.js';
 import { S, commitConfigPatch, commitInPlace, commitItemEdit, dispatch, viewNow } from '../core/state.js';
+import { renderFormatsPanel } from './formats.js';
 import { AIRS_LEVELS, airsLabel, entryAirs } from '../core/ad-weights.js';
 import {
   buildProviderSelect, ensureMediaSourceProvidersLoaded, getMediaSourceProviders, pickFolderRefForProvider,
@@ -388,6 +389,7 @@ function addPoolEntries(entries) {
  */
 export function renderCommercialsPanel() {
   renderProgramFitPanel();
+  renderFormatsPanel();
   renderStationIdentPanel();
   const cm = S.config.commercials;
   commercialsIntervalEl.value = cm.intervalMinutes || 10;

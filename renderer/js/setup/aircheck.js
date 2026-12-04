@@ -8,6 +8,7 @@ import { S, viewNow } from '../core/state.js';
 import { getDisplayTitle, toDatetimeLocalValue } from '../core/util.js';
 import { adAirs, airsLabel } from '../core/ad-weights.js';
 import { settingFor } from '../core/settings-registry.js';
+import { formatById } from '../core/formats.js';
 
 const channelEl = document.getElementById('aircheck-channel');
 const datetimeEl = document.getElementById('aircheck-datetime');
@@ -170,9 +171,11 @@ function mmss(ms) {
  * @param {object} ch The channel.
  * @param {?object} block The block airing, or null.
  * @param {object} brk The resolved break (resolveBreakAt).
+ * @param {?object} [source] The source airing (for its format, on a fitted channel).
+ * @param {?object} [pos] The position in it (which break of the slot this is).
  * @returns {?Array<string>} [value, detail] for the row, or null for a break with no segments.
  */
-export function describeBreakFill(ch, block, brk) {
+export function describeBreakFill(ch, block, brk, source = null, pos = null) {
   const segs = brk.segments || [];
   if (!segs.length) return null;
   const start = brk.breakStart != null ? brk.breakStart : (brk.fitBreakStart != null ? brk.fitBreakStart : segs[0].windowStart);
@@ -183,8 +186,16 @@ export function describeBreakFill(ch, block, brk) {
   const extras = [];
   if (generatedMs) extras.push(`${mmss(generatedMs)} generated promo`);
   if (placeholderMs) extras.push(`${mmss(placeholderMs)} placeholder`);
-  const value = `${mmss(end - start)} · ${ads.length} spot${ads.length === 1 ? '' : 's'}${extras.length ? ` + ${extras.join(' + ')}` : ', exact'}`;
+  const localMs = segs.filter((sg) => sg.local).reduce((n, sg) => n + (sg.windowEnd - sg.windowStart), 0);
+  const value = `${mmss(end - start)} · ${ads.length} spot${ads.length === 1 ? '' : 's'}${extras.length ? ` + ${extras.join(' + ')}` : ', exact'}${localMs ? ` · ${mmss(localMs)} local` : ''}`;
   const parts = [];
+  // On a fitted channel with a format: which format, and which of the slot's breaks this is.
+  const format = source && source.fit && source.fit.format ? formatById(source.fit.format, S.config) : null;
+  if (format && pos && pos.file && pos.file.fit && pos.fitAt && pos.fitAt.kind === 'break') {
+    const count = pos.file.fit.segments.filter((sg) => sg.kind === 'break').length;
+    const which = pos.file.fit.segments.filter((sg) => sg.kind === 'break').findIndex((sg) => sg.index === pos.fitAt.index) + 1;
+    parts.push(`${format.label}: break ${which} of ${count}${pos.fitAt.stationId ? ', with the station ID' : ''}.`);
+  }
   if (brk.entry && brk.type === 'commercial' && !brk.entry.generated) {
     const use = settingFor('commercials-weights', { ch, block, config: S.config }) !== false;
     const a = adAirs(brk.entry, ch, block, use);
@@ -212,7 +223,7 @@ function render() {
     ['AD POLICY', info.activeCommercials.commercials && info.activeCommercials.commercials.timing ? String(info.activeCommercials.commercials.timing).toUpperCase() : 'DISABLED', reasonForCommercials(info.activeCommercials)],
     ['OUTPUT', info.resolvedBreak ? `${String(info.resolvedBreak.type).toUpperCase()}${info.resolvedBreak.entry ? ` · ${info.resolvedBreak.entry.id}` : ''}` : 'PROGRAM CONTENT', info.resolvedBreak ? `Window ${new Date(info.resolvedBreak.windowStart).toLocaleTimeString()}–${new Date(info.resolvedBreak.windowEnd).toLocaleTimeString()}.` : (info.slot ? `Current file window ends ${new Date(info.slot.fileEndMs).toLocaleTimeString()}.` : 'No interstitial window currently resolves.')],
   ];
-  const fill = info.resolvedBreak ? describeBreakFill(ch, info.source.block, info.resolvedBreak) : null;
+  const fill = info.resolvedBreak ? describeBreakFill(ch, info.source.block, info.resolvedBreak, info.source, info.pos) : null;
   if (fill) rows.push(['BREAK', fill[0], fill[1]]);
   rows.forEach(([label, value, detail]) => {
     const row = document.createElement('div');

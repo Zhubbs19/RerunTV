@@ -2671,3 +2671,19 @@ html[data-ui="cable-guide"] .cg-tile.cg-ad-tile {
   height: 4.8em;
   white-space: nowrap;
 }
+
+/* Breaks › FORMATS (setup/formats.js): the format bars, flat, in the layout's own colours. */
+html[data-ui="cable-guide"] .format-item {
+  border-radius: 0;
+  border-color: var(--cg-cell);
+}
+html[data-ui="cable-guide"] .format-bar {
+  border-radius: 0;
+}
+html[data-ui="cable-guide"] .format-bar-part.is-program {
+  background: var(--cg-focus);
+  color: var(--cg-focus-text);
+}
+html[data-ui="cable-guide"] .format-bar-part.is-break {
+  background: var(--cg-cell);
+}

@@ -341,6 +341,8 @@ export function formatSlotLabel(ms) {
 export function foundCreditsLead(file, config) {
   if (config && config.commercials && config.commercials.useFoundCredits === false) return null;
   const found = file && file.creditsFound;
+  // Found on the whole video, measured from its end: it doesn't describe a part of the file.
+  if (file && file.outS != null) return null;
   return found && Number(found.leadS) > 0 ? Number(found.leadS) : null;
 }
 

@@ -1159,7 +1159,7 @@ export function unregisterPluginCommands(pluginId) {
 // the tags mirrored from them) is one command. null clears a field.
 const FILE_FIELDS = {
   title: 'title', tags: 'tags', description: 'description', facets: 'facets', rating: 'rating', series: 'series', poster: 'poster', breakMarks: 'act breaks', creditsFound: 'credits start',
-  advisory: 'advisory', advisoryCues: 'scene cues', creditsLeadS: 'credits lead', creditsSqueezeBgImage: 'credits backdrop',
+  advisory: 'advisory', advisoryCues: 'scene cues', creditsLeadS: 'credits lead', actBreaks: 'act breaks', creditsSqueezeBgImage: 'credits backdrop',
   hasCC: 'CC', hasSAP: 'SAP', hasStereo: 'stereo',
 };
 
@@ -1233,6 +1233,8 @@ const COLLECTIONS = {
   presets: { label: 'ad preset', plural: 'ad presets', path: ['interstitials', 'presets'] },
   flows: { label: 'flow', plural: 'flows', path: ['interstitials', 'flows'] },
   blocks: { label: 'block', plural: 'blocks', channelScoped: true, path: ['blocks'] },
+  // The user's own formats (core/formats.js, Breaks › Formats).
+  formats: { label: 'format', plural: 'formats', path: ['formats'] },
 };
 
 /**

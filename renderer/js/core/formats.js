@@ -1,0 +1,203 @@
+// Formats (docs/design/20 C3): a named slot type, the way a station's "clock" laid out a half hour.
+// A format is a layer of fit-to-time-slot settings (core/fit.js fitConfigFor puts it between a
+// channel's own values and the box's) plus the shape of its breaks:
+//   - how long the slot is and how much of it is program (programMinutes, what that era aired);
+//   - how far a longer episode may be trimmed or sped up to fit (the era's "time compression");
+//   - how many breaks, and their relative lengths (breakShares; the last is after the program);
+//   - a cold open the first break waits for;
+//   - which break carries the station ID, and how much of it is local time;
+//   - the end-credits treatment;
+//   - kids' rules: "we'll be right back" bumpers around every break, and the kids' ad limit.
+// "Auto" is no format at all: the channel's fit settings exactly as they are, so a fitted channel
+// that never picks a format plans as it always has. Pure: no DOM, no state.
+
+// The era's program length in a half-hour and an hour slot, from US network practice
+// (docs/design/20 A2), and how many minutes of commercials an hour that implies.
+const ERAS = [
+  { era: '1960s', year: 1965, half: 25.5, hour: 51 },
+  { era: '1970s', year: 1975, half: 24, hour: 48 },
+  { era: '1980s', year: 1985, half: 24, hour: 48 },
+  { era: '1990s', year: 1995, half: 22, hour: 44 },
+  { era: '2000s', year: 2005, half: 21, hour: 42 },
+  { era: '2010s', year: 2015, half: 21, hour: 42 },
+];
+
+// The credits treatments a format can ask for, and the fit settings each one means.
+export const CREDITS_TREATMENTS = [
+  ['speedUp', 'Speed up only when the slot needs the time', { creditsApplies: 'fit' }],
+  ['squeeze', 'Squeezed with a promo for what’s next, always', { creditsApplies: 'always', creditsLayout: 'side' }],
+  ['run', 'Run as they are', { creditsApplies: 'never' }],
+];
+
+/**
+ * A built-in format.
+ * @param {object} f The format's fields (see the file header).
+ * @returns {object} The format, frozen.
+ */
+function builtIn(f) {
+  return Object.freeze({ builtIn: true, coldOpenMinutes: 0, stationIdBreak: 'last', localSeconds: 60, credits: 'speedUp', kidsBumpers: false, adLimitMinutesPerHour: 0, ...f });
+}
+
+/**
+ * The time-compression limits for an era's program length in a slot: up to a third of the era's break
+ * time may be taken back from a longer episode, and at least half of the era's break time stays breaks.
+ * @param {number} slotMinutes The slot length.
+ * @param {number} programMinutes The era's program length in it.
+ * @returns {object} `maxTrimMinutes`, `minBreakMinutesPerHalfHour`.
+ */
+function eraLimits(slotMinutes, programMinutes) {
+  const breaks = slotMinutes - programMinutes;
+  return {
+    maxTrimMinutes: Math.round(breaks / 3 * 2) / 2,
+    minBreakMinutesPerHalfHour: Math.round((breaks / 2) / (slotMinutes / 30) * 2) / 2,
+  };
+}
+
+// The built-in US formats (docs/design/20 Q2: US practice first; UK and European patterns come later
+// as a separate pack, which this data shape already allows).
+export const BUILT_IN_FORMATS = Object.freeze([
+  ...ERAS.map((e) => builtIn({
+    id: `sitcom-${e.era}`, label: `Sitcom, ${e.era}`, type: 'sitcom', era: e.era, year: e.year,
+    slotMinutes: 30, programMinutes: e.half, gridMinutes: 30, breaksPerHalfHour: 3, breakShares: [2, 2.5, 1.5],
+    coldOpenMinutes: e.year >= 1980 ? 2 : 0, maxSpeedupPct: e.year >= 2000 ? 5 : 3, ...eraLimits(30, e.half),
+    credits: e.year >= 1995 ? 'squeeze' : 'speedUp',
+  })),
+  ...ERAS.map((e) => builtIn({
+    id: `drama-${e.era}`, label: `Drama hour, ${e.era}`, type: 'drama', era: e.era, year: e.year,
+    slotMinutes: 60, programMinutes: e.hour, gridMinutes: 60, breaksPerHalfHour: 3, breakShares: [2, 3, 3, 2, 2],
+    coldOpenMinutes: e.year >= 1980 ? 3 : 0, maxSpeedupPct: e.year >= 2000 ? 5 : 3, ...eraLimits(60, e.hour),
+    credits: e.year >= 1995 ? 'squeeze' : 'speedUp',
+  })),
+  ...[120, 150, 180].map((mins) => builtIn({
+    id: `movie-${mins}`, label: `Movie, ${mins / 60} hour${mins > 60 ? 's' : ''}`, type: 'movie',
+    slotMinutes: mins, programMinutes: Math.round(mins * 0.78), gridMinutes: 30, breaksPerHalfHour: 1, breakShares: null,
+    maxSpeedupPct: 4, maxTrimMinutes: 6, minBreakMinutesPerHalfHour: 3, credits: 'squeeze',
+  })),
+  builtIn({
+    id: 'news-half', label: 'News, half hour', type: 'news', slotMinutes: 30, programMinutes: 22, gridMinutes: 30,
+    breaksPerHalfHour: 4, breakShares: [2, 2, 2, 2], maxSpeedupPct: 0, maxTrimMinutes: 0, minBreakMinutesPerHalfHour: 6, credits: 'run',
+  }),
+  ...ERAS.filter((e) => e.year >= 1975).map((e) => builtIn({
+    id: `kids-${e.era}`, label: `Kids’ half hour, ${e.era}`, type: 'kids', era: e.era, year: e.year,
+    slotMinutes: 30, programMinutes: e.year >= 1990 ? 23 : e.half, gridMinutes: 30, breaksPerHalfHour: 3, breakShares: [1, 1, 1],
+    maxSpeedupPct: 3, ...eraLimits(30, e.year >= 1990 ? 23 : e.half), credits: 'speedUp',
+    // "We'll be right back" bumpers on both sides of every break from 1974; the kids' ad limit
+    // (12 minutes an hour on weekdays, 10.5 at weekends; 12 here) from 1990 (docs/design/20 Q5).
+    kidsBumpers: e.year >= 1974, adLimitMinutesPerHour: e.year >= 1990 ? 12 : 0,
+  })),
+  builtIn({
+    id: 'talk-hour', label: 'Talk show, hour', type: 'talk', slotMinutes: 60, programMinutes: 44, gridMinutes: 60,
+    breaksPerHalfHour: 3, breakShares: [2, 2, 2, 2, 2, 2], maxSpeedupPct: 4, maxTrimMinutes: 4, minBreakMinutesPerHalfHour: 4, credits: 'squeeze',
+  }),
+  builtIn({
+    id: 'game-show', label: 'Game show, half hour', type: 'game', slotMinutes: 30, programMinutes: 22, gridMinutes: 30,
+    breaksPerHalfHour: 3, breakShares: [2, 2, 2], coldOpenMinutes: 1, maxSpeedupPct: 4, maxTrimMinutes: 2, minBreakMinutesPerHalfHour: 4, credits: 'squeeze',
+  }),
+  builtIn({
+    id: 'music-video-hour', label: 'Music videos, hour', type: 'music', slotMinutes: 60, programMinutes: 48, gridMinutes: 60,
+    breaksPerHalfHour: 2, breakShares: [1, 1, 1, 1], maxSpeedupPct: 0, maxTrimMinutes: 0, minBreakMinutesPerHalfHour: 3, credits: 'run', stationIdBreak: 'none',
+  }),
+  builtIn({
+    id: 'cable-rerun', label: 'Cable rerun, 2010s', type: 'sitcom', era: '2010s', year: 2015,
+    slotMinutes: 30, programMinutes: 19, gridMinutes: 30, breaksPerHalfHour: 4, breakShares: [2, 2, 3, 2],
+    coldOpenMinutes: 2, maxSpeedupPct: 8, maxTrimMinutes: 4, minBreakMinutesPerHalfHour: 7, credits: 'squeeze',
+  }),
+]);
+
+const FORMAT_TYPES = { sitcom: 'Sitcoms', drama: 'Dramas', movie: 'Movies', news: 'News', kids: 'Kids', talk: 'Talk', game: 'Game shows', music: 'Music' };
+
+/**
+ * The label for a format type, for grouping a list.
+ * @param {string} type The type id.
+ * @returns {string} Its label.
+ */
+export function formatTypeLabel(type) {
+  return FORMAT_TYPES[type] || 'Other';
+}
+
+/**
+ * Every format: the built-ins, then the user's own (config.formats), each with a known id.
+ * @param {?object} config The config.
+ * @returns {Array<object>} The formats.
+ */
+export function allFormats(config) {
+  const own = config && Array.isArray(config.formats) ? config.formats.filter((f) => f && f.id && !BUILT_IN_FORMATS.some((b) => b.id === f.id)) : [];
+  return [...BUILT_IN_FORMATS, ...own];
+}
+
+/**
+ * A format by id, or null (Auto, or one that no longer exists).
+ * @param {?string} id The format id; '' or 'auto' is Auto.
+ * @param {?object} config The config.
+ * @returns {?object} The format.
+ */
+export function formatById(id, config) {
+  if (!id || id === 'auto') return null;
+  return allFormats(config).find((f) => f.id === id) || null;
+}
+
+/**
+ * The fit settings a format stands for (its layer in fitConfigFor). Only fields it sets.
+ * @param {?object} format The format.
+ * @returns {object} Fit fields: grid, limits, break count and shape, credits, kids' rules.
+ */
+export function formatFitFields(format) {
+  if (!format) return {};
+  const out = {
+    gridMinutes: format.gridMinutes,
+    maxTrimMinutes: format.maxTrimMinutes,
+    maxSpeedupPct: format.maxSpeedupPct,
+    minBreakMinutesPerHalfHour: format.minBreakMinutesPerHalfHour,
+    breakPlacement: 'spread',
+    breaksPerHalfHour: format.breaksPerHalfHour,
+    breakShares: Array.isArray(format.breakShares) && format.breakShares.length ? format.breakShares.slice() : null,
+    coldOpenMinutes: format.coldOpenMinutes || 0,
+    stationIdBreak: format.stationIdBreak === 'none' ? 'none' : 'last',
+    kidsBumpers: !!format.kidsBumpers,
+    adLimitMinutesPerHour: Number(format.adLimitMinutesPerHour) || 0,
+    localSeconds: format.stationIdBreak === 'none' ? 0 : Math.max(0, Number(format.localSeconds) || 0),
+  };
+  const credits = CREDITS_TREATMENTS.find(([id]) => id === format.credits);
+  if (credits) Object.assign(out, credits[2]);
+  if (format.kidsBumpers) out.bumpers = true;
+  Object.keys(out).forEach((k) => { if (out[k] === undefined) delete out[k]; });
+  return out;
+}
+
+/**
+ * A copy of a format the user can edit: a new id, not built in.
+ * @param {object} format The format to copy.
+ * @param {string} id The new id.
+ * @returns {object} The copy.
+ */
+export function copyFormat(format, id) {
+  const copy = JSON.parse(JSON.stringify(format));
+  delete copy.builtIn;
+  return { ...copy, id, label: `${format.label} (copy)` };
+}
+
+/**
+ * A format's layout in a slot for drawing (the FORMATS page bar): program parts and breaks in order,
+ * in minutes, from its program length and break shares.
+ * @param {object} format The format.
+ * @returns {Array<{kind: string, minutes: number, label: string}>} The parts.
+ */
+export function formatBar(format) {
+  const breaks = Math.max(0, format.slotMinutes - format.programMinutes);
+  const shares = Array.isArray(format.breakShares) && format.breakShares.length
+    ? format.breakShares
+    : Array.from({ length: Math.max(1, Math.round((format.slotMinutes / 30) * (format.breaksPerHalfHour || 1))) }, () => 1);
+  const total = shares.reduce((a, b) => a + b, 0) || 1;
+  // The planner's layout: one act before each break, the last break after the program; a cold
+  // open is the first act, the others share the rest.
+  const acts = shares.length;
+  const cold = Math.min(format.coldOpenMinutes || 0, format.programMinutes / 2);
+  const rest = acts > 1 && cold > 0 ? (format.programMinutes - cold) / (acts - 1) : format.programMinutes / acts;
+  const parts = [];
+  shares.forEach((share, i) => {
+    const minutes = i === 0 && cold > 0 && acts > 1 ? cold : rest;
+    parts.push({ kind: 'program', minutes, label: i === 0 && cold > 0 && acts > 1 ? 'Cold open' : `Act ${cold > 0 ? i : i + 1}` });
+    parts.push({ kind: 'break', minutes: breaks * (share / total), label: i === shares.length - 1 && format.stationIdBreak !== 'none' ? 'Break + station ID' : 'Break' });
+  });
+  return parts;
+}

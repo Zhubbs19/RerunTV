@@ -1032,6 +1032,8 @@ function placeholderEntry(role, durationS, index, count) {
   return { placeholder: true, role, text, durationS };
 }
 
+// A kids' format's generated bumper when the channel has no generated bumper length of its own.
+const KIDS_BUMPER_S = 4;
 // A generated promo stretches to fill a fitted break's last few seconds, within these lengths.
 const GENERATED_FILL_MIN_S = 3;
 const GENERATED_FILL_MAX_S = 30;
@@ -1091,6 +1093,10 @@ export function fitBreakReach(ch, block, cfg) {
     }
     result = [];
     for (let u = 1; u < total.length; u += 1) if (total[u]) result.push(u * 500);
+    // The lengths a station ID in the break can be (a format's station ID break): the pool's IDs with a
+    // file, or the generated one.
+    const ids = untagged('channelId').filter((e) => e.file).map(lengthOf);
+    result.idMs = ids.length ? [...new Set(ids)] : [channelIdTextDurationS(ch, block) * 1000];
   }
   byBlock.set(key, result);
   return result;
@@ -1135,7 +1141,7 @@ function handpickedLeadsHere(entry, ch, block, cfg, seedKey, windowStart) {
  *   channel's own breaks would pick them (see fitBreakAt).
  * @returns {Array<object>} The break's segments in order (`type`, `entry`, `windowStart`, `windowEnd`).
  */
-function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags) {
+function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags, shape = {}) {
   const segments = [];
   const usePool = cfg.fill !== 'placeholders';
   const weigher = adWeigher(ch, block);
@@ -1160,11 +1166,30 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
       if (!inPick && generated.in) inPick = { type: 'adBreakIn', entry: generatedBumperEntry('in', generated.durationS), durS: generated.durationS };
       if (!outPick && generated.out) outPick = { type: 'adBreakOut', entry: generatedBumperEntry('out', generated.durationS), durS: generated.durationS };
     }
+    // A kids' format (docs/design/20 C3): "we'll be right back" bumpers on both sides of every break,
+    // generated when the pool has none, before a placeholder would be used.
+    if (cfg.kidsBumpers) {
+      const kidsS = Math.min(roomS, generated ? generated.durationS : KIDS_BUMPER_S);
+      if (kidsS >= MIN_FIT_BREAK_S) {
+        if (!inPick) inPick = { type: 'adBreakIn', entry: generatedBumperEntry('in', kidsS), durS: kidsS };
+        if (!outPick) outPick = { type: 'adBreakOut', entry: generatedBumperEntry('out', kidsS), durS: kidsS };
+      }
+    }
     const placeholderS = Math.min(cfg.placeholderBumperSeconds, roomS);
     if (cfg.placeholders && placeholderS >= MIN_FIT_BREAK_S) {
       if (!inPick) inPick = { type: 'fitPlaceholder', entry: placeholderEntry('bumper', placeholderS), durS: placeholderS };
       if (!outPick) outPick = { type: 'fitPlaceholder', entry: placeholderEntry('bumper', placeholderS), durS: placeholderS };
     }
+  }
+  // A format's station ID rides the break after the program: a pool ID that fits, else the channel's
+  // generated one. It airs last, before the bump-out.
+  let idPick = null;
+  if (shape.stationId) {
+    const roomS = totalS / 3;
+    const poolId = pickDeterministic(weigher.keep(poolFor(pool, 'channelId', ch, block, [])).filter((e) => e.file && fits(e, roomS)), `${seedKey}:id`, 0, weigher.weight);
+    const textS = channelIdTextDurationS(ch, block);
+    if (poolId) idPick = { type: 'channelId', entry: poolId, durS: durOf(poolId) };
+    else if (textS <= roomS) idPick = { type: 'channelId', entry: generatedBumperEntry('ident', textS), durS: textS };
   }
   // Exact fill: when the bumpers picked would leave a middle no combination of ads can fill, try
   // other bumper pairs (pool ones that fit, in a seeded order) and keep the first that leaves an exact
@@ -1177,7 +1202,7 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
     if (middleCands.length) {
       const reach = reachableLengths(middleCands, windowEnd - windowStart, (e) => durOf(e) * 1000);
       const exactWith = (a, b) => {
-        const mid = windowEnd - windowStart - (a ? a.durS * 1000 : 0) - (b ? b.durS * 1000 : 0);
+        const mid = windowEnd - windowStart - (a ? a.durS * 1000 : 0) - (b ? b.durS * 1000 : 0) - (idPick ? idPick.durS * 1000 : 0);
         if (mid < 0) return false;
         let best = 0;
         for (const r of reach) { if (r <= mid + 1) best = r; else break; }
@@ -1207,7 +1232,9 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
     cursor += durS * 1000;
   };
   if (inPick) push(inPick.type, inPick.entry, inPick.durS);
-  const middleEnd = windowEnd - (outPick ? outPick.durS * 1000 : 0);
+  const middleEnd = windowEnd - (outPick ? outPick.durS * 1000 : 0) - (idPick ? idPick.durS * 1000 : 0);
+  // The kids' ad limit: ads may fill only this much of the middle; the rest goes to generated promos.
+  const adEnd = shape.adMaxMs != null ? Math.min(middleEnd, cursor + shape.adMaxMs) : middleEnd;
 
   if (usePool) {
     // A fitted break can be minutes long; an ad never repeats inside one, so
@@ -1221,14 +1248,16 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
       const kindOf = new Map();
       lists.forEach(({ kind, list }) => list.forEach((e) => { if (!kindOf.has(e)) kindOf.set(e, kind); }));
       const candidates = [...kindOf.keys()];
-      const fill = fillToLength(candidates, middleEnd - cursor, {
+      const fill = fillToLength(candidates, adEnd - cursor, {
         lengthOf: (e) => durOf(e) * 1000, weightOf: weigher.weight, seed: `${seedKey}:${windowStart}`, toleranceMs,
         lead: candidates.filter((e) => weigher.lead(e) && handpickedLeadsHere(e, ch, block, cfg, seedKey, windowStart)),
       });
       const order = { filler: 0, commercial: 1 };
+      // With local time in the break, the station's own ads (tied to this channel) air last, in it.
+      const ownLast = (e) => (shape.localMs && e.channelAffinity === ch.number ? 1 : 0);
       fill.picks
         .map((e, k) => ({ e, k }))
-        .sort((a, b) => (order[kindOf.get(a.e)] - order[kindOf.get(b.e)]) || (a.k - b.k))
+        .sort((a, b) => (order[kindOf.get(a.e)] - order[kindOf.get(b.e)]) || (ownLast(a.e) - ownLast(b.e)) || (a.k - b.k))
         .forEach(({ e }) => push(kindOf.get(e), e, durOf(e)));
       // A few seconds the ads can't make up go to a generated network promo of exactly that length,
       // when the channel airs generated spots, before falling back to a placeholder.
@@ -1250,6 +1279,13 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
       });
     }
   }
+  // Time the kids' ad limit keeps from ads: the network's own promos, in spots of up to 30 s.
+  if (shape.adMaxMs != null) {
+    while ((middleEnd - cursor) / 1000 >= GENERATED_FILL_MIN_S) {
+      const spotS = Math.min(GENERATED_FILL_MAX_S, (middleEnd - cursor) / 1000);
+      push('commercial', generatedBumperEntry('promo', spotS), spotS);
+    }
+  }
   // Whatever the pool couldn't fill.
   const leftS = (middleEnd - cursor) / 1000;
   if (leftS >= MIN_FIT_BREAK_S) {
@@ -1264,6 +1300,18 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
     }
   }
   cursor = Math.max(cursor, middleEnd);
+  // The station's local time: the spots in the last `localMs` before the station ID (docs/design/20 C3).
+  if (shape.localMs) {
+    let left = shape.localMs;
+    for (let k = segments.length - 1; k >= 0 && left > 0; k -= 1) {
+      const seg = segments[k];
+      if (seg.type === 'adBreakIn') break;
+      if (seg.type !== 'commercial' && seg.type !== 'filler' && seg.type !== 'fitPlaceholder') continue;
+      seg.local = true;
+      left -= seg.windowEnd - seg.windowStart;
+    }
+  }
+  if (idPick) push(idPick.type, idPick.entry, idPick.durS);
   if (outPick) push(outPick.type, outPick.entry, outPick.durS);
   // Float rounding: the last segment always ends exactly on the break's end.
   if (segments.length) segments[segments.length - 1].windowEnd = windowEnd;
@@ -1306,7 +1354,12 @@ function fitBreakAt(ch, source, atMs, pool, knownPos) {
   const seedKey = `fit:${ch.number}:${bs ? bs.ordinal : 0}:${pos.fitAt.index}`;
   // One fitted break is looked up many times while it airs (every boundary check, the guide);
   // it's the same break each time, so it's built once per config change.
-  const memoKey = `${ch.number}|${source.block ? source.block.id : ''}|${seedKey}|${windowStart}|${windowEnd}|${tags.in}|${tags.comm}|${tags.out}`;
+  const shape = {
+    stationId: !!pos.fitAt.stationId,
+    adMaxMs: pos.fitAt.adMaxS != null ? pos.fitAt.adMaxS * 1000 : null,
+    localMs: pos.fitAt.localS ? pos.fitAt.localS * 1000 : 0,
+  };
+  const memoKey = `${ch.number}|${source.block ? source.block.id : ''}|${seedKey}|${windowStart}|${windowEnd}|${tags.in}|${tags.comm}|${tags.out}|${shape.stationId}|${shape.adMaxMs}|${shape.localMs}`;
   if (fitPodMemoGen !== S.configGeneration || fitPodMemoConfig !== S.config) {
     fitPodMemo = new Map();
     fitPodMemoGen = S.configGeneration;
@@ -1314,7 +1367,7 @@ function fitBreakAt(ch, source, atMs, pool, knownPos) {
   }
   let segments = fitPodMemo.get(memoKey);
   if (!segments) {
-    segments = buildFitPod(pool, ch, source.block, source.fit, seedKey, windowStart, windowEnd, tags);
+    segments = buildFitPod(pool, ch, source.block, source.fit, seedKey, windowStart, windowEnd, tags, shape);
     if (fitPodMemo.size > 2000) fitPodMemo.clear();
     fitPodMemo.set(memoKey, segments);
   }

@@ -392,6 +392,72 @@ function creditsCard(target, file, onChanged) {
 }
 
 /**
+ * The ACT BREAKS card of a title's details (docs/design/20 C3): the times where the original ad breaks
+ * were. On a channel fitted to time slots, breaks go exactly there instead of at even points or fades.
+ * Stores `actBreaks` (seconds into the entry); blank clears it. The strongest fades found in the file
+ * are offered as a starting point.
+ * @param {object} target The channel or schedule block holding the file.
+ * @param {object} file The file entry.
+ * @param {() => void} onChanged Called after a change is saved.
+ * @returns {HTMLElement} The card.
+ */
+function actBreaksCard(target, file, onChanged) {
+  const duration = Number(file.duration) || 0;
+  const status = h('span', { className: 'panel-status', attrs: { 'aria-live': 'polite' } });
+  const input = h('input', { type: 'text', className: 'title-row-input', attrs: { autocomplete: 'off', spellcheck: 'false', placeholder: '7:40, 15:12' } });
+  const error = h('p', { className: 'setting-row-error', attrs: { role: 'alert' } });
+  error.hidden = true;
+  const show = () => {
+    const own = Array.isArray(file.actBreaks) ? file.actBreaks : [];
+    input.value = own.map((t) => formatDuration(t)).join(', ');
+    const fades = Array.isArray(file.breakMarks) ? file.breakMarks.filter((m) => m && Number.isFinite(m.at)) : [];
+    status.textContent = own.length
+      ? `${own.length} act break${own.length === 1 ? '' : 's'}. On a channel fitted to time slots, breaks go exactly here.`
+      : (fades.length ? `None set; ${fades.length} fade${fades.length === 1 ? '' : 's'} to black found in the video.` : 'None set: fitted breaks go at even points, or at fades when that is on.');
+  };
+  const save = (list) => {
+    setFileFields(target, [file], () => ({ actBreaks: list && list.length ? list : null }), { label: 'Set act breaks' });
+    show();
+    onChanged();
+  };
+  input.addEventListener('change', () => {
+    const raw = input.value.trim();
+    if (!raw) { error.hidden = true; save(null); return; }
+    const parts = raw.split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
+    const times = parts.map(parseTimecode);
+    const bad = parts.find((_, i) => times[i] == null || times[i] <= 0 || (duration > 0 && times[i] >= duration));
+    if (bad) {
+      error.textContent = duration > 0
+        ? `"${bad}" isn't a time inside the video (0:01 to ${formatDuration(Math.max(1, duration - 1))}).`
+        : `"${bad}" isn't a time like 7:40.`;
+      error.hidden = false;
+      return;
+    }
+    error.hidden = true;
+    save([...new Set(times.map((t) => Math.round(t)))].sort((a, b) => a - b));
+  });
+  const useFades = Button({
+    label: 'USE THE STRONGEST FADES',
+    title: 'Fill in the three strongest fades to black found in the video',
+    onPress: () => {
+      const fades = (Array.isArray(file.breakMarks) ? file.breakMarks : []).filter((m) => m && Number.isFinite(m.at) && m.at > 60 && (!duration || m.at < duration - 60));
+      const top = fades.slice().sort((a, b) => (Number(b.strength) || 0) - (Number(a.strength) || 0)).slice(0, 3).map((m) => Math.round(m.at));
+      if (top.length) save(top.sort((a, b) => a - b));
+    },
+  });
+  useFades.hidden = !(Array.isArray(file.breakMarks) && file.breakMarks.length);
+  show();
+  const row = SettingRow({
+    label: 'Act breaks at',
+    control: [input, useFades],
+    help: 'Times like 7:40, 15:12, separated by commas. Blank lets the channel decide.',
+    synonyms: 'act break ad break original commercial break marks times',
+  });
+  row.appendChild(error);
+  return detailsCard('ACT BREAKS', [row], { status, wide: true });
+}
+
+/**
  * Everything about one title beyond its name and tags, as section cards that
  * save each change as it's made: what it is, its rating and warnings, its
  * caption and audio badges, and its end credits.
@@ -466,7 +532,7 @@ function buildFileDetails(target, file, { descInput, tagsInput, onChanged }) {
     }),
   })));
 
-  return h('div', { className: 'settings-grid title-row-details' }, about, rating, caps, creditsCard(target, file, onChanged));
+  return h('div', { className: 'settings-grid title-row-details' }, about, rating, caps, creditsCard(target, file, onChanged), actBreaksCard(target, file, onChanged));
 }
 
 /**

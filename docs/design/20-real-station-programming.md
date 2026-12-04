@@ -231,6 +231,40 @@ ch.grid = {
   spots and the rest from the network.
 - **Formats are editable** in a FORMATS page (Part D), copied from a built-in.
 
+**Built 2026-12-03 (phase 2):**
+- `core/formats.js`: 25 built-in US formats (sitcom and drama hour for six eras, movies of 2, 2½ and
+  3 hours, news, kids' half hour by era, talk, game show, music videos, cable rerun) and the user's own
+  in `config.formats`.
+- A format is a layer in `fitConfigFor`, between a channel's or block's own values and the box's.
+  Auto (no format) adds nothing, so fitted channels plan exactly as before. A golden check over 80
+  generated fitted configs is byte-identical.
+- `planFit` takes from the format:
+  - the break count per slot and each break's share of the break time (`breakShares`);
+  - a cold open the first break waits for;
+  - a station ID in the break after the program (`stationId` on the plan segment);
+  - the kids' ad limit (`adMaxS` per break).
+- `buildFitPod` lays the station ID in last (before the bump-out), gives kids' formats generated bumpers
+  on both sides, and fills the time the ad limit keeps from ads with the network's generated promos.
+  Pool sizing (`fitBreakReach`) sizes the ID break with each ID length added.
+- **Settings and screens.** The setting is `program-fit-format` (box, channel, block, TV menu; its
+  choices come from config through `choicesFor`). There's a Breaks › FORMATS page (`setup/formats.js`)
+  that draws each format as a bar, copies a built-in, edits and removes your own. `formats` is a
+  command collection.
+- **Parts of a file** (C12.1's segment items): an entry with `inS`/`outS` and `duration` = the part's
+  length. `seekOffsetOf` adds the in point, `fadesOf` reads only marks inside the part, and found
+  credits don't apply. `segmentEntry(file, inS, outS)` makes one. Nothing creates them in the UI yet;
+  the importer (2b) will.
+- **Also built (the rest of phase 2):**
+  - **Act breaks.** A title's own act breaks (TITLES › details › ACT BREAKS, `file.actBreaks`, with
+    USE THE STRONGEST FADES as a start) place a fitted slot's breaks exactly, with no snapping
+    (`actBreaksOf`).
+  - **Local time.** A format's station-ID break ends with its local time (`localSeconds`, 60 s in
+    the built-ins): the channel's own ads air last, and the spots in that stretch are marked `local`,
+    ready for affiliates (doc 19 §5).
+  - **Format in Air Check and on the info card.** Air Check's BREAK row names the format, which
+    break of the slot it is, the station ID and the local time. The info card's "why it's on" line
+    says "Formatted as …".
+
 ## C4. Rotation (which episode airs)
 
 Rotation is a pure function: for a slot and an airing time, which episode?
@@ -1048,7 +1082,7 @@ feature, because every format relies on it.
 |---|---|---|---|
 | 0 | Doc 19 G1–G7, G10, G11. **Built 2026-12-03** (doc 19 §12.4) | — | No visible change; golden tests |
 | 1 | Doc 19 §14 + §14.1: exact fill, ad weights | 0 | Better breaks everywhere |
-| 2 | **Formats**: format data, built-ins, Auto format replaces fit config, FORMATS page | 1 | Fit channels pick a format; acts and break positions per format |
+| 2 | **Formats**: format data, built-ins, Auto format replaces fit config, FORMATS page. **Built 2026-12-03** (see C3's note) | 1 | Fit channels pick a format; acts and break positions per format |
 | 2a | **Content analysis** (C11): chapters and content end first, then series matching, then the review queue and the format's cut settings | 2 | Episodes formatted from what's in them |
 | 2b | **Media importer** (C12) and **show memory** (C12.1; segment items and pairing go in with phase 2): steps 1–5 and 9 first (they only use what exists), then 6 (needs 2a), 7 (needs 4's traffic fields) and 8 (needs 5's grid and 10's presets for full channels; until then it suggests today's loop channels) | 2a | Media organised and configured at import |
 | 2c | **Splicer into the importer** (C13): marks editor first (shared with 2a and 2b), then recordings in the importer, ad memory, station memory and formats from recordings, airing a recording, export | 2b, and 4 for ad traffic fields | One place to bring in tapes, recognised and reused |

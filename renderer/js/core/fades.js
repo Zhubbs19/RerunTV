@@ -35,9 +35,14 @@ export function fadeSnapWindowMs(config, where) {
 export function fadesOf(file, scale = 1) {
   const marks = file && Array.isArray(file.breakMarks) ? file.breakMarks : null;
   if (!marks || !marks.length) return null;
-  return marks
-    .filter((m) => m && Number.isFinite(m.at))
-    .map((m) => ({ atMs: m.at * 1000 * scale, strength: Number(m.strength) || 0 }))
+  // Marks are measured on the whole video; an entry that airs part of it (an in and out point) sees
+  // only the marks inside the part, measured from its start.
+  const inS = Number(file.inS) > 0 ? Number(file.inS) : 0;
+  const outS = Number(file.outS) > inS ? Number(file.outS) : Infinity;
+  const inside = marks.filter((m) => m && Number.isFinite(m.at) && m.at >= inS && m.at < outS);
+  if (!inside.length) return null;
+  return inside
+    .map((m) => ({ atMs: (m.at - inS) * 1000 * scale, strength: Number(m.strength) || 0 }))
     .sort((a, b) => a.atMs - b.atMs);
 }
 

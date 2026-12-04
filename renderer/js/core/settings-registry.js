@@ -24,6 +24,7 @@
 // Pure: no DOM and no app state; callers pass the config (S.config in the app).
 
 import { REMOTE_BUTTON_ACTIONS, REMOTE_BUTTON_SLOTS, defaultButtonAction } from '../remote/input.js';
+import { BUILT_IN_FORMATS, allFormats } from './formats.js';
 
 /**
  * A remote button action's label: "Open the guide" for an action id, "Nothing" for none.
@@ -2746,6 +2747,23 @@ export const SETTINGS = [
     tv: { section: 'breaks', label: 'FIT TO TIME SLOTS' },
   },
   {
+    id: 'program-fit-format',
+    path: ['programFit', 'format'],
+    label: 'Format',
+    help: 'A slot type with its era’s program length, break shape, station ID and credits (Breaks › Formats). Auto uses the settings on this page as they are.',
+    type: 'choice',
+    choices: [['', 'Auto (the settings on this page)'], ...BUILT_IN_FORMATS.map((f) => [f.id, f.label])],
+    choicesFrom: 'formats',
+    default: '',
+    home: 'programming/fit',
+    level: 'advanced',
+    dependsOn: 'program-fit-enabled',
+    synonyms: 'fit time slots format clock sitcom drama movie kids news era half hour layout acts',
+    fit: true,
+    override: { channel: ['programFit', 'format'], block: ['programFit', 'format'], page: 'fit' },
+    tv: { section: 'breaks', label: 'FORMAT' },
+  },
+  {
     id: 'program-fit-gridMinutes',
     path: ['programFit', 'gridMinutes'],
     label: 'Line programs up on',
@@ -3603,7 +3621,7 @@ const CARD_LISTS = {
     ['when-fitted', 'When fitted to time slots', ['program-fit-creditsApplies', 'program-fit-creditsAbsorb', 'program-fit-creditsRate', 'program-fit-creditsLeadSeconds', 'program-fit-creditsMaxSqueezeSeconds', 'program-fit-creditsLayout', 'program-fit-creditsAudio']],
   ],
   'programming/fit': [
-    ['fitting', 'Fitting', ['program-fit-enabled', 'program-fit-gridMinutes', 'program-fit-strategy', 'program-fit-maxTrimMinutes', 'program-fit-maxSpeedupPct', 'program-fit-minProgramMinutes']],
+    ['fitting', 'Fitting', ['program-fit-enabled', 'program-fit-format', 'program-fit-gridMinutes', 'program-fit-strategy', 'program-fit-maxTrimMinutes', 'program-fit-maxSpeedupPct', 'program-fit-minProgramMinutes']],
     ['fitted-breaks', 'Breaks in fitted slots', ['program-fit-minBreakMinutesPerHalfHour', 'program-fit-breakPlacement', 'program-fit-breaksPerHalfHour', 'program-fit-fill', 'program-fit-placeholders', 'program-fit-placeholderSpotSeconds', 'program-fit-placeholderBumperSeconds', 'program-fit-bumpers', 'program-fit-solveBreaks']],
     ['disclaimer', 'Disclaimer card', ['program-fit-disclaimer', 'program-fit-disclaimerText']],
   ],
@@ -3686,7 +3704,7 @@ export function overridesOn(home, config) {
 // The sections of setup, in sidebar order (docs/design/14 §5), with their pages.
 export const SECTIONS = [
   { id: 'channels', label: 'Channels' },
-  { id: 'programming', label: 'Breaks', pages: ['presets', 'adpresets', 'credits', 'fit', 'stationbreaks', 'flows', 'pool'] },
+  { id: 'programming', label: 'Breaks', pages: ['presets', 'adpresets', 'credits', 'fit', 'formats', 'stationbreaks', 'flows', 'pool'] },
   { id: 'library', label: 'Library', pages: ['librarycatalogue', 'libraryreview', 'librarysmart', 'librarypresets', 'autocurate', 'librarysync', 'tagtaxonomy', 'librarysplicer'] },
   { id: 'display', label: 'Picture & sound', pages: ['picture', 'sound', 'screen'] },
   { id: 'guide', label: 'On screen', pages: ['guidetheme', 'logo', 'cards', 'guideonscreen', 'appearance'] },
@@ -3704,6 +3722,22 @@ export const TV_SECTIONS = [
   { id: 'controls', label: 'CONTROLS' },
   { id: 'power', label: 'POWER & PLAYBACK' },
 ];
+
+/**
+ * A setting's choices for a config: its fixed ones, plus those that come from config (`choicesFrom:
+ * 'formats'` adds the user's own formats).
+ * @param {object} entry The registry entry.
+ * @param {?object} config The config.
+ * @returns {Array<Array>} `[value, label]` pairs.
+ */
+export function choicesFor(entry, config) {
+  const fixed = (entry && entry.choices) || [];
+  if (entry && entry.choicesFrom === 'formats') {
+    const own = allFormats(config).filter((f) => !f.builtIn).map((f) => [f.id, f.label || f.id]);
+    return [...fixed, ...own];
+  }
+  return fixed;
+}
 
 /** One setting by id, or null. */
 export function settingById(id) {
@@ -3957,7 +3991,7 @@ function clone(v) {
 // Setup page names (index.html's sub-tab buttons), for a client that draws
 // the same pages. tests/settings-registry.test.js keeps them matched.
 export const PAGE_LABELS = {
-  presets: 'Ad breaks', adpresets: 'Presets', credits: 'End credits', fit: 'Fit to time slots', stationbreaks: 'Station breaks',
+  presets: 'Ad breaks', adpresets: 'Presets', credits: 'End credits', fit: 'Fit to time slots', formats: 'Formats', stationbreaks: 'Station breaks',
   flows: 'Flows', pool: 'Bumper & ad pool',
   librarycatalogue: 'Catalogue', libraryreview: 'Review', librarysmart: 'Smart channels', librarypresets: 'Presets',
   autocurate: 'Auto-curate', librarysync: 'Sync', tagtaxonomy: 'Tags', librarysplicer: 'Splicer',
@@ -4026,6 +4060,8 @@ export function coerceSettingValue(entry, value) {
       if (value === 'last' || value === 'first') return { ok: true, value };
       return Number.isFinite(Number(value)) && value !== '' ? { ok: true, value: Number(value) } : { ok: false, reason: 'not a channel' };
     }
+    // A format id may be one of the user's own (choicesFor), which this check can't see.
+    if (entry.choicesFrom === 'formats' && typeof value === 'string' && /^[\w.-]{1,64}$/.test(value)) return { ok: true, value };
     const hit = (entry.choices || []).find(([v]) => String(v) === String(value));
     if (hit && hit[0] === '' && entry.default === '') return { ok: true, value: undefined };
     return hit ? { ok: true, value: hit[0] } : { ok: false, reason: 'not one of the choices' };

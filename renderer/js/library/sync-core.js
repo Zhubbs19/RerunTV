@@ -68,7 +68,8 @@ export function reconcileFolderFiles(files, scanned, folderId, removeMissing) {
   const unresolvedMissing = missing.filter((file) => !renamedOld.has(file));
   const unresolvedAdded = added.filter((file) => !renamedNew.has(file));
   const replacements = new Map(renames.map(({ oldFile, newFile }) => [oldFile, {
-    ...oldFile, path: newFile.path, source: newFile.source || oldFile.source || 'local', duration: newFile.duration || oldFile.duration,
+    // A part of a file (in and out points) keeps its own length; the probe measured the whole file.
+    ...oldFile, path: newFile.path, source: newFile.source || oldFile.source || 'local', duration: oldFile.outS != null ? oldFile.duration : (newFile.duration || oldFile.duration),
   }]));
   const next = files.flatMap((file) => {
     if (replacements.has(file)) return [replacements.get(file)];
