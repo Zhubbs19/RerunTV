@@ -180,7 +180,7 @@ test('a watched folder check adds known episodes to their channel when allowed, 
     b: { id: 'b', ref: 'D:/Tapes/tape 2.mkv', duration: 1300 },
   };
   const calls = [];
-  window.api.libraryCall = async (method, payload) => {
+  globalThis.window.api.libraryCall = async (method, payload) => {
     calls.push(method);
     const answers = {
       status: { roots: [{ id: 'r1', ref: 'D:/Tapes', kind: 'local', watch: true, label: 'Tapes' }, { id: 'r2', ref: 'D:/Other', kind: 'local' }] },
