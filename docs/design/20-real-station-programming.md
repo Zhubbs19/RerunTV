@@ -467,12 +467,18 @@ only when the credits are on black. Results are cached per file.
   not on as the table below says: a few thousand files is many hours of reading from the media drive.
   It runs in the window that owns background jobs, and retries an unreadable file next session.
 - **REVIEW** has a scrub bar from 30 s before a mark to 30 s after, with PLAY, START HERE and END HERE.
-- **Not yet:**
-  - snapping a recap's end to a cut;
-  - credits over picture without a roll;
-  - a LIBRARY › ANALYSE page showing the queue's progress;
-  - matching in a utility process (it runs in the main process, yielding between pairs);
-  - a reorderable cut-order list (four fixed orders for now).
+- **A recap ends in a cut**: its end moves to the nearest fade or chapter boundary within 5 s. A recap
+  with no cut near its end drops to 0.45 and goes to REVIEW.
+- **Matching runs in its own Electron utility process** (`fingerprint-worker.js`, below-normal priority,
+  one per series). If that process can't start, or doesn't answer within 5 minutes, matching runs in the
+  main process, pausing between pairs.
+- **Background analysis progress** shows beside its switch: files left, read and compared this session,
+  and the file being read.
+- **Cut order**: any arrangement of the five steps is valid (`normalizeCutOrder`). A format arranges its
+  own with ▲ ▼ on Breaks › FORMATS, and "Make time by" lists every custom order in use besides the four
+  presets.
+- **Not yet:** credits over picture without a roll (static text cards over a scene). Without a series to
+  compare, there's no reliable signal for them yet.
 
 **Which source wins**, per mark: what you set by hand (TITLES details) > an NFO or sidecar file >
 chapters > matching across the series > the black-frame and text passes. Each mark keeps its source and

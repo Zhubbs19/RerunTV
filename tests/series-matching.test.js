@@ -371,3 +371,79 @@ test('the background queue reads unread files first, then compares each series o
   assert.equal(q.nextAnalysisStep(config, new Set([step.key])), null, 'each series once a session');
   assert.equal(q.nextAnalysisStep({ ...config, analysis: { newFiles: true, matchSeries: false } }, new Set()), null);
 });
+
+// ---------- Recap end, cut orders, progress, the matching process ----------
+
+test('a recap ends in a cut: its end moves to a fade within 5 s, or it waits in REVIEW', async () => {
+  const marks = await fx.load('library/break-marks.js');
+  const recap = { startS: 0, endS: 42, source: 'series', confidence: 0.6 };
+  assert.equal(marks.snapRecapEnd(recap, [{ at: 45.5, strength: 0.4 }, { at: 300, strength: 1 }]).endS, 45.5);
+  const lonely = marks.snapRecapEnd(recap, [{ at: 60, strength: 1 }]);
+  assert.deepEqual([lonely.endS, lonely.confidence], [42, 0.45]);
+  const file = { path: 'e.mp4', duration: 1300, breakMarks: [{ at: 39, strength: 0.5 }] };
+  assert.equal(marks.seriesFields(file, { recap }).contentMarks.recap.endS, 39);
+});
+
+test('any order of the five steps is a cut order; formats and the choice list carry custom ones', async () => {
+  const cm = await fx.load('core/content-marks.js');
+  assert.equal(cm.normalizeCutOrder('speed, titles,credits,recap,cards'), 'speed,titles,credits,recap,cards');
+  assert.equal(cm.normalizeCutOrder('speed,titles,credits,recap'), null, 'a step missing');
+  assert.equal(cm.normalizeCutOrder('speed,speed,credits,recap,cards'), null, 'a step twice');
+  assert.equal(cm.describeCutOrder('recap,cards,titles,credits,speed'), 'Recap, Trailing cards, Title sequence, Credits, Speed');
+  const m = await fx.modules();
+  assert.equal(m.fit.normalizeFitConfig({ cutOrder: 'recap,cards,titles,credits,speed' }).cutOrder, 'recap,cards,titles,credits,speed');
+  assert.equal(m.fit.normalizeFitConfig({ cutOrder: 'nonsense' }).cutOrder, 'cards,recap,credits,titles,speed');
+  const f = await fx.load('core/formats.js');
+  assert.equal(f.formatFitFields({ ...f.formatById('sitcom-1990s', {}), cutOrder: 'recap,cards,titles,credits,speed' }).cutOrder, 'recap,cards,titles,credits,speed');
+  const reg = await fx.load('core/settings-registry.js');
+  const choices = reg.choicesFor(reg.settingById('program-fit-cutOrder'), { channels: [{ programFit: { cutOrder: 'titles,recap,cards,credits,speed' } }] });
+  assert.equal(choices.length, 5, 'the four presets and the channel’s own');
+  assert.equal(choices[4][1], 'Title sequence, Recap, Trailing cards, Credits, Speed');
+  // A custom order changes what goes first.
+  const { cfg } = await fitted({ strategy: 'trim', minBreakMinutesPerHalfHour: 8, cutRecap: 'cut' });
+  // 40 s over: the cards (20 s) and then the recap by default, the recap (45 s) alone when it comes first.
+  const over = { ...MARKED, duration: 1360, contentMarks: { ...MARKED.contentMarks, cards: { startS: 1340, endS: 1360, source: 'series', confidence: 0.9 } } };
+  assert.deepEqual(m.fit.planFit(over, 0, true, cfg, null).cuts.map((c) => c.kind), ['recap', 'cards']);
+  const recapFirst = m.fit.planFit(over, 0, true, { ...cfg, cutOrder: 'recap,cards,credits,titles,speed' }, null);
+  assert.deepEqual(recapFirst.cuts.map((c) => c.kind), ['recap'], 'the recap alone made the time');
+});
+
+test('background analysis progress reads in words', async () => {
+  const q = await fx.load('library/analysis-queue.js');
+  assert.equal(q.analysisStatusText({ done: 0 }, false), '');
+  assert.equal(q.analysisStatusText({ done: 0, left: null }, true), 'Waiting to start.');
+  assert.equal(q.analysisStatusText({ running: true, done: 3, compared: 1, left: 40, current: ['C:', 'shows', 'a', 'e04.mp4'].join(String.fromCharCode(92)) }, true), '40 to read · 3 read this session · 1 series compared · now: e04.mp4');
+});
+
+test('matching runs in its own process when it can, and here when that process fails', async () => {
+  const rows = new Map();
+  const cache = { get: (k) => (rows.has(k) ? { value: rows.get(k) } : null), set: (k, v) => rows.set(k, v) };
+  const fsImpl = { promises: { stat: async () => ({ isFile: () => true, size: 10, mtimeMs: 5 }) } };
+  const samples = { a: join(synth(1, 20), copyOf(THEME, 2), synth(3, 60)), b: join(synth(4, 35), copyOf(THEME, 5), synth(6, 60)) };
+  const base = { cache, fsImpl, getFfmpegPath: () => 'ffmpeg', run: async (ff, file) => fp.fingerprintSamples(samples[file]), runTail: async () => null };
+  const local = fp.createFingerprintService(base);
+  await local.fingerprint('a');
+  await local.fingerprint('b');
+  const expected = (await local.matchSeries([{ ref: 'a' }, { ref: 'b' }])).results;
+  // A stand-in for utilityProcess.fork that runs the worker's job on what it is sent.
+  const { EventEmitter } = require('node:events');
+  let sent = null;
+  const fork = (modulePath) => {
+    assert.match(modulePath, /fingerprint-worker\.js$/);
+    const child = new EventEmitter();
+    child.pid = process.pid;
+    child.kill = () => {};
+    child.postMessage = async (msg) => {
+      sent = msg;
+      const episodes = msg.episodes.map((ep) => ({ ...ep, codes: ep.codes ? fp.unpackCodes(ep.codes) : null, tail: null }));
+      child.emit('message', { results: await fp.matchSeries(episodes, { yieldNow: async () => {} }) });
+    };
+    setImmediate(() => child.emit('spawn'));
+    return child;
+  };
+  const viaWorker = await fp.createFingerprintService({ ...base, fork }).matchSeries([{ ref: 'a' }, { ref: 'b' }]);
+  assert.equal(typeof sent.episodes[0].codes, 'string', 'the process gets the packed codes');
+  assert.deepEqual(viaWorker.results, expected);
+  const broken = await fp.createFingerprintService({ ...base, fork: () => { throw new Error('no'); } }).matchSeries([{ ref: 'a' }, { ref: 'b' }]);
+  assert.deepEqual(broken.results, expected, 'a process that can’t start falls back to matching here');
+});

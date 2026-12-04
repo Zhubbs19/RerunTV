@@ -27,7 +27,7 @@ import { S } from './state.js';
 import { fadeSnapWindowMs, fadesOf, snapOffsetsToFades } from './fades.js';
 import { foundCreditsLead } from './util.js';
 import { formatById, formatFitFields } from './formats.js';
-import { CUT_ORDERS, cutPieces, markOf } from './content-marks.js';
+import { cutPieces, markOf, normalizeCutOrder } from './content-marks.js';
 
 export const FIT_DEFAULTS = Object.freeze({
   enabled: false,
@@ -167,7 +167,7 @@ export function normalizeFitConfig(raw) {
     cutPostCredits: r.cutPostCredits === 'cut' ? 'cut' : 'keep',
     cutCards: r.cutCards === 'keep' ? 'keep' : 'cut',
     cutWhen: r.cutWhen === 'always' ? 'always' : 'time',
-    cutOrder: CUT_ORDERS.some(([id]) => id === r.cutOrder) ? r.cutOrder : d.cutOrder,
+    cutOrder: normalizeCutOrder(r.cutOrder) || d.cutOrder,
   };
 }
 

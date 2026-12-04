@@ -116,6 +116,7 @@ async function walkLocalAsync(root, extensions, maxFiles) {
  * @param {?object} [opts.metadataReader=null] Local metadata reader override (tests).
  * @param {?object} [opts.breakDetector=null] Break detection service override (tests).
  * @param {?object} [opts.fingerprinter=null] Fingerprint service override (tests).
+ * @param {?Function} [opts.fork=null] Electron's `utilityProcess.fork`, for matching a series in its own process.
  * @returns {object} `{ call, api, store, REMOTE_METHODS }`.
  */
 function createLibraryService({
@@ -129,12 +130,13 @@ function createLibraryService({
   metadataReader = null,
   breakDetector = null,
   fingerprinter = null,
+  fork = null,
 }) {
   const store = createLibraryStore({ dir, dbDir, now });
   const localMetadata = metadataReader || createLocalMetadataReader({ dir, getFfmpegPath, now });
   const breakDetect = breakDetector || createBreakDetectService({ dir, getFfmpegPath, now });
   // Audio fingerprints for matching a series' episodes (docs/design/20 C11), cached in rerun.db.
-  const prints = fingerprinter || createFingerprintService({ cache: cacheTable(dbDir, 'fingerprint', { maxEntries: 20000 }), getFfmpegPath });
+  const prints = fingerprinter || createFingerprintService({ cache: cacheTable(dbDir, 'fingerprint', { maxEntries: 20000 }), getFfmpegPath, fork });
   const scanLogPath = path.join(dir, 'last-scan.json');
   const isLocalVideo = (ref) => typeof ref === 'string' && path.isAbsolute(ref) && !ref.startsWith('mediasource:')
     && videoExtensions.has(path.extname(ref).toLowerCase());

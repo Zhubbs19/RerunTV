@@ -421,8 +421,11 @@ function getLibraryService() {
   if (!libraryService) {
     const { VIDEO_EXTENSIONS } = require('./media/media');
     const { callMediaService, wrapMediaRef, MEDIA_LIST_TIMEOUT_MS } = require('./media/dispatch');
+    const { utilityProcess } = require('electron');
     libraryService = createLibraryService({
       dir: path.join(app.getPath('userData'), 'library'),
+      // Series matching (main/media/fingerprint.js) runs in its own utility process.
+      fork: (modulePath, args, options) => utilityProcess.fork(modulePath, args, options),
       dbDir: app.getPath('userData'),
       videoExtensions: VIDEO_EXTENSIONS,
       // A provider root is listed through its media-source plugin, the same

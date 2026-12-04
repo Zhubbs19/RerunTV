@@ -24,6 +24,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
+const path = require('path');
 
 const RATE = 5000;
 const HOP = 500; // 0.1 s
@@ -697,6 +698,43 @@ function unpackFrames(text) {
   return out;
 }
 
+// Longest a matching process may run before the in-process match takes over.
+const MATCH_TIMEOUT_MS = 5 * 60 * 1000;
+
+/**
+ * Matches a series in a utility process (fingerprint-worker.js), at below-normal priority.
+ * @param {Function} fork Electron's `utilityProcess.fork`.
+ * @param {Array<object>} episodes `{ codes, tail, duration, contentEndS }`, codes and tail packed.
+ * @returns {Promise<?Array<object>>} The results, or null when the process failed (the caller matches in
+ *   this process instead).
+ */
+function matchInWorker(fork, episodes) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = fork(path.join(__dirname, 'fingerprint-worker.js'), [], { serviceName: 'RerunTV series matching', stdio: 'ignore' });
+    } catch (e) {
+      resolve(null);
+      return;
+    }
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try { child.kill(); } catch (e) { /* gone */ }
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(null), MATCH_TIMEOUT_MS);
+    child.once('spawn', () => {
+      try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) { /* not permitted: run at normal */ }
+      child.postMessage({ episodes });
+    });
+    child.once('message', (msg) => finish(msg && Array.isArray(msg.results) ? msg.results : null));
+    child.once('exit', () => finish(null));
+  });
+}
+
 /**
  * Packs codes for the cache.
  * @param {Uint16Array} codes The codes.
@@ -725,10 +763,12 @@ function unpackCodes(text) {
  * @param {Function} [opts.getFfmpegPath] Returns the ffmpeg path, or null when missing.
  * @param {Function} [opts.run=runFingerprint] The decode (injected for tests).
  * @param {Function} [opts.runTail=runTailFrames] The picture pass (injected for tests).
+ * @param {?Function} [opts.fork] Electron's `utilityProcess.fork`: matching runs in its own process.
+ *   Without it (the unit tests), or when that process fails, it runs here, yielding between pairs.
  * @param {object} [opts.fsImpl=fs] File system module.
  * @returns {object} `{ available(), fingerprint(filePath), matchSeries(entries) }`.
  */
-function createFingerprintService({ cache = null, getFfmpegPath = () => null, run = runFingerprint, runTail = runTailFrames, fsImpl = fs }) {
+function createFingerprintService({ cache = null, getFfmpegPath = () => null, run = runFingerprint, runTail = runTailFrames, fork = null, fsImpl = fs }) {
   const memory = new Map();
   const lookup = (filePath, st) => {
     const hit = memory.get(filePath) || (cache && cache.get(filePath) && cache.get(filePath).value);
@@ -778,25 +818,33 @@ function createFingerprintService({ cache = null, getFfmpegPath = () => null, ru
     /**
      * Matches a series' episodes, already fingerprinted, against each other.
      * @param {Array<object>} entries `{ ref, contentEndS? }` in episode order.
-     * @returns {Promise<object>} `{ results: { [ref]: { marks, partners } }, missing }`.
+     * @returns {Promise<object>} `{ results: { [ref]: { marks, partners } }, missing, via }` (`via`:
+     *   'process' when its own process matched, 'here' when this one did).
      */
     async matchSeries(entries) {
-      const episodes = [];
+      const packed = [];
       let missing = 0;
       for (const entry of entries) {
         // eslint-disable-next-line no-await-in-loop -- a stat per file, in order
         const st = await fsImpl.promises.stat(entry.ref).catch(() => null);
         const hit = st ? lookup(entry.ref, st) : null;
         if (!hit || hit.none) missing += 1;
-        episodes.push({
-          ref: entry.ref, codes: hit && !hit.none ? unpackCodes(hit.codes) : null, duration: hit ? hit.duration : 0,
-          contentEndS: entry.contentEndS, tail: hit && hit.tail ? unpackFrames(hit.tail) : null,
+        packed.push({
+          ref: entry.ref, codes: hit && !hit.none ? hit.codes : null, duration: hit ? hit.duration : 0,
+          contentEndS: entry.contentEndS, tail: hit && hit.tail ? hit.tail : null,
         });
       }
-      const matched = await matchSeries(episodes);
+      const episodes = packed;
+      let matched = fork ? await matchInWorker(fork, packed.map(({ ref, ...rest }) => rest)) : null;
+      const via = matched ? 'process' : 'here';
+      if (!matched) {
+        matched = await matchSeries(packed.map((ep) => ({
+          ...ep, codes: ep.codes ? unpackCodes(ep.codes) : null, tail: ep.tail ? unpackFrames(ep.tail) : null,
+        })));
+      }
       const results = {};
       episodes.forEach((ep, i) => { results[ep.ref] = matched[i]; });
-      return { results, missing };
+      return { results, missing, via };
     },
   };
 }

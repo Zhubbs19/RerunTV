@@ -25,7 +25,7 @@
 
 import { REMOTE_BUTTON_ACTIONS, REMOTE_BUTTON_SLOTS, defaultButtonAction } from '../remote/input.js';
 import { BUILT_IN_FORMATS, allFormats } from './formats.js';
-import { CUT_ORDERS } from './content-marks.js';
+import { CUT_ORDERS, describeCutOrder, normalizeCutOrder } from './content-marks.js';
 
 /**
  * A remote button action's label: "Open the guide" for an action id, "Nothing" for none.
@@ -3150,6 +3150,7 @@ export const SETTINGS = [
     help: 'The order the fit cuts and speeds things up when a program runs over its slot.',
     type: 'choice',
     choices: CUT_ORDERS,
+    choicesFrom: 'cutOrders',
     default: 'cards,recap,credits,titles,speed',
     home: 'programming/fit',
     level: 'advanced',
@@ -3927,6 +3928,19 @@ export function choicesFor(entry, config) {
   if (entry && entry.choicesFrom === 'formats') {
     const own = allFormats(config).filter((f) => !f.builtIn).map((f) => [f.id, f.label || f.id]);
     return [...fixed, ...own];
+  }
+  if (entry && entry.choicesFrom === 'cutOrders') {
+    // Orders arranged on a format (Breaks › FORMATS) or saved anywhere else, besides the presets.
+    const seen = new Set(fixed.map(([v]) => v));
+    const found = [];
+    const add = (v) => { const order = normalizeCutOrder(v); if (order && !seen.has(order)) { seen.add(order); found.push([order, describeCutOrder(order)]); } };
+    add(config && config.programFit && config.programFit.cutOrder);
+    ((config && config.channels) || []).forEach((ch) => {
+      add(ch.programFit && ch.programFit.cutOrder);
+      (ch.blocks || []).forEach((b) => add(b.programFit && b.programFit.cutOrder));
+    });
+    allFormats(config).forEach((f) => add(f.cutOrder));
+    return [...fixed, ...found];
   }
   return fixed;
 }

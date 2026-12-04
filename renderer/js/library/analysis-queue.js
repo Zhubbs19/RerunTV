@@ -7,7 +7,7 @@
 //
 // Runs only in the window that owns background jobs (core/util.js isBackgroundOwner), never twice.
 import { S, commitConfigPatch } from '../core/state.js';
-import { isBackgroundOwner } from '../core/util.js';
+import { basename, isBackgroundOwner } from '../core/util.js';
 import { filesNeedingMarks, findFades, matchSeriesMarks, seriesGroups, seriesKeyOf } from './break-marks.js';
 import { localPathOf } from './local-metadata.js';
 
@@ -17,7 +17,7 @@ const FIRST_DELAY_MS = 3 * 60 * 1000;
 const BUSY_GAP_MS = 20 * 1000;
 const IDLE_GAP_MS = 30 * 60 * 1000;
 
-const state = { timer: null, running: false, matched: new Set(), skipped: new Set(), done: 0, current: null };
+const state = { timer: null, running: false, matched: new Set(), skipped: new Set(), done: 0, compared: 0, current: null, left: null };
 
 /**
  * Whether background analysis is switched on.
@@ -50,7 +50,23 @@ export function nextAnalysisStep(config, matched, skipped = new Set()) {
  * @returns {{running: boolean, done: number, current: ?string}} Files read, and what is being read now.
  */
 export function analysisQueueStatus() {
-  return { running: state.running, done: state.done, current: state.current };
+  return { running: state.running, done: state.done, compared: state.compared, current: state.current, left: state.left };
+}
+
+/**
+ * Background analysis's progress in words, for the setup row.
+ * @param {object} status analysisQueueStatus().
+ * @param {boolean} on Whether the setting is on.
+ * @returns {string} The line ('' when off and nothing was done).
+ */
+export function analysisStatusText(status, on) {
+  if (!on) return status.done ? `Read ${status.done} this session.` : '';
+  const parts = [];
+  if (status.left != null) parts.push(status.left ? `${status.left} to read` : 'all read');
+  if (status.done) parts.push(`${status.done} read this session`);
+  if (status.compared) parts.push(`${status.compared} series compared`);
+  if (status.running && status.current) parts.push(`now: ${basename(String(status.current))}`);
+  return parts.length ? parts.join(' · ') : 'Waiting to start.';
 }
 
 /**
@@ -60,6 +76,7 @@ async function step() {
   state.timer = null;
   if (!analysingNewFiles(S.config) || !window.api || typeof window.api.libraryCall !== 'function') { arm(IDLE_GAP_MS); return; }
   const next = nextAnalysisStep(S.config, state.matched, state.skipped);
+  state.left = filesNeedingMarks(S.config.channels || []).filter((f) => localPathOf(f.path) && f.outS == null && !state.skipped.has(f.path)).length;
   if (!next) { arm(IDLE_GAP_MS); return; }
   state.running = true;
   try {
@@ -78,6 +95,7 @@ async function step() {
       state.matched.add(next.key);
       const before = JSON.stringify(next.group.map((f) => [f.contentMarks, f.creditsFound]));
       await matchSeriesMarks(S.config, next.group);
+      state.compared += 1;
       if (JSON.stringify(next.group.map((f) => [f.contentMarks, f.creditsFound])) !== before) {
         commitConfigPatch('Find intros and credits in series', { delay: 2000, skipUndo: true });
       }

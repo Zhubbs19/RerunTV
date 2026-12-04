@@ -256,6 +256,25 @@ export async function matchSeriesMarks(config, files, { onProgress = null, shoul
   return out;
 }
 
+// How far a recap's end may move to the cut it ends in (a fade, a silence, a chapter boundary).
+const RECAP_SNAP_S = 5;
+
+/**
+ * A recap ends in a cut: its end moves to the nearest fade or chapter boundary within RECAP_SNAP_S. One
+ * with no cut near its end is less likely to be a recap, so it is marked for a look in REVIEW.
+ * @param {object} recap The recap mark from matching.
+ * @param {?Array<object>} breakMarks The file's fades and chapter boundaries (`{ at, strength }`).
+ * @returns {object} The recap, moved or marked uncertain.
+ */
+export function snapRecapEnd(recap, breakMarks) {
+  const near = (Array.isArray(breakMarks) ? breakMarks : [])
+    .map((m) => Number(m && m.at))
+    .filter((at) => Number.isFinite(at) && Math.abs(at - recap.endS) <= RECAP_SNAP_S && at > recap.startS + 5)
+    .sort((a, b) => Math.abs(a - recap.endS) - Math.abs(b - recap.endS));
+  if (near.length) return { ...recap, endS: Math.round(near[0] * 10) / 10 };
+  return { ...recap, confidence: Math.min(Number(recap.confidence) || 0, 0.45) };
+}
+
 /**
  * The fields a series match saves on an episode: its marks laid over the ones it has, the tag, and its
  * credits start when the match beats what it had.
@@ -264,6 +283,7 @@ export async function matchSeriesMarks(config, files, { onProgress = null, shoul
  * @returns {object} `{ contentMarks, creditsFound }`.
  */
 export function seriesFields(file, found) {
+  if (found && found.recap) found = { ...found, recap: snapRecapEnd(found.recap, file.breakMarks) };
   const black = file.creditsFound && (!file.creditsFound.source || file.creditsFound.source === 'black') ? file.creditsFound : null;
   const contentMarks = withFoundMarks(file.contentMarks, found || {}, {
     creditsStartS: file.creditsFound ? file.creditsFound.at : null,

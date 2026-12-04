@@ -16,6 +16,8 @@
 
 // The era's program length in a half-hour and an hour slot, from US network practice
 // (docs/design/20 A2), and how many minutes of commercials an hour that implies.
+import { normalizeCutOrder } from './content-marks.js';
+
 const ERAS = [
   { era: '1960s', year: 1965, half: 25.5, hour: 51 },
   { era: '1970s', year: 1975, half: 24, hour: 48 },
@@ -175,6 +177,7 @@ export function formatFitFields(format) {
   if (credits) Object.assign(out, credits[2]);
   if (format.kidsBumpers) out.bumpers = true;
   FORMAT_CUTS.forEach(([key]) => { if (format[key]) out[key] = format[key]; });
+  if (normalizeCutOrder(format.cutOrder)) out.cutOrder = normalizeCutOrder(format.cutOrder);
   if (format.cutTitles === 'shorten' && Number(format.titlesKeepSeconds) >= 0) out.titlesKeepSeconds = Number(format.titlesKeepSeconds);
   Object.keys(out).forEach((k) => { if (out[k] === undefined) delete out[k]; });
   return out;

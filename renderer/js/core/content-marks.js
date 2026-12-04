@@ -35,6 +35,35 @@ export const CUT_ORDERS = [
   ['credits,speed,cards,recap,titles', 'Credits and speed first, then cuts'],
 ];
 
+// The steps an order is made of, and how each reads.
+export const CUT_STEPS = Object.freeze(['cards', 'recap', 'credits', 'titles', 'speed']);
+export const CUT_STEP_LABELS = Object.freeze({
+  cards: 'Trailing cards', recap: 'Recap', credits: 'Credits', titles: 'Title sequence', speed: 'Speed',
+});
+
+/**
+ * A cut order as stored, when it is valid: every step once, comma separated.
+ * @param {*} value The stored order.
+ * @returns {?string} The order, or null.
+ */
+export function normalizeCutOrder(value) {
+  if (typeof value !== 'string') return null;
+  const steps = value.split(',').map((x) => x.trim());
+  if (steps.length !== CUT_STEPS.length || !CUT_STEPS.every((step) => steps.includes(step))) return null;
+  return steps.join(',');
+}
+
+/**
+ * A cut order in words: its preset's label, else its steps in order.
+ * @param {string} order A valid order.
+ * @returns {string} The label.
+ */
+export function describeCutOrder(order) {
+  const preset = CUT_ORDERS.find(([id]) => id === order);
+  if (preset) return preset[1];
+  return String(order).split(',').map((step) => CUT_STEP_LABELS[step] || step).join(', ');
+}
+
 // "Ask me to check marks below this confidence" (analyse-review-below).
 export const REVIEW_THRESHOLDS = Object.freeze({ never: 0, low: 0.5, medium: 0.75 });
 

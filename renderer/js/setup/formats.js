@@ -7,6 +7,8 @@ import { cloneJson } from '../core/commands.js';
 import { randomId } from '../core/util.js';
 import { SettingRow } from '../ui/field.js';
 import { renderProgramFitPanel } from './program-fit.js';
+import { CUT_STEP_LABELS, normalizeCutOrder } from '../core/content-marks.js';
+import { FIT_DEFAULTS } from '../core/fit.js';
 
 let openId = null; // the user's format whose editor is open
 
@@ -59,6 +61,7 @@ function summaryOf(f) {
   if (f.kidsBumpers) parts.push('bumpers both sides');
   if (f.adLimitMinutesPerHour) parts.push(`ads at most ${f.adLimitMinutesPerHour} min an hour`);
   FORMAT_CUTS.forEach(([key, , , phrases]) => { if (phrases[f[key]]) parts.push(phrases[f[key]]); });
+  if (normalizeCutOrder(f.cutOrder)) parts.push(`makes time by: ${f.cutOrder.split(',').map((x) => CUT_STEP_LABELS[x].toLowerCase()).join(', ')}`);
   return parts.join(' · ');
 }
 
@@ -127,6 +130,39 @@ function editorFor(f) {
     row(key, label, el, key === 'cutRecap' ? 'Cut parts are taken out when a program needs the time, or every time, as BREAKS › FIT TO TIME SLOTS › Cut parts of a program says.' : '');
   });
   if (f.cutTitles === 'shorten') num('titlesKeepSeconds', 'Keep of a shortened title sequence', 0, 120, 1, 'Seconds of the theme before it cuts to the program.');
+  // The order this format makes time in: its own, arranged with ▲ ▼, or the channel's.
+  const order = normalizeCutOrder(f.cutOrder);
+  const orderPick = document.createElement('select');
+  orderPick.id = `format-${f.id}-cutOrder`;
+  [['', 'As the channel says'], ['own', 'This format’s own order']].forEach(([v, l]) => orderPick.appendChild(new Option(l, v)));
+  orderPick.value = order ? 'own' : '';
+  orderPick.addEventListener('change', () => save(() => {
+    if (orderPick.value === 'own') f.cutOrder = FIT_DEFAULTS.cutOrder; else delete f.cutOrder;
+  }));
+  row('cutOrder', 'Make time by', orderPick, 'When a program runs over, what goes first. Speed plays the program slightly fast.');
+  if (order) {
+    const list = document.createElement('ol');
+    list.className = 'format-cut-order';
+    const steps = order.split(',');
+    steps.forEach((step, i) => {
+      const move = (by) => save(() => {
+        const next = steps.slice();
+        [next[i], next[i + by]] = [next[i + by], next[i]];
+        f.cutOrder = next.join(',');
+      }, `Reorder cuts in format ${f.label}`);
+      const up = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: '▲', disabled: i === 0, title: `Move ${CUT_STEP_LABELS[step]} earlier` });
+      const down = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: '▼', disabled: i === steps.length - 1, title: `Move ${CUT_STEP_LABELS[step]} later` });
+      up.setAttribute('aria-label', up.title);
+      down.setAttribute('aria-label', down.title);
+      up.addEventListener('click', () => move(-1));
+      down.addEventListener('click', () => move(1));
+      const item = document.createElement('li');
+      item.setAttribute('data-nav-zone', 'format-cut-order');
+      item.append(Object.assign(document.createElement('span'), { textContent: CUT_STEP_LABELS[step] }), up, down);
+      list.appendChild(item);
+    });
+    wrap.appendChild(list);
+  }
   const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'btn remove-btn', textContent: 'REMOVE THIS FORMAT' });
   remove.addEventListener('click', () => {
     dispatch({ type: 'item.remove', collection: 'formats', id: f.id }, { label: `Remove format ${f.label}` });

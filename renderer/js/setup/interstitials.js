@@ -35,7 +35,7 @@ import { alertDialog, confirmDialog } from './dialogs.js';
 import { basenameNoExt, debounce } from '../core/util.js';
 import { filesNeedingMarks, findFades, hasMidShowBreaks, matchSeriesMarks, speedsUpCredits } from '../library/break-marks.js';
 import { localPathOf } from '../library/local-metadata.js';
-import { kickAnalysisQueue } from '../library/analysis-queue.js';
+import { analysisQueueStatus, analysisStatusText, analysingNewFiles, kickAnalysisQueue } from '../library/analysis-queue.js';
 import { beginTask } from './tasks.js';
 import { MenuButton } from '../ui/menu.js';
 import { renderProgramFitPanel } from './program-fit.js';
@@ -436,6 +436,12 @@ foundCreditsEl?.addEventListener('change', () => {
 let findingFades = null;
 // Switching background analysis on starts it soon rather than at its next half-hourly look.
 document.getElementById('analysis-new-files')?.addEventListener('change', (e) => { if (e.target.checked) kickAnalysisQueue(); });
+// Its progress beside the switch, while the row is on screen.
+setInterval(() => {
+  const el = document.getElementById('analysis-new-files-status');
+  if (!el || !el.offsetParent) return;
+  el.textContent = analysisStatusText(analysisQueueStatus(), analysingNewFiles(S.config));
+}, 2000);
 findFadesBtn?.addEventListener('click', async () => {
   if (findingFades) { findingFades.stop = true; findFadesBtn.disabled = true; return; }
   if (!window.api || typeof window.api.libraryCall !== 'function') { alertDialog('Fades can only be found on the host computer.'); return; }
