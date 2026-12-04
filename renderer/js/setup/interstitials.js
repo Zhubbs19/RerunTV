@@ -33,7 +33,8 @@ import {
 } from './media-sources.js';
 import { alertDialog, confirmDialog } from './dialogs.js';
 import { basenameNoExt, debounce } from '../core/util.js';
-import { filesNeedingMarks, findFades, hasMidShowBreaks, speedsUpCredits } from '../library/break-marks.js';
+import { filesNeedingMarks, findFades, hasMidShowBreaks, matchSeriesMarks, speedsUpCredits } from '../library/break-marks.js';
+import { localPathOf } from '../library/local-metadata.js';
 import { beginTask } from './tasks.js';
 import { MenuButton } from '../ui/menu.js';
 import { renderProgramFitPanel } from './program-fit.js';
@@ -438,8 +439,11 @@ findFadesBtn?.addEventListener('click', async () => {
   const now = viewNow();
   const channels = (S.config.channels || []).filter((ch) => hasMidShowBreaks(ch, now) || speedsUpCredits(ch));
   const files = filesNeedingMarks(channels);
+  const matching = !(S.config.analysis && S.config.analysis.matchSeries === false);
+  // Every local show on those channels, for comparing a series' episodes (each decoded once, cached).
+  const allFiles = channels.flatMap((ch) => [ch.files || [], ...(ch.blocks || []).map((b) => b.files || [])].flat()).filter((f) => f && localPathOf(f.path));
   if (!channels.length) { findFadesStatus.textContent = 'No channel breaks inside its shows or speeds up its end credits right now, so there is nothing to look for.'; return; }
-  if (!files.length) { findFadesStatus.textContent = `Every show on ${channels.length} channel${channels.length === 1 ? '' : 's'} with mid-show breaks or sped-up credits has been checked.`; return; }
+  if (!files.length && !matching) { findFadesStatus.textContent = `Every show on ${channels.length} channel${channels.length === 1 ? '' : 's'} with mid-show breaks or sped-up credits has been checked.`; return; }
   findingFades = { stop: false };
   findFadesBtn.textContent = 'STOP';
   const task = beginTask('FINDING FADES…');
@@ -452,9 +456,23 @@ findFadesBtn?.addEventListener('click', async () => {
       },
       save: () => commitConfigPatch('Find fades in shows', { delay: 1000, skipUndo: true }),
     });
+    let series = null;
+    if (matching && !result.unavailable && !findingFades.stop) {
+      series = await matchSeriesMarks(S.config, allFiles, {
+        shouldStop: () => findingFades.stop,
+        onProgress: (i, total) => {
+          task.update(`COMPARING EPISODES ${i + 1} / ${total}…`);
+          findFadesStatus.textContent = `Comparing episode ${i + 1} of ${total} with the rest of its series…`;
+        },
+        save: () => commitConfigPatch('Find intros and credits in series', { delay: 1000, skipUndo: true }),
+      });
+    }
+    const seriesText = series && series.episodes
+      ? ` Comparing ${series.series} series found the title sequence in ${series.withIntro} episode${series.withIntro === 1 ? '' : 's'} and the credits in ${series.withCredits}; uncertain ones wait in LIBRARY › REVIEW.`
+      : '';
     findFadesStatus.textContent = result.unavailable
       ? 'ffmpeg wasn’t found, so fades can’t be found (SYSTEM › ffmpeg).'
-      : `Checked ${result.checked} show${result.checked === 1 ? '' : 's'}; ${result.withFades} had fades to line breaks up with, and the credits were found in ${result.withCredits}.${findingFades.stop ? ' Stopped — FIND FADES picks up where it left off.' : ''}`;
+      : `Checked ${result.checked} show${result.checked === 1 ? '' : 's'}; ${result.withFades} had fades to line breaks up with, and the credits were found in ${result.withCredits}.${seriesText}${findingFades.stop ? ' Stopped — FIND FADES picks up where it left off.' : ''}`;
   } finally {
     findingFades = null;
     findFadesBtn.textContent = 'FIND FADES';

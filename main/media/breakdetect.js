@@ -18,6 +18,12 @@
 // picture or a coloured backdrop give null, and the channel's own lead time
 // applies.
 //
+// Two cheap reads find the rest of what a fitted slot needs (docs/design/20 C11, phase 2a): the
+// file's chapters (parseChapters, from the header ffmpeg prints when it opens the file; named
+// chapters like "Intro" or "End Credits" are exact) and where the program really ends (findContentEnd,
+// from the credits pass's frames: the last frame that isn't black). A file already looked at gets only
+// these two, never the long pass again.
+//
 // Same shape as cropdetect.js and loudness.js: one ffmpeg at a time at
 // below-normal priority, results cached in <dir>/break-marks-cache.json
 // keyed by path, size and mtime. A 22-minute episode takes 20-50 seconds, a
@@ -46,6 +52,12 @@ const EDGE_END_SHARE = 0.08;
 const MERGE_S = 8;
 // A blip of black with nothing else going for it is a cut, not a fade.
 const MIN_STRENGTH = 0.05;
+// A frame this dark on average (0-255) is black for findContentEnd; shorter trailing black than
+// CONTENT_END_MIN_S isn't worth trimming.
+const CONTENT_BLACK_Y = 24;
+const CONTENT_END_MIN_S = 1;
+// How long the header probe may take.
+const PROBE_TIMEOUT_MS = 30 * 1000;
 
 /**
  * Black stretches from blackdetect output.
@@ -132,6 +144,180 @@ const CREDITS_GAP_S = 15;
 const CREDITS_END_SLACK_S = 60;
 const CREDITS_MIN_S = 20;
 const CREDITS_MIN_DENSITY = 0.6;
+
+/**
+ * Chapters from the header ffmpeg prints when it opens a file:
+ *   Chapter #0:1: start 120.000000, end 900.000000
+ *     Metadata:
+ *       title           : Act One
+ * @param {string} stderr ffmpeg's header lines.
+ * @returns {Array<object>} `{ start, end, title }` in seconds (title '' when it has none), by start.
+ */
+function parseChapters(stderr) {
+  const out = [];
+  let current = null;
+  String(stderr || '').split(/\r?\n/).forEach((line) => {
+    const head = /Chapter #\d+:\d+: start (-?[\d.]+), end (-?[\d.]+)/.exec(line);
+    if (head) {
+      current = { start: Math.max(0, Math.round(Number(head[1]) * 10) / 10), end: Math.round(Number(head[2]) * 10) / 10, title: '' };
+      out.push(current);
+      return;
+    }
+    const title = /^\s+title\s*:\s*(.*)$/.exec(line);
+    if (title && current && !current.title) current.title = title[1].trim().slice(0, 120);
+    // A stream line ends the chapter list.
+    if (/^\s*Stream #/.test(line)) current = null;
+  });
+  return out.filter((c) => Number.isFinite(c.start) && Number.isFinite(c.end) && c.end > c.start).sort((a, b) => a.start - b.start);
+}
+
+/**
+ * Where the program really ends: after the last frame of the credits pass that isn't black. Trailing
+ * black shorter than CONTENT_END_MIN_S doesn't count.
+ * @param {Array<object>} frames `{ t, yavg }` from the credits pass, in time order.
+ * @param {number} duration The file's length, in seconds.
+ * @returns {?number} The end in seconds, or null when the file doesn't end on black (or wasn't read).
+ */
+function findContentEnd(frames, duration) {
+  if (!Array.isArray(frames) || !frames.length || !(duration > 0)) return null;
+  let last = null;
+  frames.forEach((f) => { if (f.yavg > CONTENT_BLACK_Y) last = f.t; });
+  if (last == null) return null;
+  const end = Math.min(duration, last + 0.5);
+  return duration - end >= CONTENT_END_MIN_S ? Math.round(end * 10) / 10 : null;
+}
+
+/**
+ * Reads a file's header (chapters) without decoding it: ffmpeg with only an input exits at once and
+ * prints what it found.
+ * @param {string} ffmpegPath Path of the ffmpeg binary.
+ * @param {string} filePath The media file.
+ * @returns {Promise<?string>} The header text, or null on failure.
+ */
+function runProbe(ffmpegPath, filePath) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-i', filePath], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    } catch (e) {
+      resolve(null);
+      return;
+    }
+    let text = '';
+    child.stderr.on('data', (chunk) => { if (text.length < 200000) text += chunk.toString('utf8'); });
+    const timer = setTimeout(() => { try { child.kill(); } catch (e) { /* gone */ } }, PROBE_TIMEOUT_MS);
+    child.on('error', () => { clearTimeout(timer); resolve(null); });
+    // ffmpeg exits with an error ("At least one output file must be specified"); the header is what matters.
+    child.on('close', () => { clearTimeout(timer); resolve(text || null); });
+  });
+}
+
+// Credits over picture (docs/design/20 C11, a weaker fallback when there is no series to compare):
+// a credits roll moves the picture up steadily, frame after frame, with sharp text edges in it. Read
+// from a tiny grey copy of the end of the file, two frames a second.
+const ROLL_W = 96;
+const ROLL_H = 54;
+const ROLL_MAX_DY = 8;
+const ROLL_MIN_S = 20;
+
+/**
+ * Where a credits roll starts, from tiny grey frames of the end of a file: the last long run of frames
+ * whose picture moved up by the same few rows since the frame before.
+ * @param {Array<Uint8Array>} frames Grey frames, ROLL_W x ROLL_H, two a second.
+ * @param {object} info Where they came from.
+ * @param {number} info.startS Where the read started, in seconds.
+ * @param {number} [info.fps=2] Frames a second.
+ * @param {number} [info.w=ROLL_W] Frame width.
+ * @param {number} [info.h=ROLL_H] Frame height.
+ * @returns {?{startS: number, endS: number, confidence: number}} The roll, or null.
+ */
+function findRollingCredits(frames, { startS, fps = 2, w = ROLL_W, h = ROLL_H }) {
+  if (!Array.isArray(frames) || frames.length < 2) return null;
+  const moves = [null];
+  for (let i = 1; i < frames.length; i += 1) {
+    const cur = frames[i];
+    const prev = frames[i - 1];
+    const sad = (dy) => {
+      let sum = 0;
+      let n = 0;
+      for (let y = 0; y < h - dy; y += 1) {
+        for (let x = 4; x < w - 4; x += 1) {
+          sum += Math.abs(cur[y * w + x] - prev[(y + dy) * w + x]);
+          n += 1;
+        }
+      }
+      return n ? sum / n : 0;
+    };
+    const still = sad(0);
+    let best = 0;
+    let bestSad = still;
+    for (let dy = 1; dy <= ROLL_MAX_DY; dy += 1) {
+      const v = sad(dy);
+      if (v < bestSad) { bestSad = v; best = dy; }
+    }
+    // Sharp edges: text on screen.
+    let edges = 0;
+    for (let p = 0; p < cur.length - 1; p += 1) if (Math.abs(cur[p] - cur[p + 1]) > 40) edges += 1;
+    const rolling = best > 0 && still > 2 && bestSad < still * 0.6 && edges / cur.length > 0.01;
+    moves.push(rolling ? best : null);
+  }
+  // Runs of rolling frames at a steady speed, allowing a frame or two that didn't read.
+  const runs = [];
+  let run = null;
+  moves.forEach((dy, i) => {
+    if (dy != null && run && i - run.last <= 3 && Math.abs(dy - run.dy) <= 1) { run.last = i; run.hits += 1; return; }
+    if (dy != null) { if (run) runs.push(run); run = { first: i, last: i, dy, hits: 1 }; }
+  });
+  if (run) runs.push(run);
+  const good = runs.filter((r) => (r.last - r.first) / fps >= ROLL_MIN_S && r.hits / (r.last - r.first + 1) >= 0.6);
+  const roll = good[good.length - 1];
+  if (!roll) return null;
+  const round = (x) => Math.round(x * 10) / 10;
+  // A roll that starts where the read did may have started earlier: less sure.
+  const confidence = roll.first <= 2 ? 0.3 : 0.45;
+  return { startS: round(startS + (roll.first - 1) / fps), endS: round(startS + roll.last / fps), confidence };
+}
+
+/**
+ * Tiny grey frames of a file from `startS` on, two a second, for findRollingCredits.
+ * @param {string} ffmpegPath Path of the ffmpeg binary.
+ * @param {string} filePath The media file.
+ * @param {number} startS Offset to start reading at, in seconds.
+ * @returns {Promise<?Array<Uint8Array>>} The frames, or null on failure or timeout.
+ */
+function runRollPass(ffmpegPath, filePath, startS) {
+  return new Promise((resolve) => {
+    const args = [
+      '-hide_banner', '-nostats', '-nostdin', '-ss', String(startS), '-i', filePath, '-an', '-sn', '-dn',
+      '-vf', `fps=2,scale=${ROLL_W}:${ROLL_H},format=gray`, '-f', 'rawvideo', '-',
+    ];
+    let child;
+    try {
+      child = spawn(ffmpegPath, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch (e) {
+      resolve(null);
+      return;
+    }
+    try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) { /* not permitted: run at normal */ }
+    const size = ROLL_W * ROLL_H;
+    const frames = [];
+    let pending = Buffer.alloc(0);
+    child.stdout.on('data', (chunk) => {
+      pending = Buffer.concat([pending, chunk]);
+      while (pending.length >= size) {
+        frames.push(new Uint8Array(pending.subarray(0, size)));
+        pending = pending.subarray(size);
+      }
+    });
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; try { child.kill(); } catch (e) { /* gone */ } }, RUN_TIMEOUT_MS);
+    child.on('error', () => { clearTimeout(timer); resolve(null); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve(timedOut || code !== 0 ? null : frames);
+    });
+  });
+}
 
 /**
  * Where the credits pass starts reading: the last 15 minutes of a film or 4 of a show, never more than half the file.
@@ -277,21 +463,24 @@ function runDetect(ffmpegPath, filePath) {
 }
 
 /**
- * detect(filePath) -> { marks: [{ at, strength }], duration, credits: { at, leadS, density } | null } | null
+ * detect(filePath) -> { marks: [{ at, strength }], duration, credits: { at, leadS, density } | null,
+ *   contentEnd: number | null, chapters: [{ start, end, title }], textCredits?: { startS, endS, confidence } | null } | null
  * Cached; one ffmpeg at a time. null when ffmpeg is missing or the file
- * can't be read. A file cached before credits were looked for only gets
- * the short credits pass.
+ * can't be read. A file cached before credits, its content end or its
+ * chapters were looked for only gets the short passes it's missing.
  * Creates the cached, one-at-a-time break detection service.
  * @param {object} opts Options.
  * @param {?string} opts.dir Folder for the cache file; null disables the cache.
  * @param {Function} [opts.getFfmpegPath] Returns the ffmpeg path, or null when missing.
  * @param {Function} [opts.run=runDetect] The black/silence pass (injected for tests).
  * @param {Function} [opts.runCredits=runCreditsPass] The credits pass (injected for tests).
+ * @param {Function} [opts.probe=runProbe] The header read for chapters (injected for tests).
+ * @param {Function} [opts.runRoll=runRollPass] The credits-roll read (injected for tests).
  * @param {object} [opts.fsImpl=fs] File system module.
  * @param {Function} [opts.now] Clock in ms, for cache entry ages.
  * @returns {object} `{ available(), detect(filePath) }`.
  */
-function createBreakDetectService({ dir, getFfmpegPath = () => null, run = runDetect, runCredits = runCreditsPass, fsImpl = fs, now = () => Date.now() }) {
+function createBreakDetectService({ dir, getFfmpegPath = () => null, run = runDetect, runCredits = runCreditsPass, probe = runProbe, runRoll = runRollPass, fsImpl = fs, now = () => Date.now() }) {
   const cachePath = dir ? path.join(dir, 'break-marks-cache.json') : null;
   let cache = { version: CACHE_VERSION, entries: {} };
   if (cachePath) {
@@ -316,13 +505,15 @@ function createBreakDetectService({ dir, getFfmpegPath = () => null, run = runDe
   };
 
   let chain = Promise.resolve();
-  async function detectNow(filePath) {
+  async function detectNow(filePath, { textCredits = false } = {}) {
     let st;
     try { st = await fsImpl.promises.stat(filePath); } catch (e) { return null; }
     if (!st.isFile()) return null;
     const hit = cache.entries[filePath];
     const fresh = hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs;
-    if (fresh && hit.result.credits !== undefined) return hit.result;
+    const complete = (r) => r.credits !== undefined && r.contentEnd !== undefined && r.chapters !== undefined
+      && (!textCredits || r.textCredits !== undefined);
+    if (fresh && complete(hit.result)) return hit.result;
     const ffmpegPath = getFfmpegPath();
     if (!ffmpegPath) return null;
     let result = fresh ? { ...hit.result } : null;
@@ -331,9 +522,22 @@ function createBreakDetectService({ dir, getFfmpegPath = () => null, run = runDe
       if (!pass) return null;
       result = { marks: findBreakMarks(pass), duration: Math.round(pass.duration * 10) / 10 };
     }
-    const tailStart = creditsTailStart(result.duration);
-    const frames = await runCredits(ffmpegPath, filePath, tailStart);
-    result.credits = frames ? findCreditsStart({ frames, duration: result.duration, tailStart }) : null;
+    if (result.credits === undefined || result.contentEnd === undefined) {
+      const tailStart = creditsTailStart(result.duration);
+      const frames = await runCredits(ffmpegPath, filePath, tailStart);
+      result.credits = frames ? findCreditsStart({ frames, duration: result.duration, tailStart }) : null;
+      result.contentEnd = frames ? findContentEnd(frames, result.duration) : null;
+    }
+    if (result.chapters === undefined) {
+      const header = await probe(ffmpegPath, filePath);
+      result.chapters = header ? parseChapters(header) : [];
+    }
+    // Credits over picture, only when asked for (BREAKS › "Look for credits over picture").
+    if (textCredits && result.textCredits === undefined) {
+      const tailStart = creditsTailStart(result.duration);
+      const frames = await runRoll(ffmpegPath, filePath, tailStart);
+      result.textCredits = frames ? findRollingCredits(frames, { startS: tailStart }) : null;
+    }
     cache.entries[filePath] = { size: st.size, mtimeMs: st.mtimeMs, result, at: now() };
     saveSoon();
     return result;
@@ -341,12 +545,14 @@ function createBreakDetectService({ dir, getFfmpegPath = () => null, run = runDe
 
   return {
     available: () => !!getFfmpegPath(),
-    detect(filePath) {
-      const next = chain.then(() => detectNow(filePath).catch(() => null));
+    detect(filePath, opts = {}) {
+      const next = chain.then(() => detectNow(filePath, opts).catch(() => null));
       chain = next.catch(() => null);
       return next;
     },
   };
 }
 
-module.exports = { createBreakDetectService, findBreakMarks, findCreditsStart, creditsTailStart, parseBlackLines, parseSilenceLines, parseDuration };
+module.exports = {
+  createBreakDetectService, findBreakMarks, findCreditsStart, findContentEnd, findRollingCredits, parseChapters, creditsTailStart, parseBlackLines, parseSilenceLines, parseDuration,
+};

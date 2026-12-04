@@ -27,6 +27,7 @@ import { S } from './state.js';
 import { fadeSnapWindowMs, fadesOf, snapOffsetsToFades } from './fades.js';
 import { foundCreditsLead } from './util.js';
 import { formatById, formatFitFields } from './formats.js';
+import { CUT_ORDERS, cutPieces, markOf } from './content-marks.js';
 
 export const FIT_DEFAULTS = Object.freeze({
   enabled: false,
@@ -64,6 +65,19 @@ export const FIT_DEFAULTS = Object.freeze({
   kidsBumpers: false, // "we'll be right back" bumpers on both sides of every break
   adLimitMinutesPerHour: 0, // kids' ad limit; 0 is none
   localSeconds: 0, // of the station-ID break, the station's own (local) time at its end
+  // Skip black at the end of a file (docs/design/20 C11: where the program really ends, `contentEndS`).
+  trimTail: true,
+  // What a format may cut from a file whose parts analysis found (docs/design/20 C11, core/content-marks.js),
+  // and in which order the fit makes time: cut pieces, the credits speed-up ('credits') and the program
+  // speed-up ('speed'). 'time' cuts only when the slot needs time; 'always' cuts whenever the part is found.
+  cutRecap: 'keep', // 'keep' | 'cut'
+  cutTitles: 'keep', // 'keep' | 'shorten' | 'cut' (keeping the title card)
+  titlesKeepSeconds: 10, // of the title sequence, when it is shortened
+  cutCredits: 'auto', // 'auto' (the credits settings) | 'run' | 'cut' (to the last card)
+  cutPostCredits: 'keep', // 'keep' | 'cut'
+  cutCards: 'cut', // 'keep' | 'cut'
+  cutWhen: 'time', // 'time' | 'always'
+  cutOrder: 'cards,recap,credits,titles,speed',
 });
 
 export const CREDITS_ABSORB = ['movies', 'any', 'never'];
@@ -145,6 +159,15 @@ export function normalizeFitConfig(raw) {
     kidsBumpers: r.kidsBumpers === true,
     adLimitMinutesPerHour: clampNum(r.adLimitMinutesPerHour, 0, 30, 0),
     localSeconds: clampNum(r.localSeconds, 0, 300, 0),
+    trimTail: r.trimTail !== false,
+    cutRecap: r.cutRecap === 'cut' ? 'cut' : 'keep',
+    cutTitles: ['shorten', 'cut'].includes(r.cutTitles) ? r.cutTitles : 'keep',
+    titlesKeepSeconds: clampNum(r.titlesKeepSeconds, 0, 120, d.titlesKeepSeconds),
+    cutCredits: ['run', 'cut'].includes(r.cutCredits) ? r.cutCredits : 'auto',
+    cutPostCredits: r.cutPostCredits === 'cut' ? 'cut' : 'keep',
+    cutCards: r.cutCards === 'keep' ? 'keep' : 'cut',
+    cutWhen: r.cutWhen === 'always' ? 'always' : 'time',
+    cutOrder: CUT_ORDERS.some(([id]) => id === r.cutOrder) ? r.cutOrder : d.cutOrder,
   };
 }
 
@@ -255,6 +278,20 @@ function spreadBreakPoints(file, body, n, snapWindowMs, coldS = 0) {
 }
 
 /**
+ * Where a file's program really ends (`contentEndS`, found by analysis), when that is a little before the
+ * end of the file: trailing black, at most five minutes of it. Only for a whole file (a part of a file
+ * has its own out point).
+ * @param {object} file The playlist entry.
+ * @param {number} full The file's length, in seconds.
+ * @returns {?number} The end in seconds, or null to use the whole file.
+ */
+export function contentEndOf(file, full) {
+  if (!file || file.outS != null) return null;
+  const end = Number(file.contentEndS);
+  return Number.isFinite(end) && end > 0 && end < full && full - end <= 300 ? end : null;
+}
+
+/**
  * A title's own act breaks (`file.actBreaks`, seconds into the entry), sorted, inside the program body
  * and at least a minute apart; null when it has none.
  * @param {object} file The playlist entry.
@@ -354,50 +391,101 @@ export function sizeBreaksToPool(lengths, reach, room, lastReach = null) {
  * @returns {?object} The plan (slotS, contentS, airS, mode, trimmed, savedS, rates, creditsAtS, breakS and segments), or null.
  */
 export function planFit(file, cursorS, isLast, cfg, reach = null) {
-  const d = fileDurationS(file);
-  if (d <= 0) return null;
-  if (!isLast && d < cfg.minProgramMinutes * 60) return null;
+  const full = fileDurationS(file);
+  if (full <= 0) return null;
+  if (!isLast && full < cfg.minProgramMinutes * 60) return null;
+  // Black at the end of the file isn't program: the slot ends where the program does (contentEndOf).
+  const endS = cfg.trimTail ? contentEndOf(file, full) : null;
+  const d = endS != null ? endS : full;
+  const tailCut = full - d;
   const grid = cfg.gridMinutes * 60;
   const usable = 1 - cfg.minBreakMinutesPerHalfHour / 30;
+  // What the format may cut (docs/design/20 C11): none for a file with no marks.
+  const pieces = cutPieces(file, d, cfg);
+  const creditsCut = cfg.cutCredits === 'cut' && pieces.some((p) => p.kind === 'credits');
+  const tag = markOf(file, 'tag');
 
   // A lead typed for the file, else where its credits were found (FIND FADES), else the setting.
   const leadRaw = file.creditsLeadS != null && file.creditsLeadS !== '' ? Number(file.creditsLeadS) : (foundCreditsLead(file, S.config) || cfg.creditsLeadSeconds);
-  const lead = Math.min(Math.max(0, Number.isFinite(leadRaw) ? leadRaw : 0), d / 2);
+  // The lead is counted from the end of the file; the trimmed tail isn't part of the credits.
+  let lead = Math.min(Math.max(0, (Number.isFinite(leadRaw) ? leadRaw : 0) - tailCut), d / 2);
+  // The tag is never sped up with the credits.
+  if (tag && tag.endS < d && d - tag.endS < lead) lead = d - tag.endS;
   const creditsOk = cfg.creditsApplies !== 'never' && lead > 0 && cfg.creditsRate > 1
-    && (cfg.creditsApplies !== 'movies' || isMovie(file));
+    && (cfg.creditsApplies !== 'movies' || isMovie(file)) && cfg.cutCredits !== 'run' && !creditsCut;
   const leadUsed = creditsOk ? lead : 0;
-  const creditsMax = creditsOk ? Math.min(lead * (1 - 1 / cfg.creditsRate), cfg.creditsMaxSqueezeSeconds) : 0;
-  // 'always'/'movies': the credits are squeezed whether or not the fit needs it.
-  const forced = creditsOk && cfg.creditsApplies !== 'fit' ? creditsMax : 0;
   const body = d - leadUsed;
-  const compressMax = body * (1 - 1 / (1 + cfg.maxSpeedupPct / 100));
-  const air0 = d - forced;
+  const always = cfg.cutWhen === 'always' ? pieces : [];
+  const optional = cfg.cutWhen === 'always' ? [] : pieces;
+  // The program with a set of pieces cut: how much is left of the body and the credits, and how much
+  // the credits and the program could still be squeezed.
+  const cutIn = (cuts, a, b) => cuts.reduce((sum, p) => sum + Math.max(0, Math.min(b, p.to) - Math.max(a, p.from)), 0);
+  const state = (cuts) => {
+    const bodyKept = cuts.length ? body - cutIn(cuts, 0, body) : body;
+    const leadKept = cuts.length ? leadUsed - cutIn(cuts, body, d) : leadUsed;
+    const creditsMax = creditsOk ? Math.min(leadKept * (1 - 1 / cfg.creditsRate), cfg.creditsMaxSqueezeSeconds) : 0;
+    // 'always'/'movies': the credits are squeezed whether or not the fit needs it.
+    const forced = creditsOk && cfg.creditsApplies !== 'fit' ? creditsMax : 0;
+    const compressMax = bodyKept * (1 - 1 / (1 + cfg.maxSpeedupPct / 100));
+    const air0 = cuts.length ? bodyKept + leadKept - forced : d - forced;
+    return { bodyKept, leadKept, creditsMax, forced, compressMax, air0 };
+  };
+  const base = state(always);
 
-  let upEnd = Math.ceil((cursorS + air0 / usable) / grid - 1e-9) * grid;
+  let upEnd = Math.ceil((cursorS + base.air0 / usable) / grid - 1e-9) * grid;
   if (upEnd <= cursorS) upEnd += grid;
   const upSlot = upEnd - cursorS;
   const downSlot = upSlot - grid;
-  const trimNeeded = air0 - downSlot * usable;
-  const extendFill = upSlot * usable - air0;
-  const canTrim = cfg.strategy !== 'extend' && downSlot > 0 && trimNeeded > 0
-    && trimNeeded <= cfg.maxTrimMinutes * 60 + 1e-6
-    && trimNeeded <= (creditsMax - forced) + compressMax + 1e-6;
+  const trimNeeded = base.air0 - downSlot * usable;
+  const extendFill = upSlot * usable - base.air0;
+  // Shortening works through the format's order: cut pieces (whole), squeeze the credits, speed up the
+  // program, until the program fits the shorter slot.
+  const shorten = () => {
+    const cuts = always.slice();
+    let st = base;
+    let fromCredits = 0;
+    let compress = 0;
+    const needOf = () => st.air0 - downSlot * usable - fromCredits - compress;
+    for (const item of String(cfg.cutOrder || FIT_DEFAULTS.cutOrder).split(',')) {
+      const need = needOf();
+      if (need <= 0) break;
+      if (item === 'credits' && !creditsCut) {
+        fromCredits += Math.min(need, st.creditsMax - st.forced - fromCredits);
+      } else if (item === 'speed') {
+        compress += need <= st.compressMax - compress + 1e-6 ? need : st.compressMax - compress;
+      } else {
+        const kinds = item === 'cards' ? ['cards', 'post'] : [item];
+        optional.filter((p) => kinds.includes(p.kind) && !cuts.includes(p)).forEach((p) => {
+          if (needOf() <= 0) return;
+          cuts.push(p);
+          st = state(cuts);
+          fromCredits = Math.min(fromCredits, Math.max(0, st.creditsMax - st.forced));
+          compress = Math.min(compress, st.compressMax);
+        });
+      }
+    }
+    return { cuts, st, fromCredits, compress, ok: needOf() <= 1e-6 };
+  };
+  const short = cfg.strategy !== 'extend' && downSlot > 0 && trimNeeded > 0 && trimNeeded <= cfg.maxTrimMinutes * 60 + 1e-6 ? shorten() : null;
+  const canTrim = !!(short && short.ok);
   // 'auto' shortens only when that changes the program less than extending
   // would; 'trim' shortens whenever the caps allow it.
   const trim = canTrim && (cfg.strategy === 'trim' || trimNeeded < extendFill);
 
+  const cuts = trim ? short.cuts : always;
+  const st = trim ? short.st : base;
+  const { bodyKept, leadKept, creditsMax, forced, compressMax } = st;
   let creditsSave = forced;
   let compressSave = 0;
   let slot = upSlot;
   if (trim) {
     slot = downSlot;
-    const fromCredits = Math.min(trimNeeded, creditsMax - forced);
-    creditsSave += fromCredits;
-    compressSave = Math.max(0, trimNeeded - fromCredits);
+    creditsSave += short.fromCredits;
+    compressSave = short.compress;
   }
-  let rateCredits = creditsSave > 0 ? leadUsed / (leadUsed - creditsSave) : 1;
-  let rateBody = compressSave > 0 ? body / (body - compressSave) : 1;
-  let airS = body / rateBody + leadUsed / rateCredits;
+  let rateCredits = creditsSave > 0 ? leadKept / (leadKept - creditsSave) : 1;
+  let rateBody = compressSave > 0 ? bodyKept / (bodyKept - compressSave) : 1;
+  let airS = bodyKept / rateBody + leadKept / rateCredits;
   let breakTotal = Math.max(0, slot - airS);
 
   // Break layout. 'spread' puts n-1 breaks inside the program at even points
@@ -415,7 +503,16 @@ export function planFit(file, cursorS, isLast, cfg, reach = null) {
   const acts = actBreaksOf(file, body);
   if (acts && cfg.breakPlacement === 'spread') n = Math.max(1, Math.min(acts.length + 1, Math.floor(breakTotal / MIN_SPREAD_BREAK_S)));
   const breakLen = Math.floor(breakTotal / n);
-  const points = acts && cfg.breakPlacement === 'spread' ? acts.slice(0, n - 1) : spreadBreakPoints(file, body, n, cfg.snapWindowMs, (cfg.coldOpenMinutes || 0) * 60);
+  let points = acts && cfg.breakPlacement === 'spread' ? acts.slice(0, n - 1) : spreadBreakPoints(file, body, n, cfg.snapWindowMs, (cfg.coldOpenMinutes || 0) * 60);
+  // A break never falls inside what was cut (it moves to the cut's end) or inside the tag (it moves to
+  // the tag's start, so the tag airs whole); two that land together are one.
+  if (cuts.length || tag) {
+    points = points.map((at) => {
+      const inCut = cuts.find((p) => at > p.from && at < p.to);
+      if (inCut) return inCut.to;
+      return tag && at > tag.startS && at < tag.endS ? tag.startS : at;
+    }).filter((at, i, list) => at > 0 && at < body && (i === 0 || at > list[i - 1] + 1));
+  }
   // A format's breaks are its shares of the break time (cycled over a longer slot); the last one takes
   // what's left, as before.
   const shareTotal = shares ? Array.from({ length: n }, (_, i) => shares[i % shares.length]).reduce((a, b) => a + b, 0) : 0;
@@ -423,7 +520,7 @@ export function planFit(file, cursorS, isLast, cfg, reach = null) {
   if (reach && reach.length && cfg.solveBreaks && breakTotal > 0) {
     // The last break also carries a format's station ID, so it is sized with each ID length added.
     const idMs = cfg.stationIdBreak === 'last' && Array.isArray(reach.idMs) ? reach.idMs : null;
-    const lastReach = idMs && idMs.length ? [...new Set(reach.flatMap((r) => idMs.map((d) => r + d)))].sort((a, b) => a - b) : null;
+    const lastReach = idMs && idMs.length ? [...new Set(reach.flatMap((r) => idMs.map((dd) => r + dd)))].sort((a, b) => a - b) : null;
     const lastLen = breakTotal - breakLens.reduce((a, b) => a + b, 0);
     const sized = sizeBreaksToPool([...breakLens, lastLen], reach, {
       creditsUp: creditsAbsorbs(file, cfg, leadUsed) ? creditsMax - creditsSave : 0,
@@ -434,9 +531,9 @@ export function planFit(file, cursorS, isLast, cfg, reach = null) {
     if (sized) {
       creditsSave += sized.credits;
       compressSave += sized.compress;
-      rateCredits = creditsSave > 0 ? leadUsed / (leadUsed - creditsSave) : 1;
-      rateBody = compressSave > 0 ? body / (body - compressSave) : 1;
-      airS = body / rateBody + leadUsed / rateCredits;
+      rateCredits = creditsSave > 0 ? leadKept / (leadKept - creditsSave) : 1;
+      rateBody = compressSave > 0 ? bodyKept / (bodyKept - compressSave) : 1;
+      airS = bodyKept / rateBody + leadKept / rateCredits;
       breakTotal = Math.max(0, slot - airS);
       breakLens = sized.lengths.slice(0, points.length);
     }
@@ -444,11 +541,21 @@ export function planFit(file, cursorS, isLast, cfg, reach = null) {
   const segments = [];
   let air = 0;
   let content = 0;
-  const pushContent = (toContent, rate) => {
+  // Program from `content` up to `toContent`, skipping what was cut.
+  const pushContent = (toContent, rate, kind = 'content') => {
     if (toContent <= content) return;
-    const len = (toContent - content) / rate;
-    segments.push({ kind: 'content', airStart: air, airEnd: air + len, contentStart: content, rate });
-    air += len;
+    const emit = (to) => {
+      if (to <= content) return;
+      const len = (to - content) / rate;
+      segments.push({ kind, airStart: air, airEnd: air + len, contentStart: content, rate });
+      air += len;
+      content = to;
+    };
+    cuts.filter((p) => p.to > content && p.from < toContent).sort((a, b) => a.from - b.from).forEach((p) => {
+      emit(Math.min(p.from, toContent));
+      content = Math.max(content, Math.min(p.to, toContent));
+    });
+    emit(toContent);
     content = toContent;
   };
   // The kids' ad limit (a format's adLimitMinutesPerHour): the share of each break that may be ads.
@@ -473,27 +580,34 @@ export function planFit(file, cursorS, isLast, cfg, reach = null) {
   });
   pushContent(body, rateBody);
   if (leadUsed > 0) {
-    const creditsSeg = { kind: 'credits', airStart: air, airEnd: air + leadUsed / rateCredits, contentStart: content, rate: rateCredits };
-    segments.push(creditsSeg);
-    air = creditsSeg.airEnd;
-    content = d;
+    if (cuts.length) pushContent(d, rateCredits, 'credits');
+    else {
+      const creditsSeg = { kind: 'credits', airStart: air, airEnd: air + leadUsed / rateCredits, contentStart: content, rate: rateCredits };
+      segments.push(creditsSeg);
+      air = creditsSeg.airEnd;
+      content = d;
+    }
   }
   // The last break takes whatever is left, so the segments end exactly on the slot.
   pushBreak(slot - air, points.length, true);
 
-  return {
+  const cutS = cuts.length ? cutIn(cuts, 0, d) : 0;
+  const plan = {
     slotS: slot,
     contentS: d,
     airS,
     mode: trim ? 'trim' : 'extend',
-    trimmed: trim,
-    savedS: creditsSave + compressSave,
+    trimmed: trim || cutS > 0,
+    savedS: cutS ? creditsSave + compressSave + cutS : creditsSave + compressSave,
     rateBody,
     rateCredits,
     creditsAtS: leadUsed > 0 ? body : null,
     breakS: breakTotal,
     segments,
   };
+  // What was cut, in seconds of the file (only when something was).
+  if (cuts.length) plan.cuts = cuts.map((p) => ({ kind: p.kind, from: p.from, to: p.to })).sort((a, b) => a.from - b.from);
+  return plan;
 }
 
 /**

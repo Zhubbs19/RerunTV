@@ -420,7 +420,7 @@ const SETTING_LABELS = {
   tagTaxonomy: 'tag taxonomy', airChecks: 'air checks', ticker: 'ticker', pluginSettingsMeta: 'plugin settings versions',
   pcPower: 'PC power', deskSetup: 'setup on the desk', programFit: 'fit to time slots', pluginProcesses: 'plug-in start-up',
   playback: 'playback', signOnCard: 'welcome-back card', audioLevelerTarget: 'leveler loudness', remote: 'remote buttons',
-  onDemand: 'On Demand',
+  onDemand: 'On Demand', analysis: 'content analysis',
 };
 const SETTINGS_SECTIONS = new Set(Object.keys(SETTING_LABELS));
 
@@ -1159,7 +1159,8 @@ export function unregisterPluginCommands(pluginId) {
 // the tags mirrored from them) is one command. null clears a field.
 const FILE_FIELDS = {
   title: 'title', tags: 'tags', description: 'description', facets: 'facets', rating: 'rating', series: 'series', poster: 'poster', breakMarks: 'act breaks', creditsFound: 'credits start',
-  advisory: 'advisory', advisoryCues: 'scene cues', creditsLeadS: 'credits lead', actBreaks: 'act breaks', creditsSqueezeBgImage: 'credits backdrop',
+  advisory: 'advisory', advisoryCues: 'scene cues', creditsLeadS: 'credits lead', actBreaks: 'act breaks',
+  chapters: 'chapters', contentEndS: 'content end', contentMarks: 'content marks', creditsSqueezeBgImage: 'credits backdrop',
   hasCC: 'CC', hasSAP: 'SAP', hasStereo: 'stereo',
 };
 

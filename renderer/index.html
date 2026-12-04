@@ -389,6 +389,21 @@
               <div class="setting-row-control"><button type="button" id="commercials-find-fades-btn" class="btn">FIND FADES</button></div>
               <p class="setting-row-help" id="commercials-find-fades-status">Reads each show on channels that break inside shows or speed up their end credits, for its fades to black and where its credits start: about half a minute per episode, a few minutes per film. You can stop and pick up later.</p>
             </div>
+            <div class="setting-row" data-setting="analysis-match-series" data-synonyms="analyse analyze intro skip title sequence theme recap credits detect series match fingerprint">
+              <label class="setting-row-label" for="analysis-match-series">Find intros and credits by comparing a series’ episodes</label>
+              <div class="setting-row-control"><input type="checkbox" id="analysis-match-series"></div>
+              <p class="setting-row-help">While finding fades, also compares the sound of each episode with the others in its series or folder, to find the title sequence, a recap, the end credits and trailing cards. A few seconds per episode, once.</p>
+            </div>
+            <div class="setting-row" data-setting="analysis-text-credits" data-synonyms="analyse analyze rolling credits text on screen scroll">
+              <label class="setting-row-label" for="analysis-text-credits">Look for credits over picture</label>
+              <div class="setting-row-control"><input type="checkbox" id="analysis-text-credits"></div>
+              <p class="setting-row-help">Also looks for a credits roll in the last minutes of each file. Weaker than comparing a series; what it finds waits in LIBRARY › REVIEW.</p>
+            </div>
+            <div class="setting-row" data-setting="analysis-review-below" data-synonyms="analyse analyze review confidence check marks">
+              <label class="setting-row-label" for="analysis-review-below">Ask me to check marks</label>
+              <div class="setting-row-control"><select id="analysis-review-below"><option value="low">When they are uncertain</option><option value="medium">Unless they are certain</option><option value="never">Never</option></select></div>
+              <p class="setting-row-help">Marks found with less certainty than this wait in LIBRARY › REVIEW to be accepted, moved or rejected.</p>
+            </div>
           </div>
         </div>
         <div class="panel span-full" data-card="which-ads">
@@ -523,6 +538,10 @@
         <div class="panel span-full" data-card="fitted-breaks">
           <div class="panel-toggle">BREAKS IN FITTED SLOTS</div>
           <div class="panel-body setting-rows" id="program-fit-breaks-rows"></div>
+        </div>
+        <div class="panel span-full" data-card="cuts">
+          <div class="panel-toggle">CUTTING TO FIT</div>
+          <div class="panel-body setting-rows" id="program-fit-cuts-rows"></div>
         </div>
         <div class="panel span-full" data-card="disclaimer">
           <div class="panel-toggle">DISCLAIMER CARD</div>
@@ -797,6 +816,11 @@
           <div class="panel-toggle">TAG SUGGESTIONS</div>
           <span class="panel-status">Grouped by series or folder, so one decision covers a whole show. Accepting changes the catalogue only; what airs changes when a smart channel is rebuilt.</span>
           <div id="library-review-tags-root" class="library-root"></div>
+        </div>
+        <div class="panel span-full">
+          <div class="panel-toggle">MARKS TO CHECK</div>
+          <span class="panel-status">Parts of episodes that analysis found but isn’t sure of: the recap, title sequence, end credits, trailing cards and tag. Accept one, move it, or reject it; a checked mark is never changed by the next analysis.</span>
+          <div id="library-review-marks-root" class="library-root"></div>
         </div>
         </div>
         </div>

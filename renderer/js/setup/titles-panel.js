@@ -16,7 +16,7 @@ import { confirmDialog, alertDialog, promptDialog } from './dialogs.js';
 import { beginTask } from './tasks.js';
 import { describeFilled, fileFieldsFromLocal, localMetadataPrefs, localPathOf, readLocalMetadata } from '../library/local-metadata.js';
 import { shareFileFields } from '../library/file-copies.js';
-import { findFades } from '../library/break-marks.js';
+import { findFades, matchSeriesMarks } from '../library/break-marks.js';
 import { fileAtOrder, folderFileOrder, naturalFileOrder, seededFileOrder } from '../playback/order.js';
 
 /**
@@ -838,14 +838,20 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
     let result;
     try {
       result = await findFades(S.config, files, { onProgress: (i, total) => task.update(`FINDING ACT BREAKS ${i + 1} / ${total}…`) });
+      // Then the intros and credits, by comparing each selected file with the rest of its series.
+      if (!result.unavailable && !(S.config.analysis && S.config.analysis.matchSeries === false)) {
+        result.series = await matchSeriesMarks(S.config, files, { onProgress: (i, total) => task.update(`COMPARING EPISODES ${i + 1} / ${total}…`) });
+      }
     } finally {
       task.end();
       bulkFadesBtn.disabled = false;
     }
-    if (result.checked) commitConfigPatch('Find act breaks', { delay: 100 });
+    if (result.checked || (result.series && result.series.episodes)) commitConfigPatch('Find act breaks', { delay: 100 });
     if (result.unavailable) { alertDialog('ffmpeg wasn’t found, so act breaks can’t be found (SYSTEM › ffmpeg).'); return; }
     const snapOff = !(S.config.commercials && S.config.commercials.snapToFades);
-    alertDialog(`Checked ${result.checked} of ${files.length} file${files.length === 1 ? '' : 's'}; ${result.withFades} had fades to line breaks up with, and the end credits were found in ${result.withCredits}.${snapOff ? ' Turn on BREAKS › AD BREAKS › Line up mid-show breaks with fades to use the fades.' : ''}`);
+    const series = result.series && result.series.episodes
+      ? ` Comparing episodes found the title sequence in ${result.series.withIntro} and the credits in ${result.series.withCredits}; uncertain ones wait in LIBRARY › REVIEW.` : '';
+    alertDialog(`Checked ${result.checked} of ${files.length} file${files.length === 1 ? '' : 's'}; ${result.withFades} had fades to line breaks up with, and the end credits were found in ${result.withCredits}.${series}${snapOff ? ' Turn on BREAKS › AD BREAKS › Line up mid-show breaks with fades to use the fades.' : ''}`);
     renderRows(search.value);
   });
 

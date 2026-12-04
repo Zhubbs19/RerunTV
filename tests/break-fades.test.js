@@ -174,9 +174,11 @@ test('FIND FADES picks files missing fades or credits, on breaking or credits-sp
     { path: 'C:/a.mp4' },
     { path: 'C:/b.mp4', breakMarks: [] },
     { path: 'C:/c.mp4', breakMarks: [], creditsFound: null },
+    { path: 'C:/d.mp4', breakMarks: [], creditsFound: null, contentEndS: null, chapters: [] },
     { path: 'mediasource:x:1' },
   ];
-  assert.deepEqual(marks.filesNeedingMarks([{ files }]).map((f) => f.path), ['C:/a.mp4', 'C:/b.mp4'], 'b was read before credits were looked for');
+  assert.deepEqual(marks.filesNeedingMarks([{ files }]).map((f) => f.path), ['C:/a.mp4', 'C:/b.mp4', 'C:/c.mp4'],
+    'b was read before credits were looked for; c before its chapters and content end were');
   assert.equal(marks.speedsUpCredits({ creditsSpeedup: { enabled: true } }), true);
   assert.equal(marks.speedsUpCredits({ creditsSpeedup: { enabled: false } }), false);
   assert.equal(marks.speedsUpCredits({}), false);

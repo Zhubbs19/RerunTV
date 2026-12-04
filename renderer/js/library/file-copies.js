@@ -12,9 +12,9 @@
 // Details that describe the media itself rather than its place in a playlist.
 // Facts about the media itself — a catalogue match, the fades found in it —
 // so every copy takes them.
-const MATCH_FIELDS = new Set(['tmdb', 'tvmaze', 'breakMarks', 'creditsFound']);
+const MATCH_FIELDS = new Set(['tmdb', 'tvmaze', 'breakMarks', 'creditsFound', 'contentMarks', 'contentEndS', 'chapters']);
 
-export const SHARED_FILE_FIELDS = ['title', 'description', 'rating', 'tmdb', 'tvmaze', 'series', 'poster', 'breakMarks', 'creditsFound'];
+export const SHARED_FILE_FIELDS = ['title', 'description', 'rating', 'tmdb', 'tvmaze', 'series', 'poster', 'breakMarks', 'creditsFound', 'contentMarks', 'contentEndS', 'chapters'];
 
 /**
  * Tells whether a field holds something: not null, not blank, not an empty array or object.

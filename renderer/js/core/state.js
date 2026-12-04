@@ -165,6 +165,8 @@ export const S = {
   // Pending timer for a fitted program's next playback-rate change (its
   // credits starting) — playback/core.js's scheduleFitRate.
   fitRateTimer: null,
+  // The next seek over a part a fitted plan cut (core/fit.js `plan.cuts`, playback/core.js scheduleFitCuts).
+  fitCutTimer: null,
   blockBoundaryTimer: null,
   broadcastHoursTimer: null,
   breakTimer: null,

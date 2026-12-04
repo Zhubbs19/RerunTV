@@ -405,6 +405,62 @@ only when the credits are on black. Results are cached per file.
    (a credits roll) in the last minutes, read from a tiny scaled copy, as a weaker fallback.
 5. **The tag**: the stretch between the last act break and the credits start, kept as a whole.
 
+**Built so far (2026-12-03, phase 2a):**
+- **Chapters.** `parseChapters` reads them from the header ffmpeg prints, a short read. Named ones
+  mean something (`chapterRoles`): an intro chapter's end, a credits chapter's start (which beats the
+  black-frame guess as `creditsFound`, `source: 'chapters'`), and the boundaries in between, which
+  become strong break marks, replacing a fade within 15 s.
+- **Content end.** `findContentEnd` takes the last non-black frame of the credits pass the app already
+  runs, so it costs nothing extra. A fitted slot ends where the program does: `contentEndOf` and
+  `program-fit-trimTail`, on by default. The credits lead is counted without the trimmed tail.
+- **Files already analysed** get only these two short reads, never the full pass again.
+- **Marks** (`core/content-marks.js`): a file's parts are saved as `contentMarks` (`recap`, `intro`,
+  `credits`, `postCredits`, `cards`, `tag`), each `{ startS, endS, source, confidence }`. `mergeMarks`
+  applies the priority below; a hand mark (accepted, moved or rejected in REVIEW) never changes.
+  Named chapters give recap, intro and credits marks.
+- **Matching across a series** (`main/media/fingerprint.js`): ffmpeg decodes the sound at 5 kHz mono;
+  every 0.1 s, 16 bands over a 0.2 s window become 15 bits (Haitsma-Kalker), with near-silent frames
+  masked. Equal codes vote for an offset between two episodes, and the best offsets are checked frame
+  by frame (under 5 of 15 bits differing, averaged over 2 s; gaps up to 4 s joined). Each episode is
+  compared with two neighbours on each side in episode order. Shared near both starts is the title
+  sequence, near both ends the credits, a separate short stretch at the very end the trailing cards
+  (always after the credits), and clips in the first two and a half minutes that sit in another
+  episode's middle a recap. A stretch after the credits that differs per episode is marked as a scene
+  after the credits at confidence 0.4, so it always goes to REVIEW. Confidence comes from how many
+  partners agree (three 0.95, two 0.85, one of one 0.6, one of several 0.45). A copy of the same
+  episode is ignored. Fingerprints are cached in `rerun.db` (`cacheTable` 'fingerprint', by path, size
+  and modified time); one decode at a time at below-normal priority, about a second per half-hour
+  episode; matching yields between pairs, about 40 ms for six episodes. Library calls `fingerprintFile`
+  and `matchSeries` (host-only). Series are grouped by `series.name` and season, else by folder
+  (`seriesGroups`). It runs after FIND FADES and FIND ACT BREAKS while
+  `analysis-match-series` is on. A series-matched credits start becomes `creditsFound`
+  (`source: 'series'`), beating the black-frame one.
+- **Credits over picture** (`findRollingCredits`, opt-in `analysis-text-credits`): a steady upward
+  roll of sharp-edged frames for at least 20 s in a 96x54 grey copy of the tail, at confidence 0.45 or
+  less, so it goes to REVIEW. Used only when no stronger credits mark exists.
+- **The tag** (`findTag`): from the last act break (hand-set, else a chapter boundary or a fade of
+  strength 0.5 or more in the program's second half) to the credits start, 10 s to 5 min. The fit never
+  cuts it, never speeds it up with the credits, and moves a break that would fall inside it to its start.
+- **REVIEW** (LIBRARY › REVIEW › MARKS TO CHECK, `setup/mark-review.js`): marks below
+  `analysis-review-below` (low 0.5, medium 0.75, or never), one row per file and mark, with PREVIEW (a
+  small player over the mark), ACCEPT, MOVE (typed times) and REJECT.
+- **Cut settings** (BREAKS › FIT TO TIME SLOTS › CUTTING TO FIT, channel and block overrides; blocks
+  stand in for dayparts): `cutWhen` (only when the slot needs time / every time), `cutRecap`,
+  `cutTitles` (keep / shorten to `titlesKeepSeconds` / cut to the 3 s title card), `cutCredits` (as set /
+  run / cut to the 5 s last card), `cutPostCredits`, `cutCards` (cut by default), and `cutOrder`, one of
+  four orders. `planFit` cuts whole pieces in that order, then squeezes the credits and speeds up the
+  program. Cuts are skipped in the plan's segments (`plan.cuts`). Playback seeks over each one
+  (`scheduleFitCuts`). With no marks, plans are unchanged (golden checks identical).
+- **Not yet:**
+  - trailing logo cards found by picture hashes;
+  - snapping a recap's end to a cut;
+  - credits over picture without a roll;
+  - a LIBRARY › ANALYSE background queue and `analyse-new-files`;
+  - matching in a utility process (it runs in the main process, yielding between pairs);
+  - a reorderable cut-order list (four fixed orders for now);
+  - formats that set cut settings;
+  - a scrub bar in REVIEW (it has a small player).
+
 **Which source wins**, per mark: what you set by hand (TITLES details) > an NFO or sidecar file >
 chapters > matching across the series > the black-frame and text passes. Each mark keeps its source and
 a confidence. Low-confidence marks show in LIBRARY › REVIEW (doc 07) for you to accept, move or reject,

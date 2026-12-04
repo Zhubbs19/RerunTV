@@ -1123,6 +1123,7 @@ export function powerOff({ reason = 'user' } = {}) {
   triviaCardEl.classList.add('hidden');
   fitSlotCardEl.classList.add('hidden');
   clearTimeout(S.fitRateTimer);
+  clearTimeout(S.fitCutTimer);
   hideStationId();
   crtToggleFlash.classList.remove('show');
   cancelUpNextBar();

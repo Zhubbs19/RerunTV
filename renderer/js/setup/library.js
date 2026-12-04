@@ -30,6 +30,7 @@ import { ORDER_POLICIES, buildWhere, describeWhere, formFromWhere, planChannelFi
 import { airingDiffIgnoringPaths, applyRootMoveInPlace, planRootMove } from '../library/root-move.js';
 import { scheduleClockFor } from '../library/sync.js';
 import { renderPresetsPanel } from './presets.js';
+import { renderMarkReview } from './mark-review.js';
 
 const DAY_MS = 24 * 3600 * 1000;
 // Days of schedule previewed before a smart-channel rebuild.
@@ -1244,6 +1245,7 @@ function renderAll() {
   renderCatalogue();
   renderScanReview();
   renderReviewTags();
+  renderMarkReview();
   renderSmart();
 }
 

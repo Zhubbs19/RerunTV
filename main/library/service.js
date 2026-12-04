@@ -18,11 +18,15 @@ const identity = require('./identity');
 const { planMigration, finalizeMigration } = require('./migrate');
 const { createLocalMetadataReader } = require('./local-metadata');
 const { createBreakDetectService } = require('../media/breakdetect');
+const { createFingerprintService } = require('../media/fingerprint');
+const { cacheTable } = require('../util/db');
 
 // One readLocalMetadata call reads at most this many files. The caller sends a
 // folder's worth at a time, which is also what the reader's "a title shared
 // by several files is a collection name" rule needs to see.
 const MAX_METADATA_REFS = 500;
+// Most episodes matched against each other in one call (a long series is matched by season).
+const MAX_SERIES_MATCH = 400;
 
 // A scan walks a whole root before it reads anything, and stops early rather
 // than reading an unexpectedly enormous tree. A root is normally one show or
@@ -111,6 +115,7 @@ async function walkLocalAsync(root, extensions, maxFiles) {
  * @param {number} [opts.maxScanFiles=DEFAULT_MAX_SCAN_FILES] Default file cap per scan.
  * @param {?object} [opts.metadataReader=null] Local metadata reader override (tests).
  * @param {?object} [opts.breakDetector=null] Break detection service override (tests).
+ * @param {?object} [opts.fingerprinter=null] Fingerprint service override (tests).
  * @returns {object} `{ call, api, store, REMOTE_METHODS }`.
  */
 function createLibraryService({
@@ -123,11 +128,16 @@ function createLibraryService({
   maxScanFiles = DEFAULT_MAX_SCAN_FILES,
   metadataReader = null,
   breakDetector = null,
+  fingerprinter = null,
 }) {
   const store = createLibraryStore({ dir, dbDir, now });
   const localMetadata = metadataReader || createLocalMetadataReader({ dir, getFfmpegPath, now });
   const breakDetect = breakDetector || createBreakDetectService({ dir, getFfmpegPath, now });
+  // Audio fingerprints for matching a series' episodes (docs/design/20 C11), cached in rerun.db.
+  const prints = fingerprinter || createFingerprintService({ cache: cacheTable(dbDir, 'fingerprint', { maxEntries: 20000 }), getFfmpegPath });
   const scanLogPath = path.join(dir, 'last-scan.json');
+  const isLocalVideo = (ref) => typeof ref === 'string' && path.isAbsolute(ref) && !ref.startsWith('mediasource:')
+    && videoExtensions.has(path.extname(ref).toLowerCase());
   let lastScanReports = {};
   try { lastScanReports = JSON.parse(fs.readFileSync(scanLogPath, 'utf-8')); } catch (e) { lastScanReports = {}; }
   let scanning = null;
@@ -404,13 +414,29 @@ function createLibraryService({
     // missing or the file can't be read. One file per call, because a pass
     // decodes the whole file (20-50 s for an episode); the caller loops and
     // shows progress. Host-only, like every call that reads arbitrary paths.
-    async detectBreakMarks({ ref }) {
-      if (typeof ref !== 'string' || !path.isAbsolute(ref) || ref.startsWith('mediasource:') || !videoExtensions.has(path.extname(ref).toLowerCase())) {
-        throw new Error('A local video file is required.');
-      }
+    async detectBreakMarks({ ref, textCredits = false }) {
+      if (!isLocalVideo(ref)) throw new Error('A local video file is required.');
       if (!breakDetect.available()) return { marks: null, available: false };
-      const result = await breakDetect.detect(ref);
+      const result = await breakDetect.detect(ref, { textCredits: !!textCredits });
       return result ? { ...result, available: true } : { marks: null, available: true };
+    },
+
+    // An audio fingerprint of one local media file, for matching a series (main/media/fingerprint.js):
+    // decoded once and cached; { duration, cached, none } or { available: false } without ffmpeg.
+    async fingerprintFile({ ref }) {
+      if (!isLocalVideo(ref)) throw new Error('A local video file is required.');
+      if (!prints.available()) return { available: false };
+      const result = await prints.fingerprint(ref);
+      return { available: true, ...(result || { none: true }) };
+    },
+
+    // Matches the episodes of one series (in episode order, fingerprinted first) against each other:
+    // { results: { [ref]: { marks, partners } }, missing }. Host-only, like the reads above.
+    async matchSeries({ entries }) {
+      if (!Array.isArray(entries) || entries.length > MAX_SERIES_MATCH) throw new Error(`Match at most ${MAX_SERIES_MATCH} episodes at a time.`);
+      const list = entries.filter((e) => e && isLocalVideo(e.ref))
+        .map((e) => ({ ref: e.ref, contentEndS: Number(e.contentEndS) > 0 ? Number(e.contentEndS) : null }));
+      return prints.matchSeries(list);
     },
 
     // Applies a root move the renderer planned and previewed (root-move.js).

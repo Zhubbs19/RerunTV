@@ -5864,6 +5864,11 @@ html[data-theme][data-theme] #setup-screen .channel-row .btn.fix-btn:hover { col
 /* ---------- setup › LIBRARY: catalogue, review, smart channels (docs/design/07) ---------- */
 .library-root { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .library-actions, .library-row-actions, .library-stats { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+/* LIBRARY › REVIEW › MARKS TO CHECK (setup/mark-review.js). */
+.mark-review-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.12)); }
+.mark-review-head { margin-bottom: var(--space-1); }
+.mark-review-time { width: 6em; }
+.mark-review-video { width: 320px; max-width: 100%; margin-top: var(--space-2); background: #000; }
 .library-row-actions { justify-content: flex-end; }
 .library-note { margin: 0; }
 /* Tone is a marker, not text colour: the words stay at body contrast in every theme. */

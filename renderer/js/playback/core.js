@@ -88,6 +88,32 @@ function unplayableRetries() {
 }
 
 /**
+ * Jumps over what a fitted plan cut (core/fit.js `plan.cuts`: a recap, part of the title sequence,
+ * trailing cards): a timer at the next place two program segments don't follow on in the file, which
+ * seeks to where the schedule says the program is and arms the next one. Nothing for a plan without cuts.
+ * @param {object} ch The channel airing.
+ * @param {object} pos The live position of the fitted file.
+ */
+function scheduleFitCuts(ch, pos) {
+  clearTimeout(S.fitCutTimer);
+  const plan = pos && pos.file && pos.file.fit;
+  if (!plan || !plan.cuts || !plan.cuts.length) return;
+  const segs = plan.segments;
+  const jump = segs.find((seg, i) => i > 0 && seg.kind !== 'break' && segs[i - 1].kind !== 'break' && seg.airStart > pos.offset + 0.05
+    && Math.abs(segs[i - 1].contentStart + (segs[i - 1].airEnd - segs[i - 1].airStart) * segs[i - 1].rate - seg.contentStart) > 0.5);
+  if (!jump) return;
+  const path = pos.file.path;
+  S.fitCutTimer = setTimeout(() => {
+    if (S.currentNumber !== ch.number || !S.isPoweredOn || S.activeBreakKey || S.scrubPending || S.shuttleDir) return;
+    const fresh = computeLiveContentPosition(ch);
+    if (!fresh || !fresh.file || fresh.file.path !== path) return;
+    player.currentTime = seekOffsetOf(fresh);
+    player.playbackRate = playbackRateOf(fresh);
+    scheduleFitCuts(ch, fresh);
+  }, Math.max(0, (jump.airStart - pos.offset) * 1000 + 20));
+}
+
+/**
  * Resolves where live content on a channel should be right now, resetting the break lag on a source change.
  *
  * Same shape as computeLivePosition, but content playback lags real time by
@@ -937,6 +963,7 @@ export async function playChannelLive(ch, opts) {
     scheduleUpNextBar(ch, freshPos || pos);
     if (livePos.file.fit) scheduleFitCredits(ch, livePos);
     else scheduleCreditsSpeedup(ch, livePos);
+    scheduleFitCuts(ch, livePos);
   };
   S.metaHandler = onMeta;
   player.addEventListener('loadedmetadata', onMeta);
@@ -1242,6 +1269,7 @@ export async function tuneToChannel(number, opts) {
   if (localAvailCardEl) localAvailCardEl.classList.add('hidden');
   if (fitSlotCardEl) fitSlotCardEl.classList.add('hidden');
   clearTimeout(S.fitRateTimer);
+  clearTimeout(S.fitCutTimer);
   hideStationId();
   crtToggleFlash.classList.remove('show');
   // Every start-of-program corner card flashes for 16 s on a timer; tuning away must drop them too, or the

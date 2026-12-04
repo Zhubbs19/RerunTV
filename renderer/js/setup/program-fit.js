@@ -30,7 +30,7 @@ const FIT_FIELDS = SETTINGS.filter((entry) => entry.fit).map((entry) => ({
 }));
 
 // Where a box-wide fit row goes: its card's rows (docs/design/18 §3.1), else the first card.
-const FIT_CARD_HOSTS = { 'fitted-breaks': 'program-fit-breaks-rows', disclaimer: 'program-fit-disclaimer-rows' };
+const FIT_CARD_HOSTS = { 'fitted-breaks': 'program-fit-breaks-rows', cuts: 'program-fit-cuts-rows', disclaimer: 'program-fit-disclaimer-rows' };
 /**
  * The rows container for a fit setting's card on the box-wide page.
  * @param {?string} card The setting's card id.
