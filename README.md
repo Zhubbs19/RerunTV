@@ -289,6 +289,16 @@ the guide also scrolls backward into the past.
 - **Fit to time slots** (opt-in, per channel or box-wide) — every program ends on the next
   half hour or hour: a long one is trimmed by its credits and a few percent of speed-up, within
   limits you set, and shows a formatted-for-television card; a short one gets breaks
+- **Formats** — slot types by era (sitcom, drama hour, movie, news, kids, talk, game show,
+  cable rerun) that lay out breaks, cold opens and station IDs the way stations did; breaks
+  are filled to the second from your ads, and each ad can say how often it airs
+- **Intros and credits by comparing episodes** — a series' shared title sequence, credits,
+  trailing logo cards and recaps are found by sound and picture, so a fitted slot can cut
+  the recap or shorten the theme; uncertain marks wait in LIBRARY › REVIEW
+- **LIBRARY › IMPORT and show memory** — one guided page sorts a folder into series, movies,
+  ads and bumpers, finds duplicates and missing episodes, fills the ad pool and suggests
+  channels; each show's sound is learned so its next files are recognised whatever they are
+  called, two-story files can air each story on its own, and watched folders add new episodes
 - **Interactive Show & Ad Flow Builder** — a timeline canvas for scripting exactly when
   interstitials fire around a piece of content, with its own simulator
 - **Air Check resolver console** — inspect source, schedule block, show position, break

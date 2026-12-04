@@ -20,6 +20,20 @@ export default function LibraryPage() {
       </section>
 
       <section>
+        <h2>Import a folder in one go</h2>
+        <p><span className="menu-path">Import</span> adds a folder or a drive on one guided page. It sorts what it finds into series, movies, music videos, shorts, commercials, bumpers, station IDs and promos; lists what needs tidying (duplicates, episodes in parts, missing episodes, extras); fills the ad pool; and suggests channels. Nothing airs until you apply it, in one undo step, and importing the same folder again offers only what's new.</p>
+        <ul>
+          <li>Half-hour files that hold two stories can air each story on its own, as parts of the file. Nothing is re-encoded.</li>
+          <li>Imported folders are watched for new files.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Show memory</h2>
+        <p>Each series you import is learned by its sound: its theme, its credits music and every episode. Its next files are recognised whatever they are called, even a copy of an episode you already have, and a new episode can join its show's channel by itself, reading NEW EPISODE on its first airing. A show's memory can be exported to another box; it never includes your files.</p>
+      </section>
+
+      <section>
         <h2>Review: tags a show at a time</h2>
         <p>Review suggests tags such as era, genre, mood or rating, grouped by series or folder, so one decision covers a whole show. It can read your <a href={featureHref('program-details')}><code>.nfo</code> files and tags</a> first, so its suggestions use a show's real name. Accepting a suggestion changes only the catalogue; what airs doesn't change until you rebuild a smart channel.</p>
       </section>
@@ -59,7 +73,7 @@ export default function LibraryPage() {
       <section className="where">
         <h2>Where to find it</h2>
         <ul>
-          <li>Catalogue, Review, Smart channels, Presets and Sync: <span className="menu-path">Setup › Library</span>.</li>
+          <li>Catalogue, Import, Review, Smart channels, Presets and Sync: <span className="menu-path">Setup › Library</span>.</li>
           <li>Cutting a long recording into clips: the <a href={featureHref('splicer')}>Video Splicer</a>.</li>
         </ul>
       </section>

@@ -63,6 +63,21 @@ export default function BreaksPage() {
       </section>
 
       <section>
+        <h2>Formats: breaks laid out by era</h2>
+        <p>A format is a slot type the way a station laid out its half hour: a sitcom, drama hour, movie, news, kids', talk or game show slot, by era from the 1960s to the 2010s, or a cable rerun. It sets how long the program runs, how many breaks there are and how long each is, a cold open before the first one, the station ID after the program, and kids' bumpers and ad limits. Pick one for the box, a channel or a block, or copy one to make your own.</p>
+        <ul>
+          <li>Breaks are filled to the second: each one is sized to what your ads add up to exactly, and the end credits make up the rest.</li>
+          <li>Every ad can say how often it airs, for the whole box or one channel or block. On the TV, <span className="menu-path">Air more</span>, <span className="menu-path">Air less</span> and <span className="menu-path">Never here</span> set it for the ad on screen.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Intros, credits and cutting to fit</h2>
+        <p>Comparing a series' episodes finds what they share: the title sequence near the start, the credits and production logos near the end, and a recap made of clips from another episode. It also reads each file's chapters and where its program really ends. Anything it isn't sure of waits in <span className="menu-path">Setup › Library › Review</span>, with a player to accept, move or reject it.</p>
+        <p>A fitted slot can then cut the recap, shorten the theme, cut the credits to their last card or drop the logo cards, only when a program needs the time or every time, in the order you choose, the way syndicated reruns were edited. The scene after the last act is never cut.</p>
+      </section>
+
+      <section>
         <h2>Generated station IDs, bumpers and network promos</h2>
         <p>A channel with no station ID of its own in the pool gets one made for it at every station ID slot, from its name, number, call letters, city of license and logo. Choose how it looks under <span className="menu-path">Setup › Breaks › Station breaks</span>, with a live preview beside the settings, or start from a period look: <strong>Retro cable box</strong>, a converter's <strong>channel readout</strong>, a <strong>public-access character generator</strong> page, an <strong>'80s local station</strong>, a <strong>'90s cable network</strong>, <strong>neon late night</strong> or a <strong>modern network</strong> lower third.</p>
         <ul>
@@ -83,7 +98,7 @@ export default function BreaksPage() {
         <h2>Where to find it</h2>
         <ul>
           <li>How often breaks come, how long they run (a count, or about a length), a cap on ad minutes per hour, the first break no earlier than a few minutes in, where they go and which ads fill them: <span className="menu-path">Setup › Breaks › Ad breaks</span>. An ad can air only in a season (between two dates, or from a holiday) from its entry in the pool. Named break patterns: <span className="menu-path">Setup › Breaks › Presets</span>.</li>
-          <li>End credits, fitting to time slots, station breaks, flows and the pool: their own pages under <span className="menu-path">Setup › Breaks</span>.</li>
+          <li>End credits, fitting to time slots, formats, station breaks, flows and the pool: their own pages under <span className="menu-path">Setup › Breaks</span>.</li>
           <li>A channel's own values for any of these: the channel's <span className="menu-path">Breaks</span> page, with the same pages and cards. A schedule block's own: its <span className="menu-path">Settings</span> button.</li>
           <li>Which channels and blocks set their own values: the line under each Breaks page's title.</li>
           <li>On a remote: <span className="menu-path">Setup › Breaks</span> in the TV menu.</li>

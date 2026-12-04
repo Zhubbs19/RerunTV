@@ -45,7 +45,7 @@
     "slug": "library",
     "ch": "11",
     "title": "Media library",
-    "summary": "A catalogue of every file your channels use, tag suggestions grouped by series, smart channels built from a saved search, channel presets and opt-in folder sync. Nothing on your disk is moved or renamed."
+    "summary": "A catalogue of every file your channels use, a guided import that sorts a folder and suggests channels, show memory that recognises each series by its sound, smart channels, channel presets and folder sync. Nothing on your disk is moved or renamed."
   },
   {
     "slug": "program-details",

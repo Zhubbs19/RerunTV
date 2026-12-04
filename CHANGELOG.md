@@ -4,6 +4,16 @@ What changed in RerunTV, newest first. This is the list the app shows under HELP
 It is generated from `renderer/js/setup/help.js` by `node scripts/release-notes.js --changelog`, so edit it there.
 Each GitHub release lists the entries that are new since the release before it.
 
+## 2026-12-08
+
+- Formats: pick a slot type for the box, a channel or a block (BREAKS › FORMATS): sitcoms, dramas, movies, news, kids’ shows, talk and game shows by era, or a cable rerun. Each lays out its breaks the way stations did then: how long the program runs, how many breaks and how long each is, a cold open, the station ID after the program, and kids’ bumpers and ad limits. Copy one to make your own.
+- Breaks filled to the second: a fitted break is sized to what your ads add up to exactly, with the end credits making up the rest. Every ad can say how often it airs, for the whole box or one channel or block, and the I card’s AIR MORE, AIR LESS and NEVER HERE buttons set it for the ad on screen.
+- Intros and credits found by comparing a series’ episodes: FIND FADES now also finds each episode’s title sequence, end credits, trailing logo cards and recap, its chapters and where its program really ends. Fitted slots skip black at the end of a file. Marks it isn’t sure of wait in LIBRARY › REVIEW › MARKS TO CHECK, with a player and a scrub bar to accept, move or reject them.
+- Cutting to fit: a format or channel can cut the recap, shorten the title sequence, cut credits to their last card and drop trailing logo cards, when a program needs the time or every time, in the order you choose. The scene after the last act is never cut.
+- LIBRARY › IMPORT: point it at a folder and it sorts everything into series, movies, ads, bumpers and more, finds duplicates and missing episodes, fills the ad pool and suggests channels, all applied in one undo step. Two-story files can air each story on its own.
+- Show memory: each imported series is learned by its sound, so its next files are recognised whatever they are called, even a copy of an episode you already have. Imported folders are watched for new files, new episodes of a known show can join its channel by themselves, and a newly added episode reads NEW EPISODE on its first airing.
+- The first start after this update shows a note that your settings were updated for the new features; nothing you set changes.
+
 ## 2026-12-07
 
 - Generated station IDs: a channel with no station ID of its own in the pool gets one made for it, from its name, number, call letters and logo, in a style you pick (a lower third, a card, a full-screen ident, a retro cable-box page and more), with its own colours, wording, animation and jingle. Generated bump-ins and bump-outs ("We’ll be right back") and network promos for the channel can join its ad breaks too. Any channel or schedule block can have its own look.
