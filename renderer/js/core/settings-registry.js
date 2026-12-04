@@ -982,6 +982,19 @@ export const SETTINGS = [
     synonyms: 'detect scan analyze act breaks end credits',
   },
   {
+    id: 'analysis-new-files',
+    path: ['analysis', 'newFiles'],
+    label: 'Analyse new files in the background',
+    help: 'Reads every show on a channel that hasn’t been read yet, one at a time with a pause between, and compares each series once its episodes are read. A big library takes many hours.',
+    type: 'switch',
+    default: false,
+    home: 'programming/presets',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'analyse analyze background queue automatic fades credits intro scan overnight',
+    tv: { section: 'breaks', label: 'ANALYSE NEW FILES' },
+  },
+  {
     id: 'analysis-match-series',
     path: ['analysis', 'matchSeries'],
     label: 'Find intros and credits by comparing a series’ episodes',
@@ -3791,7 +3804,7 @@ const CARD_LISTS = {
   ],
   'programming/presets': [
     ['how-often', 'How often', ['commercials-interval', 'commercials-pod-min', 'commercials-pod-max', 'commercials-break-seconds', 'commercials-exact-fill', 'commercials-exact-tolerance', 'commercials-ad-cap', 'commercials-pause-for-breaks', 'commercials-skip-breaks']],
-    ['where', 'Where breaks go', ['commercials-first-break', 'commercials-break-edge', 'commercials-snap-fades', 'commercials-snap-window', 'commercials-find-fades', 'analysis-match-series', 'analysis-text-credits', 'analysis-review-below']],
+    ['where', 'Where breaks go', ['commercials-first-break', 'commercials-break-edge', 'commercials-snap-fades', 'commercials-snap-window', 'commercials-find-fades', 'analysis-new-files', 'analysis-match-series', 'analysis-text-credits', 'analysis-review-below']],
     ['which-ads', 'Which ads', ['commercials-weights', 'commercials-handpicked-max', 'commercials-handpicked-min', 'commercials-ad-variety', 'commercials-ad-variety-seconds', 'commercials-no-repeat', 'bumpers-no-repeat', 'interstitials-no-repeat', 'break-fade-ms']],
   ],
   'programming/credits': [

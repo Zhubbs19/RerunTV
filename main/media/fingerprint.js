@@ -14,6 +14,10 @@
 //   both, the credits music (and a separate short one at the very end, the trailing cards); in the
 //   first two minutes of one episode but elsewhere in another, a recap of that episode.
 //
+// The trailing cards (production logos) are also found by picture: tiny grey frames of each file's
+// last 40 seconds are compared across episodes (matchTailPictures), and a run of shared, non-blank
+// frames that ends where the picture does is the cards. A picture match beats the sound's guess.
+//
 // Fingerprints are cached in rerun.db (`cacheTable` 'fingerprint'), keyed by path, size and modified
 // time, so a re-run never decodes a file again. One decode at a time, at below-normal priority, like
 // breakdetect.js; the matching itself is plain JavaScript that yields between pairs.
@@ -36,6 +40,14 @@ const SILENT_POWER = 2000;
 const PRINT_VERSION = 1;
 // Longest decode before it is killed.
 const RUN_TIMEOUT_MS = 10 * 60 * 1000;
+
+// The picture pass: the last TAIL_S seconds, TAIL_FPS frames a second, TAIL_PX x TAIL_PX grey.
+const TAIL_S = 40;
+const TAIL_FPS = 2;
+const TAIL_PX = 16;
+// Frames this close (mean difference, 0-255) are the same picture; flatter than TAIL_FLAT is blank.
+const TAIL_SAME = 10;
+const TAIL_FLAT = 6;
 
 // Matching.
 const STEP_S = HOP / RATE;
@@ -342,11 +354,76 @@ function consensus(found, compared) {
 }
 
 /**
+ * How much a tiny grey frame varies: a blank (black, one colour) frame is close to 0.
+ * @param {Uint8Array} f A frame.
+ * @returns {number} The standard deviation of its pixels.
+ */
+function spread(f) {
+  let sum = 0;
+  for (let i = 0; i < f.length; i += 1) sum += f[i];
+  const mean = sum / f.length;
+  let v = 0;
+  for (let i = 0; i < f.length; i += 1) v += (f[i] - mean) ** 2;
+  return Math.sqrt(v / f.length);
+}
+
+/**
+ * The mean difference between two frames.
+ * @param {Uint8Array} a A frame.
+ * @param {Uint8Array} b A frame of the same size.
+ * @returns {number} 0-255.
+ */
+function frameDiff(a, b) {
+  let sum = 0;
+  for (let i = 0; i < a.length; i += 1) sum += Math.abs(a[i] - b[i]);
+  return sum / a.length;
+}
+
+/**
+ * The end of one episode as seen against another's: the run of frames at the end that also appear at
+ * the end of the other (not blank), ending where its picture does, at least 2 seconds long. A run of 20 s
+ * or less is the trailing cards. A longer one is the credits (the same every week), and frames at its end
+ * much busier than the rest (logos after text on black) are the cards.
+ * @param {Array<Uint8Array>} a The first episode's last frames, oldest first, TAIL_FPS a second.
+ * @param {Array<Uint8Array>} b The second episode's.
+ * @returns {?{fromEndS: number, toEndS: number, cardsFromEndS: ?number}} Seconds before the end of
+ *   `a`'s frames where the shared run starts and stops, and where cards start in it (null for none), or
+ *   null.
+ */
+function matchTailPictures(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || !a.length || !b.length) return null;
+  const solid = b.filter((f) => spread(f) >= TAIL_FLAT);
+  const shared = a.map((f) => spread(f) >= TAIL_FLAT && solid.some((g) => frameDiff(f, g) < TAIL_SAME));
+  // The last frame with a picture: black after it isn't part of the cards.
+  let last = a.length - 1;
+  while (last >= 0 && spread(a[last]) < TAIL_FLAT) last -= 1;
+  if (last < 0 || !shared[last]) return null;
+  let first = last;
+  let gap = 0;
+  for (let i = last - 1; i >= 0; i -= 1) {
+    if (shared[i]) { first = i; gap = 0; } else if (++gap > 2) break;
+  }
+  const len = (last - first + 1) / TAIL_FPS;
+  if (len < 2) return null;
+  const fromEnd = (i) => (a.length - i) / TAIL_FPS;
+  let cards = len <= 20 ? first : null;
+  if (cards == null) {
+    const spreads = a.slice(first, last + 1).map(spread).sort((x, y) => x - y);
+    const busy = Math.max(30, 2 * spreads[spreads.length >> 1]);
+    let i = last;
+    while (i > first && spread(a[i - 1]) >= busy) i -= 1;
+    if (spread(a[last]) >= busy && (last - i + 1) / TAIL_FPS >= 2 && (last - i + 1) / TAIL_FPS <= 20) cards = i;
+  }
+  return { fromEndS: fromEnd(first), toEndS: (a.length - 1 - last) / TAIL_FPS, cardsFromEndS: cards == null ? null : fromEnd(cards) };
+}
+
+/**
  * What one episode's shared stretches say: its title sequence, recap, end credits, trailing cards and
  * a scene after the credits.
  * @param {object} target The episode: `{ duration, contentEndS? }` (seconds).
- * @param {Array<object>} pairs One per partner episode: `{ duration, runs }`, runs from matchPair with
- *   the target as `a`.
+ * @param {Array<object>} pairs One per partner episode: `{ duration, runs, cards?, credits? }`, runs
+ *   from matchPair with the target as `a`, and the trailing cards and credits the two share by picture
+ *   (`{ startS, endS }` in the target's seconds).
  * @returns {object} Marks by kind (`{ startS, endS, source: 'series', confidence }`); empty when none.
  */
 function classifyEpisode(target, pairs) {
@@ -357,14 +434,16 @@ function classifyEpisode(target, pairs) {
   const intros = [];
   const credits = [];
   const recapClips = [];
+  const pictureCards = [];
   let compared = 0;
-  pairs.forEach(({ duration, runs }) => {
+  pairs.forEach(({ duration, runs, cards: seen, credits: creditsSeen }) => {
     const pd = Number(duration) || 0;
     if (!(pd > 0)) return;
     // A copy of the same episode shares nearly everything: it says nothing about the series.
     const shared = runs.reduce((sum, r) => sum + (r.aEnd - r.aStart), 0);
     if (shared > 0.5 * Math.min(d, pd)) return;
     compared += 1;
+    if (seen) pictureCards.push(seen);
     const intro = runs.filter((r) => r.aStart < headLimit(d) && r.bStart < headLimit(pd) && r.aEnd - r.aStart >= 8 && r.aEnd - r.aStart <= 180)
       .sort((x, y) => (y.aEnd - y.aStart) - (x.aEnd - x.aStart))[0];
     if (intro) intros.push({ startS: intro.aStart, endS: intro.aEnd });
@@ -389,7 +468,10 @@ function classifyEpisode(target, pairs) {
       if (main.length) {
         const c = main[main.length - 1];
         credits.push({ startS: c.startS, endS: c.endS, cards });
-      }
+      } else if (creditsSeen) credits.push({ ...creditsSeen, cards: null });
+    } else if (creditsSeen) {
+      // Credits the sound didn't share (silent, or too short) but the picture did.
+      credits.push({ ...creditsSeen, cards: null });
     }
     // Clips near the start that sit somewhere else in the other episode: a recap of it.
     runs.filter((r) => r.aStart < 150 && r.bStart > Math.min(headLimit(pd), 150) && r.bEnd < tailStart(pd) && r.aEnd - r.aStart <= 60)
@@ -399,13 +481,24 @@ function classifyEpisode(target, pairs) {
   const intro = consensus(intros, compared);
   if (intro) marks.intro = { startS: intro.startS, endS: intro.endS, source: 'series', confidence: intro.confidence };
   const cred = consensus(credits, compared);
-  if (cred) {
-    marks.credits = { startS: cred.startS, endS: cred.endS, source: 'series', confidence: cred.confidence };
+  // Cards seen in the picture beat the sound's guess; the credits stop where they start.
+  // A long shared picture, or one that starts with the credits, is the credits themselves (the same
+  // backdrop every week), not logo cards.
+  const picSeen = consensus(pictureCards, compared);
+  const pic = picSeen && picSeen.endS - picSeen.startS <= 20 && (!cred || picSeen.startS >= cred.startS + 8) ? picSeen : null;
+  if (cred && pic && cred.endS > pic.startS) cred.endS = Math.max(cred.startS, pic.startS);
+  if (cred && cred.endS - cred.startS >= 8) {
+    const agreeing = credits.filter((c) => Math.abs(c.startS - cred.startS) <= 3);
+    const unsure = agreeing.length && agreeing.every((c) => c.edge);
+    marks.credits = { startS: cred.startS, endS: cred.endS, source: 'series', confidence: unsure ? Math.min(0.45, cred.confidence) : cred.confidence };
     const withCards = credits.filter((c) => c.cards && Math.abs(c.startS - cred.startS) <= 3);
     let cardsStart = null;
     // Cards start after the credits most partners agree on; cards inside them were credits music.
     const cardsFrom = withCards.length ? Math.max(cred.endS, Math.round(median(withCards.map((c) => c.cards.startS)) * 10) / 10) : null;
-    if (withCards.length && end - cardsFrom >= 3) {
+    if (pic) {
+      cardsStart = pic.startS;
+      marks.cards = { startS: pic.startS, endS: pic.endS, source: 'series', confidence: pic.confidence };
+    } else if (withCards.length && end - cardsFrom >= 3) {
       cardsStart = cardsFrom;
       marks.cards = {
         startS: cardsStart, endS: Math.round(end * 10) / 10, source: 'series',
@@ -419,6 +512,7 @@ function classifyEpisode(target, pairs) {
       marks.postCredits = { startS: cred.endS, endS: Math.round(afterEnd * 10) / 10, source: 'series', confidence: Math.min(0.4, cred.confidence) };
     }
   }
+  if (pic && !marks.cards) marks.cards = { startS: pic.startS, endS: pic.endS, source: 'series', confidence: pic.confidence };
   // The recap: from the first clip (in the first 20 s) to the last one before the title sequence.
   const before = intro ? intro.startS + 1 : 150;
   const clips = recapClips.filter((r) => r.aEnd <= before).sort((x, y) => x.aStart - y.aStart);
@@ -459,7 +553,8 @@ function partnersOf(count, around = 2) {
 
 /**
  * Matches the episodes of one series against each other and classifies each one's shared stretches.
- * @param {Array<object>} episodes `{ codes, duration, contentEndS? }` in episode order.
+ * @param {Array<object>} episodes `{ codes, duration, contentEndS?, tail? }` in episode order (`tail`:
+ *   the last frames, for the trailing cards by picture).
  * @param {object} [opts] Options.
  * @param {Function} [opts.yieldNow] Awaited between pairs, so a long series doesn't hold up the process.
  * @returns {Promise<Array<object>>} Marks per episode (classifyEpisode), and `partners`.
@@ -483,7 +578,20 @@ async function matchSeries(episodes, { yieldNow = () => new Promise((r) => setIm
     for (const j of partners[i]) {
       if (!episodes[i].codes || !episodes[j].codes) continue;
       // eslint-disable-next-line no-await-in-loop -- one pair at a time, yielding between them
-      pairs.push({ duration: episodes[j].duration, runs: await runsFor(i, j) });
+      const pair = { duration: episodes[j].duration, runs: await runsFor(i, j) };
+      const seen = matchTailPictures(episodes[i].tail, episodes[j].tail);
+      if (seen) {
+        const round = (x) => Math.round(x * 10) / 10;
+        const d = episodes[i].duration;
+        const endS = round(d - seen.toEndS);
+        if (seen.cardsFromEndS != null) pair.cards = { startS: round(d - seen.cardsFromEndS), endS };
+        // A long shared picture is the credits, up to the cards.
+        if (seen.fromEndS - seen.toEndS > 20) {
+          // A run that starts where the frames do may have started earlier.
+          pair.credits = { startS: round(d - seen.fromEndS), endS: pair.cards ? pair.cards.startS : endS, edge: seen.fromEndS >= TAIL_S - 1 };
+        }
+      }
+      pairs.push(pair);
     }
     out.push({ marks: episodes[i].codes ? classifyEpisode(episodes[i], pairs) : {}, partners: pairs.length });
   }
@@ -532,6 +640,64 @@ function runFingerprint(ffmpegPath, filePath) {
 }
 
 /**
+ * Tiny grey frames of a file's last TAIL_S seconds, for the trailing cards by picture.
+ * @param {string} ffmpegPath Path of the ffmpeg binary.
+ * @param {string} filePath The media file.
+ * @returns {Promise<?Array<Uint8Array>>} The frames, oldest first, or null when there is no picture.
+ */
+function runTailFrames(ffmpegPath, filePath) {
+  return new Promise((resolve) => {
+    const args = [
+      '-hide_banner', '-nostats', '-nostdin', '-sseof', String(-TAIL_S), '-i', filePath, '-an', '-sn', '-dn',
+      '-vf', `fps=${TAIL_FPS},scale=${TAIL_PX}:${TAIL_PX},format=gray`, '-f', 'rawvideo', '-',
+    ];
+    let child;
+    try {
+      child = spawn(ffmpegPath, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch (e) {
+      resolve(null);
+      return;
+    }
+    try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) { /* not permitted: run at normal */ }
+    const size = TAIL_PX * TAIL_PX;
+    const chunks = [];
+    child.stdout.on('data', (chunk) => chunks.push(chunk));
+    const timer = setTimeout(() => { try { child.kill(); } catch (e) { /* gone */ } }, RUN_TIMEOUT_MS);
+    child.on('error', () => { clearTimeout(timer); resolve(null); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      const all = Buffer.concat(chunks);
+      if (code !== 0 || all.length < size) { resolve(null); return; }
+      const frames = [];
+      for (let at = 0; at + size <= all.length; at += size) frames.push(new Uint8Array(all.subarray(at, at + size)));
+      resolve(frames);
+    });
+  });
+}
+
+/**
+ * Packs frames for the cache.
+ * @param {Array<Uint8Array>} frames Frames of TAIL_PX x TAIL_PX.
+ * @returns {string} Base64.
+ */
+function packFrames(frames) {
+  return Buffer.concat(frames.map((f) => Buffer.from(f.buffer, f.byteOffset, f.byteLength))).toString('base64');
+}
+
+/**
+ * Unpacks cached frames.
+ * @param {string} text Base64.
+ * @returns {Array<Uint8Array>} The frames.
+ */
+function unpackFrames(text) {
+  const buf = Buffer.from(String(text || ''), 'base64');
+  const size = TAIL_PX * TAIL_PX;
+  const out = [];
+  for (let at = 0; at + size <= buf.length; at += size) out.push(new Uint8Array(buf.subarray(at, at + size)));
+  return out;
+}
+
+/**
  * Packs codes for the cache.
  * @param {Uint16Array} codes The codes.
  * @returns {string} Base64.
@@ -558,10 +724,11 @@ function unpackCodes(text) {
  * @param {?object} opts.cache A cache table (`get(key)`, `set(key, value)`, from db.js cacheTable), or null.
  * @param {Function} [opts.getFfmpegPath] Returns the ffmpeg path, or null when missing.
  * @param {Function} [opts.run=runFingerprint] The decode (injected for tests).
+ * @param {Function} [opts.runTail=runTailFrames] The picture pass (injected for tests).
  * @param {object} [opts.fsImpl=fs] File system module.
  * @returns {object} `{ available(), fingerprint(filePath), matchSeries(entries) }`.
  */
-function createFingerprintService({ cache = null, getFfmpegPath = () => null, run = runFingerprint, fsImpl = fs }) {
+function createFingerprintService({ cache = null, getFfmpegPath = () => null, run = runFingerprint, runTail = runTailFrames, fsImpl = fs }) {
   const memory = new Map();
   const lookup = (filePath, st) => {
     const hit = memory.get(filePath) || (cache && cache.get(filePath) && cache.get(filePath).value);
@@ -579,16 +746,22 @@ function createFingerprintService({ cache = null, getFfmpegPath = () => null, ru
     try { st = await fsImpl.promises.stat(filePath); } catch (e) { return null; }
     if (!st.isFile()) return null;
     const hit = lookup(filePath, st);
-    if (hit) return { ...hit, cached: true };
+    // A print made before the picture pass existed gets only that pass.
+    if (hit && hit.tail !== undefined) return { ...hit, cached: true };
     const ffmpegPath = getFfmpegPath();
-    if (!ffmpegPath) return null;
-    const fp = await run(ffmpegPath, filePath);
-    const value = {
-      version: PRINT_VERSION, size: st.size, mtimeMs: st.mtimeMs, stepS: STEP_S,
-      duration: fp ? Math.round(fp.codes.length * STEP_S * 10) / 10 : 0, codes: fp ? packCodes(fp.codes) : '', none: !fp,
-    };
+    if (!ffmpegPath) return hit ? { ...hit, cached: true } : null;
+    let value = hit;
+    if (!value) {
+      const fp = await run(ffmpegPath, filePath);
+      value = {
+        version: PRINT_VERSION, size: st.size, mtimeMs: st.mtimeMs, stepS: STEP_S,
+        duration: fp ? Math.round(fp.codes.length * STEP_S * 10) / 10 : 0, codes: fp ? packCodes(fp.codes) : '', none: !fp,
+      };
+    }
+    const frames = await runTail(ffmpegPath, filePath);
+    value = { ...value, tail: frames && frames.length ? packFrames(frames) : '' };
     store(filePath, value);
-    return { ...value, cached: false };
+    return { ...value, cached: !!hit };
   }
   return {
     available: () => !!getFfmpegPath(),
@@ -615,7 +788,10 @@ function createFingerprintService({ cache = null, getFfmpegPath = () => null, ru
         const st = await fsImpl.promises.stat(entry.ref).catch(() => null);
         const hit = st ? lookup(entry.ref, st) : null;
         if (!hit || hit.none) missing += 1;
-        episodes.push({ ref: entry.ref, codes: hit && !hit.none ? unpackCodes(hit.codes) : null, duration: hit ? hit.duration : 0, contentEndS: entry.contentEndS });
+        episodes.push({
+          ref: entry.ref, codes: hit && !hit.none ? unpackCodes(hit.codes) : null, duration: hit ? hit.duration : 0,
+          contentEndS: entry.contentEndS, tail: hit && hit.tail ? unpackFrames(hit.tail) : null,
+        });
       }
       const matched = await matchSeries(episodes);
       const results = {};
@@ -626,6 +802,6 @@ function createFingerprintService({ cache = null, getFfmpegPath = () => null, ru
 }
 
 module.exports = {
-  createFingerprinter, fingerprintSamples, matchPair, classifyEpisode, matchSeries, partnersOf, createFingerprintService,
-  packCodes, unpackCodes, RATE, STEP_S, MASK,
+  createFingerprinter, fingerprintSamples, matchPair, matchTailPictures, classifyEpisode, matchSeries, partnersOf, createFingerprintService,
+  packCodes, unpackCodes, packFrames, unpackFrames, RATE, STEP_S, MASK, TAIL_FPS, TAIL_PX,
 };

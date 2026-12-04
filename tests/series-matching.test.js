@@ -122,21 +122,31 @@ test('classifyEpisode: a copy of the same episode says nothing; a recap is clips
   assert.ok(!split.cards || split.cards.startS >= split.credits.endS, 'never inside the credits');
 });
 
+let svc2 = null;
 test('the fingerprint service decodes a file once and matches from the cache', async () => {
   const rows = new Map();
   const cache = { get: (k) => (rows.has(k) ? { value: rows.get(k) } : null), set: (k, v) => rows.set(k, v) };
   const samples = { a: join(synth(1, 20), copyOf(THEME, 2), synth(3, 60)), b: join(synth(4, 35), copyOf(THEME, 5), synth(6, 60)) };
   let runs = 0;
   const fsImpl = { promises: { stat: async () => ({ isFile: () => true, size: 10, mtimeMs: 5 }) } };
+  let tails = 0;
   const svc = fp.createFingerprintService({
     cache, fsImpl, getFfmpegPath: () => 'ffmpeg',
     run: async (ff, file) => { runs += 1; return fp.fingerprintSamples(samples[file]); },
+    runTail: async () => { tails += 1; return null; },
   });
   const first = await svc.fingerprint('a');
   assert.equal(first.cached, false);
   assert.equal((await svc.fingerprint('a')).cached, true);
   await svc.fingerprint('b');
   assert.equal(runs, 2);
+  assert.equal(tails, 2, 'one picture pass per file too');
+  // A print cached before the picture pass existed gets only that pass.
+  rows.set('a', { ...rows.get('a') });
+  delete rows.get('a').tail;
+  svc2 = fp.createFingerprintService({ cache, fsImpl, getFfmpegPath: () => 'ffmpeg', run: async () => { runs += 1; return null; }, runTail: async () => { tails += 1; return null; } });
+  await svc2.fingerprint('a');
+  assert.deepEqual([runs, tails], [2, 3]);
   const { results, missing } = await svc.matchSeries([{ ref: 'a' }, { ref: 'b' }]);
   assert.equal(missing, 0);
   assert.ok(Math.abs(results.a.marks.intro.startS - 20) <= 1.5);
@@ -278,4 +288,86 @@ test('shorten the title sequence keeps the theme’s first seconds; breaks never
   // mapFitAir lands after the cut.
   const air = jump.airStart + 1;
   assert.equal(m.fit.mapFitAir(plan, air).contentS, 131);
+});
+
+// ---------- Trailing cards by picture, formats' cuts, the background queue ----------
+
+function frame(seed, flat = false) {
+  const r = rng(seed);
+  const f = new Uint8Array(fp.TAIL_PX * fp.TAIL_PX);
+  for (let i = 0; i < f.length; i += 1) f[i] = flat ? 8 : Math.floor(r() * 255);
+  return f;
+}
+
+test('trailing cards by picture: shared, non-blank frames at the very end, black after them ignored', () => {
+  const logo = [frame(900), frame(901), frame(902), frame(903)];
+  // 10 s of this episode's own picture, a 6 s logo (each card held 1.5 s), then 2 s of black.
+  const tail = (seed) => [
+    ...Array.from({ length: 20 }, (_, i) => frame(seed + i)),
+    ...logo.flatMap((f) => [f, f, f]),
+    ...Array.from({ length: 4 }, () => frame(0, true)),
+  ];
+  const seen = fp.matchTailPictures(tail(100), tail(300));
+  assert.deepEqual(seen, { fromEndS: 8, toEndS: 2, cardsFromEndS: 8 });
+  assert.equal(fp.matchTailPictures(tail(100), Array.from({ length: 30 }, (_, i) => frame(700 + i))), null, 'nothing shared');
+  const black = Array.from({ length: 30 }, () => frame(0, true));
+  assert.equal(fp.matchTailPictures(black, black), null, 'black matches black, but says nothing');
+  const marks = fp.classifyEpisode({ duration: 1300 }, [
+    { duration: 1300, runs: [{ aStart: 1240, aEnd: 1298, bStart: 1240, bEnd: 1298 }], cards: { startS: 1290, endS: 1298 } },
+    { duration: 1300, runs: [{ aStart: 1240, aEnd: 1298, bStart: 1240, bEnd: 1298 }], cards: { startS: 1290, endS: 1298 } },
+  ]);
+  assert.deepEqual(marks.cards, { startS: 1290, endS: 1298, source: 'series', confidence: 0.85 });
+  assert.equal(marks.credits.endS, 1290, 'the credits stop where the cards start');
+  const roll = fp.classifyEpisode({ duration: 1300 }, [1, 2].map(() => ({ duration: 1300, runs: [{ aStart: 1260, aEnd: 1298, bStart: 1260, bEnd: 1298 }], cards: { startS: 1261, endS: 1298 } })));
+  assert.equal(roll.cards, undefined, 'a credits roll over the same picture every week isn’t cards');
+  const seenOnly = fp.classifyEpisode({ duration: 1300 }, [1, 2].map(() => ({ duration: 1300, runs: [], credits: { startS: 1262, endS: 1292 }, cards: { startS: 1292, endS: 1298 } })));
+  assert.deepEqual([seenOnly.credits.startS, seenOnly.credits.endS, seenOnly.credits.confidence], [1262, 1292, 0.85], 'credits the sound missed, seen in the picture');
+  const atEdge = fp.classifyEpisode({ duration: 1300 }, [1, 2].map(() => ({ duration: 1300, runs: [], credits: { startS: 1261, endS: 1292, edge: true } })));
+  assert.equal(atEdge.credits.confidence, 0.45, 'may have started before the frames read: checked in REVIEW');
+  assert.deepEqual([roll.credits.startS, roll.credits.endS], [1260, 1298]);
+  const frames = [frame(1), frame(2)];
+  assert.deepEqual(fp.unpackFrames(fp.packFrames(frames)).map((f) => Array.from(f)), frames.map((f) => Array.from(f)));
+});
+
+test('a format can set what it cuts; Auto and formats without cuts add nothing', async () => {
+  const f = await fx.load('core/formats.js');
+  const rerun = f.formatFitFields(f.formatById('cable-rerun', {}));
+  assert.equal(rerun.cutRecap, 'cut');
+  assert.equal(rerun.cutTitles, 'shorten');
+  assert.equal(rerun.titlesKeepSeconds, 10);
+  const sitcom = f.formatFitFields(f.formatById('sitcom-1990s', {}));
+  assert.ok(!('cutRecap' in sitcom) && !('cutTitles' in sitcom) && !('cutCards' in sitcom));
+  const { m } = await fitted({ format: 'cable-rerun' });
+  const ch = fx.channel(4, { programFit: { mode: 'on', format: 'cable-rerun' } });
+  fx.use(m, fx.config({ channels: [ch], programFit: { enabled: true, solveBreaks: false } }));
+  const cfg = m.fit.fitConfigFor(ch, null);
+  assert.equal(cfg.cutRecap, 'cut');
+  const own = fx.channel(5, { programFit: { mode: 'on', format: 'cable-rerun', cutRecap: 'keep' } });
+  assert.equal(m.fit.fitConfigFor(own, null).cutRecap, 'keep', 'the channel’s own setting wins over its format');
+});
+
+test('the background queue reads unread files first, then compares each series once', async () => {
+  const q = await fx.load('library/analysis-queue.js');
+  const read = { breakMarks: [], creditsFound: null, contentEndS: null, chapters: [] };
+  const config = {
+    analysis: { newFiles: true },
+    channels: [{
+      number: 4,
+      files: [
+        { path: 'C:/show/e1.mp4', duration: 1300, ...read },
+        { path: 'C:/show/e2.mp4', duration: 1300 },
+        { path: 'C:/show/e3.mp4', duration: 1300, ...read },
+        { path: 'mediasource:cloud:x', duration: 1300 },
+      ],
+    }],
+  };
+  assert.equal(q.analysingNewFiles(config), true);
+  assert.equal(q.analysingNewFiles({}), false, 'off unless switched on');
+  assert.equal(q.nextAnalysisStep(config, new Set()).file.path, 'C:/show/e2.mp4');
+  assert.equal(q.nextAnalysisStep(config, new Set(), new Set(['C:/show/e2.mp4'])).group.length, 3, 'a file that couldn’t be read waits');
+  Object.assign(config.channels[0].files[1], read);
+  const step = q.nextAnalysisStep(config, new Set());
+  assert.deepEqual(step.group.map((f) => f.path), ['C:/show/e1.mp4', 'C:/show/e2.mp4', 'C:/show/e3.mp4']);
+  assert.equal(q.nextAnalysisStep(config, new Set([step.key])), null, 'each series once a session');
+  assert.equal(q.nextAnalysisStep({ ...config, analysis: { newFiles: true, matchSeries: false } }, new Set()), null);
 });

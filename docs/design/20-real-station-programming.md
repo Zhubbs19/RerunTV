@@ -435,6 +435,14 @@ only when the credits are on black. Results are cached per file.
   (`seriesGroups`). It runs after FIND FADES and FIND ACT BREAKS while
   `analysis-match-series` is on. A series-matched credits start becomes `creditsFound`
   (`source: 'series'`), beating the black-frame one.
+- **Trailing cards by picture**: each file's last 40 s as 16x16 grey frames, two a second, cached
+  with its fingerprint. A run of shared, non-blank frames ending where the picture does is compared
+  across episodes:
+  - 20 s or less is the cards;
+  - longer is the credits (the same every week), and busy frames at its end (logos after text on black)
+    are the cards.
+  The picture beats the sound for cards. It also finds credits the sound missed. A run that starts at
+  the edge of the 40 s window goes to REVIEW.
 - **Credits over picture** (`findRollingCredits`, opt-in `analysis-text-credits`): a steady upward
   roll of sharp-edged frames for at least 20 s in a 96x54 grey copy of the tail, at confidence 0.45 or
   less, so it goes to REVIEW. Used only when no stronger credits mark exists.
@@ -451,15 +459,20 @@ only when the credits are on black. Results are cached per file.
   four orders. `planFit` cuts whole pieces in that order, then squeezes the credits and speeds up the
   program. Cuts are skipped in the plan's segments (`plan.cuts`). Playback seeks over each one
   (`scheduleFitCuts`). With no marks, plans are unchanged (golden checks identical).
+- **Formats** may set `cutRecap`, `cutTitles` (and `titlesKeepSeconds`), `cutPostCredits` and `cutCards`
+  (`FORMAT_CUTS`, edited on Breaks › FORMATS); unset follows the channel. The built-in cable rerun
+  format cuts the recap and shortens the titles to 10 s.
+- **Background analysis** (`library/analysis-queue.js`, `analysis-new-files`): reads every unread local
+  file, one at a time 20 s apart, then compares each series once a session. It is **off by default**,
+  not on as the table below says: a few thousand files is many hours of reading from the media drive.
+  It runs in the window that owns background jobs, and retries an unreadable file next session.
+- **REVIEW** has a scrub bar from 30 s before a mark to 30 s after, with PLAY, START HERE and END HERE.
 - **Not yet:**
-  - trailing logo cards found by picture hashes;
   - snapping a recap's end to a cut;
   - credits over picture without a roll;
-  - a LIBRARY › ANALYSE background queue and `analyse-new-files`;
+  - a LIBRARY › ANALYSE page showing the queue's progress;
   - matching in a utility process (it runs in the main process, yielding between pairs);
-  - a reorderable cut-order list (four fixed orders for now);
-  - formats that set cut settings;
-  - a scrub bar in REVIEW (it has a small player).
+  - a reorderable cut-order list (four fixed orders for now).
 
 **Which source wins**, per mark: what you set by hand (TITLES details) > an NFO or sidecar file >
 chapters > matching across the series > the black-frame and text passes. Each mark keeps its source and

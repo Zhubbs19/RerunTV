@@ -25,6 +25,7 @@ import './schedule.js';
 import './interstitials.js';
 import './autocurate.js';
 import '../library/curation-scheduler.js';
+import '../library/analysis-queue.js';
 import './tagtaxonomy-ui.js';
 import './aircheck.js';
 import '../library/sync.js';

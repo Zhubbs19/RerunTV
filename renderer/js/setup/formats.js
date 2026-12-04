@@ -2,7 +2,7 @@
 // bar of acts and breaks. A built-in can be copied; a copy (config.formats) can be edited and removed.
 // Which format a box, channel or block uses is picked under Fit to Time Slots › Format.
 import { S, commitItemEdit, dispatch } from '../core/state.js';
-import { CREDITS_TREATMENTS, allFormats, copyFormat, formatBar, formatTypeLabel } from '../core/formats.js';
+import { CREDITS_TREATMENTS, FORMAT_CUTS, allFormats, copyFormat, formatBar, formatTypeLabel } from '../core/formats.js';
 import { cloneJson } from '../core/commands.js';
 import { randomId } from '../core/util.js';
 import { SettingRow } from '../ui/field.js';
@@ -58,6 +58,7 @@ function summaryOf(f) {
   if (credits) parts.push(`credits: ${credits[1].toLowerCase()}`);
   if (f.kidsBumpers) parts.push('bumpers both sides');
   if (f.adLimitMinutesPerHour) parts.push(`ads at most ${f.adLimitMinutesPerHour} min an hour`);
+  FORMAT_CUTS.forEach(([key, , , phrases]) => { if (phrases[f[key]]) parts.push(phrases[f[key]]); });
   return parts.join(' · ');
 }
 
@@ -113,6 +114,19 @@ function editorFor(f) {
   num('minBreakMinutesPerHalfHour', 'Keep at least this much break time', 0, 15, 0.5, 'Minutes per half hour.');
   choice('kidsBumpers', 'Bumpers around every break', [[false, 'As the channel says'], [true, 'Always (kids’ rule)']]);
   num('adLimitMinutesPerHour', 'Ads at most', 0, 30, 0.5, 'Minutes an hour (the kids’ limit); 0 is no limit. The rest of a break airs the network’s own promos.');
+  // What it cuts from an episode whose parts were found (LIBRARY › REVIEW); unset follows the channel.
+  FORMAT_CUTS.forEach(([key, label, options]) => {
+    const el = document.createElement('select');
+    el.id = `format-${f.id}-${key}`;
+    [['', 'As the channel says'], ...options].forEach(([v, l]) => el.appendChild(new Option(l, v)));
+    el.value = f[key] || '';
+    el.addEventListener('change', () => save(() => {
+      if (el.value) f[key] = el.value; else delete f[key];
+      if (key === 'cutTitles' && el.value === 'shorten' && f.titlesKeepSeconds == null) f.titlesKeepSeconds = 10;
+    }));
+    row(key, label, el, key === 'cutRecap' ? 'Cut parts are taken out when a program needs the time, or every time, as BREAKS › FIT TO TIME SLOTS › Cut parts of a program says.' : '');
+  });
+  if (f.cutTitles === 'shorten') num('titlesKeepSeconds', 'Keep of a shortened title sequence', 0, 120, 1, 'Seconds of the theme before it cuts to the program.');
   const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'btn remove-btn', textContent: 'REMOVE THIS FORMAT' });
   remove.addEventListener('click', () => {
     dispatch({ type: 'item.remove', collection: 'formats', id: f.id }, { label: `Remove format ${f.label}` });

@@ -43,19 +43,39 @@ function decide(row, decision, times) {
 }
 
 /**
- * A small player that shows the mark: it starts a few seconds before the mark and stops at its end.
+ * A small player over the mark, with a scrub bar from half a minute before it to half a minute after,
+ * and buttons that take the start or end time from where the bar is.
  * @param {object} row A marksForReview row.
+ * @param {HTMLInputElement} startEl The row's start time field.
+ * @param {HTMLInputElement} endEl The row's end time field.
  * @returns {HTMLElement} The preview.
  */
-function preview(row) {
-  const video = h('video', { className: 'mark-review-video', attrs: { controls: '', preload: 'metadata', muted: '' } });
+function preview(row, startEl, endEl) {
+  const from = Math.max(0, row.mark.startS - 30);
+  const to = row.mark.endS + 30;
+  const video = h('video', { className: 'mark-review-video', attrs: { preload: 'metadata' } });
+  const bar = h('input', { className: 'mark-review-scrub', attrs: { type: 'range', min: String(from), max: String(to), step: '0.5', value: String(row.mark.startS), 'aria-label': 'Scrub' } });
+  const at = h('span', { className: 'library-reason', text: formatDuration(row.mark.startS) });
+  const seek = (t) => { at.textContent = formatDuration(t); if (video.readyState) video.currentTime = t; };
+  bar.addEventListener('input', () => seek(Number(bar.value)));
+  video.addEventListener('loadedmetadata', () => { video.currentTime = Number(bar.value); });
+  video.addEventListener('timeupdate', () => {
+    if (video.paused) return;
+    bar.value = String(video.currentTime);
+    at.textContent = formatDuration(video.currentTime);
+    if (video.currentTime >= to) video.pause();
+  });
   const path = localPathOf(row.file.path);
   if (path && window.api && typeof window.api.toFileUrl === 'function') {
-    window.api.toFileUrl(path).then((url) => {
-      video.src = `${url}#t=${Math.max(0, row.mark.startS - 3)},${row.mark.endS}`;
-    }).catch(() => {});
+    window.api.toFileUrl(path).then((url) => { video.src = url; }).catch(() => {});
   }
-  return h('div', { className: 'mark-review-preview' }, video);
+  return h('div', { className: 'mark-review-preview' },
+    video,
+    h('div', { className: 'library-actions' },
+      bar, at,
+      Button({ label: 'PLAY', onPress: () => { if (video.paused) video.play().catch(() => {}); else video.pause(); } }),
+      Button({ label: 'START HERE', onPress: () => { startEl.value = formatDuration(Number(bar.value)); } }),
+      Button({ label: 'END HERE', onPress: () => { endEl.value = formatDuration(Number(bar.value)); } })));
 }
 
 /**
@@ -90,7 +110,7 @@ function renderRow(row) {
       }),
       Button({ label: 'REJECT', onPress: () => { if (decide(row, 'reject')) renderMarkReview(); } }),
       status));
-  if (previewKey === key) item.appendChild(preview(row));
+  if (previewKey === key) item.appendChild(preview(row, start, end));
   return item;
 }
 

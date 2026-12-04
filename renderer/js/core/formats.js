@@ -7,7 +7,10 @@
 //   - a cold open the first break waits for;
 //   - which break carries the station ID, and how much of it is local time;
 //   - the end-credits treatment;
-//   - kids' rules: "we'll be right back" bumpers around every break, and the kids' ad limit.
+//   - kids' rules: "we'll be right back" bumpers around every break, and the kids' ad limit;
+//   - what it cuts from an episode whose parts analysis found (docs/design/20 C11): the recap, the title
+//     sequence (shortened or cut), a scene after the credits, the trailing cards. Unset follows the
+//     channel's own cut settings.
 // "Auto" is no format at all: the channel's fit settings exactly as they are, so a fitted channel
 // that never picks a format plans as it always has. Pure: no DOM, no state.
 
@@ -27,6 +30,15 @@ export const CREDITS_TREATMENTS = [
   ['speedUp', 'Speed up only when the slot needs the time', { creditsApplies: 'fit' }],
   ['squeeze', 'Squeezed with a promo for what’s next, always', { creditsApplies: 'always', creditsLayout: 'side' }],
   ['run', 'Run as they are', { creditsApplies: 'never' }],
+];
+
+// The cut settings a format may set (core/fit.js FIT_DEFAULTS), with the choices for each and a
+// phrase for the format's summary. A format that leaves one unset follows the channel's own setting.
+export const FORMAT_CUTS = [
+  ['cutRecap', 'Recap', [['cut', 'Cut']], { cut: 'cuts the recap' }],
+  ['cutTitles', 'Title sequence', [['shorten', 'Shorten'], ['cut', 'Cut to the title card'], ['keep', 'Keep']], { shorten: 'shortens the titles', cut: 'cuts the titles' }],
+  ['cutPostCredits', 'Scene after the credits', [['cut', 'Cut'], ['keep', 'Keep']], { cut: 'cuts the scene after the credits' }],
+  ['cutCards', 'Trailing cards', [['cut', 'Cut'], ['keep', 'Keep']], {}],
 ];
 
 /**
@@ -101,6 +113,8 @@ export const BUILT_IN_FORMATS = Object.freeze([
     id: 'cable-rerun', label: 'Cable rerun, 2010s', type: 'sitcom', era: '2010s', year: 2015,
     slotMinutes: 30, programMinutes: 19, gridMinutes: 30, breaksPerHalfHour: 4, breakShares: [2, 2, 3, 2],
     coldOpenMinutes: 2, maxSpeedupPct: 8, maxTrimMinutes: 4, minBreakMinutesPerHalfHour: 7, credits: 'squeeze',
+    // Cable reruns cut the recap and ran a short theme to fit more ads in.
+    cutRecap: 'cut', cutTitles: 'shorten', titlesKeepSeconds: 10,
   }),
 ]);
 
@@ -160,6 +174,8 @@ export function formatFitFields(format) {
   const credits = CREDITS_TREATMENTS.find(([id]) => id === format.credits);
   if (credits) Object.assign(out, credits[2]);
   if (format.kidsBumpers) out.bumpers = true;
+  FORMAT_CUTS.forEach(([key]) => { if (format[key]) out[key] = format[key]; });
+  if (format.cutTitles === 'shorten' && Number(format.titlesKeepSeconds) >= 0) out.titlesKeepSeconds = Number(format.titlesKeepSeconds);
   Object.keys(out).forEach((k) => { if (out[k] === undefined) delete out[k]; });
   return out;
 }
