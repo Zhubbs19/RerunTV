@@ -8,6 +8,8 @@
 // on disk is moved or renamed, and nothing airs until the plan is applied in one undo step.
 import { analyzeItem } from './tagging.js';
 import { materializeItems } from './query.js';
+import { reanchorForPlaylistChange } from './reanchor.js';
+import { airFilesFor } from '../core/interstitials.js';
 
 // What a folder's name says its files are, beyond tagging.js's kinds (which call every bumper, ident,
 // promo and logo a 'bumper').
@@ -92,6 +94,65 @@ export function importKind(item) {
     if (STATION_ID_DIR.test(dirs)) { kind = 'stationId'; reason = 'a station ID folder'; } else if (PROMO_DIR.test(dirs)) { kind = 'promo'; reason = 'a promo folder'; }
   }
   return { kind, reason };
+}
+
+/**
+ * Lays show memory's recognitions (main/library/show-memory.js, through the host's 'recognizeFiles') on
+ * imported items as evidence: series, season, episode and title, each with its reason, beneath what the
+ * file's own .nfo says. tagging.js's analysis and groups then pick them up.
+ * @param {Array<object>} items Library items.
+ * @param {object} results Recognitions by ref (null for none).
+ * @returns {{items: Array<object>, recognized: number}} The items (copies where something was
+ *   recognised, with `memory` holding the hit) and how many were.
+ */
+export function applyRecognitions(items, results) {
+  let recognized = 0;
+  const out = items.map((item) => {
+    const hit = results && results[item.ref];
+    if (!hit) return item;
+    recognized += 1;
+    let why = `a folder ${hit.name}’s files came from`;
+    if (hit.how === 'episode') why = `sounds like ${hit.name} ${hit.season}x${hit.episode}`;
+    else if (hit.how === 'theme') why = `${hit.name}’s theme is in it`;
+    else if (hit.how === 'credits') why = `${hit.name}’s credits music is in it`;
+    const fields = { series: hit.name };
+    if (hit.season != null) fields.season = hit.season;
+    if (hit.episode != null) fields.episode = hit.episode;
+    if (hit.title) fields.title = hit.title;
+    const own = (item.local && item.local.fields) || {};
+    const sources = Object.fromEntries(Object.keys(fields).map((k) => [k, why]));
+    return {
+      ...item,
+      local: { ...(item.local || {}), fields: { ...fields, ...own }, sources: { ...sources, ...((item.local && item.local.sources) || {}) } },
+      memory: hit,
+    };
+  });
+  return { items: out, recognized };
+}
+
+/**
+ * Whether show memory should look at an imported item: not an ad or a music video, and its name
+ * doesn't already say which episode of which series it is.
+ * @param {object} item A library item.
+ * @returns {boolean} True to recognise it by sound.
+ */
+export function needsRecognition(item) {
+  const kind = importKind(item).kind;
+  if (['commercial', 'bumper', 'stationId', 'promo', 'music'].includes(kind)) return false;
+  const a = analyzeItem(item);
+  return a.episode == null || !a.series;
+}
+
+/**
+ * New files in a watched folder that belong to a show which already has a channel, as additions to it
+ * (C12.1 "Slotting it straight in"): what the name says, or what show memory recognised with confidence.
+ * @param {Array<object>} items The new items (recognitions applied).
+ * @param {object} config The box config.
+ * @returns {Array<object>} suggestChannels entries with `addTo`.
+ */
+export function knownAdditions(items, config) {
+  const sure = items.filter((item) => !item.memory || item.memory.confidence >= 0.85);
+  return suggestChannels(sure, config, { minEpisodes: Infinity }).filter((s) => s.addTo != null);
 }
 
 /**
@@ -325,19 +386,30 @@ export function suggestChannels(items, config, { minEpisodes = 13, skip = new Se
  * @param {object} opts Options.
  * @param {Function} opts.makeChannel Returns a fresh channel object with a free number.
  * @param {object} opts.config The box config (existing channels' files).
- * @param {number} opts.atMs The anchor for new channels.
+ * @param {number} opts.atMs The anchor for new channels, and the schedule time a grown channel keeps
+ *   what it airs at.
+ * @param {?number} [opts.addedAt] Stamped on episodes added to an existing channel, so each reads NEW
+ *   EPISODE on its first airing (core/schedule.js episodeStatusAt); null leaves them unmarked.
  * @returns {Array<object>} Commands for `dispatch`.
  */
-export function importCommands(plan, { makeChannel, config, atMs }) {
+export function importCommands(plan, { makeChannel, config, atMs, addedAt = null }) {
   const commands = [];
   (plan.channels || []).forEach((suggestion) => {
     if (suggestion.addTo != null) {
       const ch = (config.channels || []).find((c) => c.number === suggestion.addTo);
       if (!ch) return;
       const have = new Set((ch.files || []).map((f) => f.path));
-      const fresh = suggestion.files.filter((f) => !have.has(f.path));
-      // Appended at the end of its loop; dispatch copies what it stores.
-      if (fresh.length) commands.push({ type: 'channel.setFields', channel: ch.number, fields: { files: [...(ch.files || []), ...fresh] } });
+      const fresh = suggestion.files.filter((f) => !have.has(f.path)).map((f) => (addedAt != null ? { ...f, addedAt } : f));
+      if (!fresh.length) return;
+      // Appended at the end of its loop, with the anchor moved so what is on now stays on
+      // (library/reanchor.js): the new episodes appear from the next loop. dispatch copies what it stores.
+      const nextFiles = [...(ch.files || []), ...fresh];
+      const fields = { files: nextFiles };
+      if (ch.anchor != null && (ch.files || []).length) {
+        const moved = reanchorForPlaylistChange({ files: airFilesFor(ch, ch.files), nextFiles: airFilesFor(ch, nextFiles), anchor: ch.anchor, atMs });
+        if (moved.ok) fields.anchor = moved.anchor;
+      }
+      commands.push({ type: 'channel.setFields', channel: ch.number, fields });
       return;
     }
     const channel = makeChannel();

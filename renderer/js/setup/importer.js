@@ -17,9 +17,10 @@ import { beginTask } from './tasks.js';
 import { renderChannelList } from './channels.js';
 import { safeApi } from './util.js';
 import { call, probeDurations, readItemDetails } from './library.js';
-import { acceptGroup, analyzeItem, suggestGroups } from '../library/tagging.js';
-import { adEntriesFromImport, findCleanup, importCommands, importKind, suggestChannels } from '../library/importer.js';
+import { acceptGroup, suggestGroups } from '../library/tagging.js';
+import { adEntriesFromImport, applyRecognitions, findCleanup, importCommands, importKind, needsRecognition, suggestChannels } from '../library/importer.js';
 import { kickAnalysisQueue } from '../library/analysis-queue.js';
+import { checkWatchedFolders, setWatchProbe, watchPrefs, watchStatus } from '../library/import-watch.js';
 
 // About how long the analysis of one file takes (fades and credits, then its fingerprint), for the
 // step 6 estimate.
@@ -66,6 +67,7 @@ function prefs() {
   return {
     suggestChannels: p.suggestChannels !== false,
     showMemory: p.showMemory !== false,
+    ...watchPrefs(S.config),
     minEpisodes: Number.isFinite(Number(p.minEpisodes)) && Number(p.minEpisodes) >= 1 ? Number(p.minEpisodes) : 13,
     autoAnalyse: ['now', 'overnight', 'never'].includes(p.autoAnalyse) ? p.autoAnalyse : 'overnight',
   };
@@ -121,33 +123,13 @@ async function recognizeByMemory(task) {
   const shows = await call('listShows');
   I.shows = shows;
   if (!shows.length) return;
-  const unsure = I.items.filter((item) => {
-    const kind = importKind(item).kind;
-    if (['commercial', 'bumper', 'stationId', 'promo', 'music'].includes(kind)) return false;
-    const a = analyzeItem(item);
-    return a.episode == null || !a.series;
-  });
+  const unsure = I.items.filter(needsRecognition);
   if (!unsure.length) return;
   task.update(`LISTENING FOR ${plural(shows.length, 'KNOWN SHOW').toUpperCase()} IN ${unsure.length} FILE${unsure.length === 1 ? '' : 'S'}…`);
   const { results } = await call('recognizeFiles', { refs: unsure.map((item) => item.ref) });
-  I.items = I.items.map((item) => {
-    const hit = results && results[item.ref];
-    if (!hit) return item;
-    I.recognized += 1;
-    const why = hit.how === 'episode' ? `sounds like ${hit.name} ${hit.season}x${hit.episode}`
-      : `${hit.how === 'theme' ? `${hit.name}’s theme is in it` : hit.how === 'credits' ? `${hit.name}’s credits music is in it` : `a folder ${hit.name}’s files came from`}`;
-    const fields = { series: hit.name };
-    if (hit.season != null) fields.season = hit.season;
-    if (hit.episode != null) fields.episode = hit.episode;
-    if (hit.title) fields.title = hit.title;
-    const own = (item.local && item.local.fields) || {};
-    const sources = Object.fromEntries(Object.keys(fields).map((k) => [k, why]));
-    return {
-      ...item,
-      local: { ...(item.local || {}), fields: { ...fields, ...own }, sources: { ...sources, ...((item.local && item.local.sources) || {}) } },
-      memory: hit,
-    };
-  });
+  const applied = applyRecognitions(I.items, results);
+  I.items = applied.items;
+  I.recognized = applied.recognized;
 }
 
 /**
@@ -246,7 +228,7 @@ async function importFolder(folder) {
   reset();
   const task = beginTask('IMPORTING…');
   try {
-    I.root = await call('addRoot', { ref: folder, label: basename(folder) });
+    I.root = await call('addRoot', { ref: folder, label: basename(folder), watch: prefs().watch });
     task.update(`SCANNING ${basename(folder).toUpperCase()}…`);
     const summary = await call('scanRoot', { rootId: I.root.id });
     await probeDurations(summary.needsDuration, task);
@@ -302,7 +284,9 @@ async function applyImport() {
       ch.number = number;
       return ch;
     };
-    const commands = importCommands({ channels: chosen, ads: I.ads.filter((a) => I.adPick.has(a.id)) }, { makeChannel, config: S.config, atMs: viewNow() });
+    const commands = importCommands({ channels: chosen, ads: I.ads.filter((a) => I.adPick.has(a.id)) }, {
+      makeChannel, config: S.config, atMs: viewNow(), addedAt: prefs().newFlag ? viewNow() : null,
+    });
     if (commands.length) dispatch(commands, { label: `Import ${basename(I.root.ref)}` });
     // Step 6: analysis, as chosen.
     if (I.analyse !== 'never') {
@@ -398,6 +382,7 @@ export function renderImporter() {
   if (I.error) root.appendChild(h('p', { className: 'panel-status library-note text-error', text: I.error, attrs: { role: 'alert' } }));
   if (!I.root || !I.items.length) {
     if (I.root && !I.busy) root.appendChild(EmptyState({ message: 'No video files were found in that folder.' }));
+    renderWatch(root);
     if (prefs().showMemory) {
       if (I.shows == null) call('listShows').then((shows) => { I.shows = shows; renderImporter(); }).catch(() => { I.shows = []; });
       else renderShows(root);
@@ -496,5 +481,33 @@ export function renderImporter() {
 }
 
 document.querySelector('.setup-subtab-btn[data-subtab="libraryimport"]')?.addEventListener('click', () => renderImporter());
+// The folder watch reads new files' lengths the way a scan here does.
+setWatchProbe((ids) => probeDurations(ids, { update: () => {} }));
+
+/**
+ * The watched folders' last check, with CHECK NOW.
+ * @param {HTMLElement} root Where to draw.
+ */
+function renderWatch(root) {
+  if (!prefs().watch) return;
+  const st = watchStatus();
+  root.appendChild(h('div', { className: 'import-step-head' }, h('strong', { text: 'Watched folders' }),
+    h('span', { className: 'library-reason', text: st.lastAt ? ` Last checked ${new Date(st.lastAt).toLocaleTimeString()}.` : ' Checked every hour.' })));
+  st.lines.forEach((line) => root.appendChild(h('p', { className: 'library-reason', text: line })));
+  root.appendChild(h('div', { className: 'library-actions' }, Button({
+    label: st.running ? 'CHECKING…' : 'CHECK NOW', disabled: st.running || I.busy,
+    onPress: async () => {
+      const task = beginTask('CHECKING WATCHED FOLDERS…');
+      try {
+        await checkWatchedFolders({ probe: (ids) => probeDurations(ids, task) });
+      } catch (e) {
+        alertDialog(e.message);
+      } finally {
+        task.end();
+        renderImporter();
+      }
+    },
+  })));
+}
 
 export const __test = { I, plan, reset, importFolder, applyImport };

@@ -827,6 +827,21 @@
               <div class="setting-row-control"><input type="checkbox" id="import-show-memory"></div>
               <p class="setting-row-help">Learns each series an import accepts (its theme, its credits music, every episode’s sound) and recognises its next files by sound, even with meaningless names. Kept on this computer.</p>
             </div>
+            <div class="setting-row" data-setting="import-watch-folders" data-synonyms="import watch folder new files rescan background">
+              <label class="setting-row-label" for="import-watch-folders">Watch imported folders for new files</label>
+              <div class="setting-row-control"><input type="checkbox" id="import-watch-folders"></div>
+              <p class="setting-row-help">Checks each imported folder every hour: new files are catalogued, and recognised by show memory where their names say nothing.</p>
+            </div>
+            <div class="setting-row" data-setting="import-auto-add-known" data-depends-on="import-watch-folders" data-synonyms="import auto add known show episodes channel automatic">
+              <label class="setting-row-label" for="import-auto-add-known">Add new episodes of known shows to their channel without asking</label>
+              <div class="setting-row-control"><input type="checkbox" id="import-auto-add-known"></div>
+              <p class="setting-row-help">A new episode of a show that already has a channel joins the end of its loop; what is on now stays on. Otherwise new files wait for IMPORT.</p>
+            </div>
+            <div class="setting-row" data-setting="import-new-flag" data-synonyms="import new episode flag first airing repeat">
+              <label class="setting-row-label" for="import-new-flag">Mark newly added episodes NEW for their first airing</label>
+              <div class="setting-row-control"><input type="checkbox" id="import-new-flag"></div>
+              <p class="setting-row-help">An episode added to a running channel reads NEW EPISODE the first time it airs, then REPEAT.</p>
+            </div>
             <div class="setting-row" data-setting="import-suggest-channels" data-synonyms="import new channels suggest series movies">
               <label class="setting-row-label" for="import-suggest-channels">Suggest channels after an import</label>
               <div class="setting-row-control"><input type="checkbox" id="import-suggest-channels"></div>

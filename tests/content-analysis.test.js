@@ -89,6 +89,7 @@ test('a fitted slot skips black at the end of a program, and its credits are cou
   const plan = m.fit.planFit(file, 0, true, cfg, null);
   assert.equal(plan.contentS, 1322);
   assert.equal(plan.creditsAtS, 1322 - 32, 'the 50 s lead was from the end of the file, 18 s of it black');
+  assert.equal(m.fit.plainFileEntry({ ...file, duration: plan.slotS, fit: plan }).duration, 1340, 'written back with the file’s own length');
   const off = m.fit.planFit(file, 0, true, { ...cfg, trimTail: false }, null);
   assert.equal(off.contentS, 1340);
   assert.equal(m.fit.contentEndOf({ ...file, outS: 600 }, 1340), null, 'a part of a file has its own out point');

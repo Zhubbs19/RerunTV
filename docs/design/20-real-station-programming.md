@@ -736,14 +736,28 @@ append-only migration). It's built from what was confirmed at import and grows w
   marks and names, never folders or media), FORGET and IMPORT A SHOW. Setting `import-show-memory`.
 - **Checks:** a re-encoded, renamed copy is known as exactly its episode, a new episode by its theme,
   and an unrelated file not at all, in unit tests, with real ffmpeg, and live in the app.
+- **Watched folders** (`library/import-watch.js`, `import-watch-folders`, on): an import marks its folder
+  watched (`root.watch`). Every hour the window that owns background jobs:
+  - scans each watched folder (a scan reports `addedItems`);
+  - reads the new files' lengths;
+  - recognises the new files by sound.
+
+  With `import-auto-add-known` (off by default), new episodes of a show that already has a channel
+  (a name, or a recognition at 0.85 or more; never the folder alone) join the end of its loop.
+  Everything else waits for IMPORT. IMPORT shows the last check, with CHECK NOW.
+- **Adding to a running channel keeps what's on air** (both IMPORT and the watch): the anchor moves
+  through `library/reanchor.js`, and the new episodes appear from the next loop.
+- **NEW for the first airing** (`import-new-flag`, on): added episodes carry `addedAt`. `episodeStatusAt`
+  reads NEW EPISODE on the first airing after it (the previous airing a loop earlier came before), then
+  REPEAT. Pure, with no history.
+- **Fixed along the way:** `plainFileEntry` wrote a trimmed program's content end back as the file's
+  length (from 2a's trailing-black trim); plans now carry `fileS` when they differ.
 - **Not yet:**
   - picture signatures and title-card hashes;
   - two-story files and segment items;
   - OCR;
   - the "teach a show" timeline;
-  - adding known shows' episodes to their channel during a background scan (`import-auto-add-known`);
-  - corrections;
-  - NEW flags.
+  - corrections.
 
 **Settings for show memory**
 

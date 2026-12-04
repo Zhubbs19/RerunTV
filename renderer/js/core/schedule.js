@@ -1351,7 +1351,8 @@ export function computeSourcePosition(source, atMs, opts) {
 /**
  * NEW EPISODE or REPEAT for the program at a position (docs/design/18 §10): REPEAT once it has aired
  * before. With a season start (On Screen › Program cards, or a channel's own), it is NEW again on its
- * first airing after the most recent one: its previous airing, one loop earlier, came before it.
+ * first airing after the most recent one: its previous airing, one loop earlier, came before it. An
+ * episode added to a running channel (`file.addedAt`) is NEW on its first airing after that.
  * Pure: computed from the anchor and the loop length, no history.
  * @param {object} pos A position from computeSourcePosition.
  * @param {number} atMs The instant, in ms.
@@ -1361,6 +1362,13 @@ export function computeSourcePosition(source, atMs, opts) {
 export function episodeStatusAt(pos, atMs, seasonStart) {
   if (!pos || typeof pos.loopCount !== 'number') return 'NEW EPISODE';
   if (pos.loopCount === 0) return 'NEW EPISODE';
+  // An episode added to a running channel (an import, docs/design/20 C12.1) is NEW on its first airing
+  // after it was added: this airing came after `addedAt`, its previous one (a loop earlier) before.
+  const addedAt = pos.file && Number(pos.file.addedAt);
+  if (addedAt > 0) {
+    const airedAtMs = atMs - pos.offset * 1000;
+    if (airedAtMs >= addedAt && airedAtMs - pos.total * 1000 < addedAt) return 'NEW EPISODE';
+  }
   const m = /^(\d{1,2})-(\d{1,2})$/.exec(String(seasonStart || ''));
   if (!m) return 'REPEAT';
   const d = new Date(atMs);

@@ -112,3 +112,94 @@ test('applying an import is one undo step, and re-applying changes nothing', asy
   assert.deepEqual(again, [], 'nothing new');
   assert.deepEqual(imp.adEntriesFromImport([item('D:/Commercials/Fizz.mp4', 30)], m.state.S.config.interstitials.pool, () => 'y'), []);
 });
+
+// ---------- Watched folders, known additions, NEW for the first airing ----------
+
+test('an episode added to a running channel reads NEW on its first airing after, then REPEAT', async () => {
+  const m = await fx.modules();
+  const addedAt = fx.D0 + 10 * fx.HOUR;
+  const total = 3 * 1300;
+  const pos = (atMs) => ({ loopCount: 5, offset: 100, total, file: { path: 'new.mkv', addedAt } });
+  // This airing started after it was added, the previous one (a loop earlier) before.
+  const first = addedAt + 1000 * 1000;
+  assert.equal(m.schedule.episodeStatusAt(pos(first), first, null), 'NEW EPISODE');
+  assert.equal(m.schedule.episodeStatusAt(pos(first + total * 1000), first + total * 1000, null), 'REPEAT', 'the next loop is a repeat');
+  assert.equal(m.schedule.episodeStatusAt({ ...pos(first), file: { path: 'old.mkv' } }, first, null), 'REPEAT', 'unmarked files behave as before');
+});
+
+test('adding episodes to an existing channel keeps what is on air, and marks them NEW', async () => {
+  const m = await fx.modules();
+  const imp = await fx.load('library/importer.js');
+  const ch = fx.channel(12, { name: 'Harbor Days' });
+  fx.use(m, fx.config({ channels: [ch] }));
+  const atMs = fx.D0 + 5 * fx.HOUR + 17 * fx.MIN;
+  const before = m.schedule.computeSourcePosition(m.schedule.resolveActiveSource(ch, atMs), atMs);
+  const fresh = [ep('Harbor Days', 3, 1), ep('Harbor Days', 3, 2)].map((x) => ({ path: x.ref, duration: x.duration }));
+  const commands = imp.importCommands({ channels: [{ addTo: 12, files: fresh, name: 'Harbor Days' }] }, { makeChannel: () => null, config: m.state.S.config, atMs, addedAt: atMs });
+  assert.equal(commands.length, 1);
+  const { fields } = commands[0];
+  assert.equal(fields.files.length, ch.files.length + 2);
+  assert.equal(fields.files[fields.files.length - 1].addedAt, atMs);
+  const grown = { ...ch, ...fields };
+  const after = m.schedule.computeSourcePosition(m.schedule.resolveActiveSource(grown, atMs), atMs);
+  assert.equal(after.file.path, before.file.path, 'the same program is on');
+  assert.ok(Math.abs(after.offset - before.offset) < 0.01, 'at the same place');
+});
+
+test('known additions: a confident recognition or a name joins its show’s channel; a folder guess doesn’t', async () => {
+  const imp = await fx.load('library/importer.js');
+  const config = { channels: [{ number: 30, name: 'Harbor Days', files: [{ path: 'D:/TV/Harbor Days/x.mkv', duration: 1300 }] }] };
+  const items = imp.applyRecognitions([
+    item('D:/Tapes/tape 1.mkv', 1300),
+    item('D:/Tapes/tape 2.mkv', 1300),
+    item('D:/Tapes/tape 3.mkv', 1300),
+  ], {
+    'D:/Tapes/tape 1.mkv': { name: 'Harbor Days', how: 'episode', confidence: 0.95, season: 1, episode: 2, title: 'Two' },
+    'D:/Tapes/tape 2.mkv': { name: 'Harbor Days', how: 'folder', confidence: 0.6 },
+  });
+  assert.equal(items.recognized, 2);
+  const adds = imp.knownAdditions(items.items, config);
+  assert.deepEqual(adds.map((a) => [a.addTo, a.files.map((f) => f.path)]), [[30, ['D:/Tapes/tape 1.mkv']]]);
+  // An .nfo's own details stay on top of what the sound says.
+  const nfo = imp.applyRecognitions([{ ...item('D:/Tapes/tape 9.mkv', 1300), local: { fields: { title: 'From the NFO' }, sources: { title: 'tape 9.nfo' } } }],
+    { 'D:/Tapes/tape 9.mkv': { name: 'Harbor Days', how: 'episode', confidence: 0.95, season: 1, episode: 4, title: 'Four' } }).items[0];
+  assert.equal(nfo.local.fields.title, 'From the NFO');
+  assert.equal(nfo.local.fields.episode, 4);
+});
+
+test('a watched folder check adds known episodes to their channel when allowed, and leaves the rest for IMPORT', async () => {
+  globalThis.window.api = { ...(globalThis.window.api || {}), saveConfig: async () => ({ ok: true, revision: 0 }), applyConfigCommands: async (batch) => ({ ok: true, revision: 0, commands: batch }) };
+  globalThis.document = globalThis.document || { getElementById: () => null };
+  const m = await fx.modules();
+  const watch = await fx.load('library/import-watch.js');
+  const ch = fx.channel(12, { name: 'Harbor Days' });
+  fx.use(m, fx.config({ channels: [ch] }));
+  m.state.resetUndoBaseline();
+  const items = {
+    a: { id: 'a', ref: 'D:/Tapes/tape 1.mkv', duration: 1300 },
+    b: { id: 'b', ref: 'D:/Tapes/tape 2.mkv', duration: 1300 },
+  };
+  const calls = [];
+  window.api.libraryCall = async (method, payload) => {
+    calls.push(method);
+    const answers = {
+      status: { roots: [{ id: 'r1', ref: 'D:/Tapes', kind: 'local', watch: true, label: 'Tapes' }, { id: 'r2', ref: 'D:/Other', kind: 'local' }] },
+      scanRoot: { addedItems: ['a', 'b'], needsDuration: [] },
+      getIndex: { items },
+      recognizeFiles: { results: { 'D:/Tapes/tape 1.mkv': { name: 'Harbor Days', how: 'episode', confidence: 0.95, season: 1, episode: 2 } } },
+    };
+    void payload;
+    return { ok: true, result: answers[method] };
+  };
+  const filesBefore = ch.files.length;
+  m.state.S.config.import = { autoAddKnown: false };
+  let r = await watch.checkWatchedFolders();
+  assert.deepEqual([r.scanned, r.added, r.waiting], [1, 0, 2], 'off: everything waits; only the watched folder is scanned');
+  assert.equal(ch.files.length, filesBefore);
+  m.state.S.config.import = { autoAddKnown: true };
+  r = await watch.checkWatchedFolders();
+  assert.deepEqual([r.added, r.waiting], [1, 1]);
+  assert.equal(ch.files.length, filesBefore + 1);
+  assert.ok(ch.files[ch.files.length - 1].addedAt > 0, 'marked NEW');
+  assert.match(watch.watchStatus().lines.join(' '), /1 new episode of Harbor Days added to CH 12/);
+});

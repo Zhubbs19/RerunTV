@@ -261,6 +261,8 @@ function createLibraryService({
           // that can decode (the renderer), then sent back through
           // applyItemUpdates.
           needsDuration: report.added.filter((entry) => !(entry.duration > 0)).map((entry) => entry.item),
+          // Every item this scan added, for the importer's folder watch (docs/design/20 C12).
+          addedItems: report.added.map((entry) => entry.item).filter(Boolean),
         };
         lastScanReports[rootId] = summary;
         persistScanLog();
@@ -377,12 +379,12 @@ function createLibraryService({
 
     // A folder becomes a library location (the importer's step 1, docs/design/20 C12). An existing
     // location with the same path is returned as it is. Host-only: it names a path on this computer.
-    addRoot({ ref, label = null }) {
+    addRoot({ ref, label = null, watch = null }) {
       if (typeof ref !== 'string' || !path.isAbsolute(ref) || ref.startsWith('mediasource:')) throw new Error('A folder on this computer is required.');
       let st;
       try { st = fs.statSync(ref); } catch (e) { st = null; }
       if (!st || !st.isDirectory()) throw new Error(`${ref} is not a folder that can be read.`);
-      const root = store.addRoot({ ref, kind: 'local', label: label ? String(label).slice(0, 120) : null });
+      const root = store.addRoot({ ref, kind: 'local', label: label ? String(label).slice(0, 120) : null, watch: watch == null ? null : !!watch });
       store.save();
       return root;
     },

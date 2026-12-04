@@ -306,11 +306,16 @@ function createLibraryStore({ dir, dbDir = dir, now = () => Date.now() }) {
 
   // ---------- Roots ----------
 
-  function addRoot({ ref, kind = 'local', id = null, label = null }) {
+  function addRoot({ ref, kind = 'local', id = null, label = null, watch = null }) {
     const current = load();
     const existing = current.roots.find((root) => root.ref === ref);
-    if (existing) return existing;
+    if (existing) {
+      if (watch != null && !!existing.watch !== !!watch) { existing.watch = !!watch; touch(); }
+      return existing;
+    }
     const root = { id: id || newId('root'), ref, kind, label: label || null, addedAt: now() };
+    // Watched for new files (the importer's "Watch imported folders", docs/design/20 C12).
+    if (watch != null) root.watch = !!watch;
     current.roots.push(root);
     touch();
     return root;

@@ -605,6 +605,8 @@ export function planFit(file, cursorS, isLast, cfg, reach = null) {
     breakS: breakTotal,
     segments,
   };
+  // The file's own length, when the program ends before it (trailing black): plainFileEntry restores it.
+  if (tailCut > 0) plan.fileS = full;
   // What was cut, in seconds of the file (only when something was).
   if (cuts.length) plan.cuts = cuts.map((p) => ({ kind: p.kind, from: p.from, to: p.to })).sort((a, b) => a.from - b.from);
   return plan;
@@ -803,7 +805,8 @@ export function creditsStartSummary(ch, file) {
 export function plainFileEntry(file) {
   if (!file || !file.fit) return file;
   const { fit, ...rest } = file;
-  return { ...rest, duration: fit.contentS };
+  // The file's own length: its plan's content ends early when black at the end was skipped.
+  return { ...rest, duration: fit.fileS != null ? fit.fileS : fit.contentS };
 }
 
 /**
