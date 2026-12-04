@@ -17,7 +17,7 @@ import { beginTask } from './tasks.js';
 import { renderChannelList } from './channels.js';
 import { safeApi } from './util.js';
 import { call, probeDurations, readItemDetails } from './library.js';
-import { acceptGroup, suggestGroups } from '../library/tagging.js';
+import { acceptGroup, analyzeItem, suggestGroups } from '../library/tagging.js';
 import { adEntriesFromImport, findCleanup, importCommands, importKind, suggestChannels } from '../library/importer.js';
 import { kickAnalysisQueue } from '../library/analysis-queue.js';
 
@@ -51,6 +51,10 @@ const I = {
   details: { read: 0, found: 0 },
   applied: null,
   error: '',
+  // Show memory (C12.1): files recognised by sound, the shows remembered, and learning after APPLY.
+  recognized: 0,
+  shows: null,
+  learning: '',
 };
 
 /**
@@ -61,6 +65,7 @@ function prefs() {
   const p = (S.config && S.config.import) || {};
   return {
     suggestChannels: p.suggestChannels !== false,
+    showMemory: p.showMemory !== false,
     minEpisodes: Number.isFinite(Number(p.minEpisodes)) && Number(p.minEpisodes) >= 1 ? Number(p.minEpisodes) : 13,
     autoAnalyse: ['now', 'overnight', 'never'].includes(p.autoAnalyse) ? p.autoAnalyse : 'overnight',
   };
@@ -73,6 +78,7 @@ function reset() {
   Object.assign(I, {
     root: null, items: [], groups: [], groupPick: new Set(), findings: [], skip: new Set(), ads: [], adPick: new Set(),
     channels: [], channelPick: new Set(), names: new Map(), analyse: null, details: { read: 0, found: 0 }, applied: null, error: '',
+    recognized: 0, learning: '',
   });
 }
 
@@ -105,6 +111,131 @@ function replanChannels() {
 }
 
 /**
+ * Step 3 checks show memory first (C12.1): files whose names don't say which episode they are are
+ * recognised by their sound against the shows remembered, and what that says goes in as evidence
+ * (beneath what the file's own .nfo says), so the series groups pick it up.
+ * @param {object} task The progress task.
+ * @returns {Promise<void>}
+ */
+async function recognizeByMemory(task) {
+  const shows = await call('listShows');
+  I.shows = shows;
+  if (!shows.length) return;
+  const unsure = I.items.filter((item) => {
+    const kind = importKind(item).kind;
+    if (['commercial', 'bumper', 'stationId', 'promo', 'music'].includes(kind)) return false;
+    const a = analyzeItem(item);
+    return a.episode == null || !a.series;
+  });
+  if (!unsure.length) return;
+  task.update(`LISTENING FOR ${plural(shows.length, 'KNOWN SHOW').toUpperCase()} IN ${unsure.length} FILE${unsure.length === 1 ? '' : 'S'}…`);
+  const { results } = await call('recognizeFiles', { refs: unsure.map((item) => item.ref) });
+  I.items = I.items.map((item) => {
+    const hit = results && results[item.ref];
+    if (!hit) return item;
+    I.recognized += 1;
+    const why = hit.how === 'episode' ? `sounds like ${hit.name} ${hit.season}x${hit.episode}`
+      : `${hit.how === 'theme' ? `${hit.name}’s theme is in it` : hit.how === 'credits' ? `${hit.name}’s credits music is in it` : `a folder ${hit.name}’s files came from`}`;
+    const fields = { series: hit.name };
+    if (hit.season != null) fields.season = hit.season;
+    if (hit.episode != null) fields.episode = hit.episode;
+    if (hit.title) fields.title = hit.title;
+    const own = (item.local && item.local.fields) || {};
+    const sources = Object.fromEntries(Object.keys(fields).map((k) => [k, why]));
+    return {
+      ...item,
+      local: { ...(item.local || {}), fields: { ...fields, ...own }, sources: { ...sources, ...((item.local && item.local.sources) || {}) } },
+      memory: hit,
+    };
+  });
+}
+
+/**
+ * After APPLY: the series that were accepted are learned (or grown) in show memory, in the background.
+ * @param {Array<object>} groups The accepted groups.
+ * @returns {Promise<void>}
+ */
+async function learnAccepted(groups) {
+  const byId = new Map(I.items.map((item) => [item.id, item]));
+  const shows = groups.filter((g) => g.fields.series).map((g) => ({
+    name: g.fields.series,
+    entries: g.itemIds.filter((id) => !I.skip.has(id) && byId.has(id)).map((id) => {
+      const extra = g.perItem[id] || {};
+      const item = byId.get(id);
+      return { ref: item.ref, season: extra.season ?? (item.series && item.series.season), episode: extra.episode ?? (item.series && item.series.episode), title: extra.title || item.title || null };
+    }),
+  })).filter((show) => show.entries.length);
+  // Series named before this import (their items already had a series) are learned too.
+  const named = new Map();
+  I.items.forEach((item) => {
+    if (I.skip.has(item.id) || !item.series || !item.series.name || shows.some((s) => s.name === item.series.name)) return;
+    if (!['episode', 'short'].includes(importKind(item).kind)) return;
+    if (!named.has(item.series.name)) named.set(item.series.name, []);
+    named.get(item.series.name).push({ ref: item.ref, season: item.series.season, episode: item.series.episode, title: item.title || null });
+  });
+  named.forEach((entries, name) => shows.push({ name, entries }));
+  if (!shows.length) return;
+  I.learning = `Learning ${plural(shows.length, 'show')} for next time…`;
+  renderImporter();
+  const task = beginTask('LEARNING SHOWS…');
+  try {
+    const result = await call('learnShows', { shows });
+    I.learning = result.available === false ? 'Shows can’t be learned without ffmpeg (SYSTEM › ffmpeg).'
+      : `Remembered ${result.learned.map((s) => `${s.name} (${plural(s.episodes, 'episode')}${s.intro ? ', its theme' : ''})`).join(', ')}.`;
+    I.shows = await call('listShows');
+  } catch (e) {
+    I.learning = `Couldn’t learn the shows: ${e.message}`;
+  } finally {
+    task.end();
+    renderImporter();
+  }
+}
+
+/**
+ * The shows remembered, with EXPORT and FORGET, and IMPORT A SHOW.
+ * @param {HTMLElement} root Where to draw.
+ */
+function renderShows(root) {
+  root.appendChild(h('div', { className: 'import-step-head' }, h('strong', { text: 'Shows it remembers' }),
+    h('span', { className: 'library-reason', text: ' Their sound and names, so the next file of each is recognised whatever it’s called. Kept on this computer.' })));
+  const shows = I.shows || [];
+  if (!shows.length) root.appendChild(h('p', { className: 'library-reason', text: 'None yet. Each series an import accepts is learned.' }));
+  shows.forEach((show) => {
+    root.appendChild(h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-shows' } },
+      h('span', { text: `${show.name} · ${plural(show.episodes, 'episode')}${show.intro ? ' · its theme' : ''}${show.credits ? ' · its credits music' : ''}` }),
+      Button({
+        label: 'EXPORT',
+        onPress: async () => {
+          const data = await call('exportShow', { id: show.id });
+          await safeApi('Saving the show', () => window.api.exportConfig(data, `${show.id}.rtvshow`));
+        },
+      }),
+      Button({
+        label: 'FORGET', variant: 'danger',
+        onPress: async () => {
+          await call('forgetShow', { id: show.id });
+          I.shows = await call('listShows');
+          renderImporter();
+        },
+      })));
+  });
+  root.appendChild(h('div', { className: 'library-actions' }, Button({
+    label: 'IMPORT A SHOW…',
+    onPress: async () => {
+      const data = await safeApi('Opening the show file', () => window.api.importConfig());
+      if (!data) return;
+      try {
+        await call('importShow', { data });
+        I.shows = await call('listShows');
+      } catch (e) {
+        alertDialog(e.message);
+      }
+      renderImporter();
+    },
+  })));
+}
+
+/**
  * Steps 1–2: makes the folder a library location, scans it, reads lengths and the files' own details.
  * @param {string} folder The folder's path.
  * @returns {Promise<void>}
@@ -126,6 +257,7 @@ async function importFolder(folder) {
     index = await call('getIndex');
     items = Object.values(index.items || {}).filter((item) => under(item.ref) && !item.missing);
     I.items = items;
+    if (prefs().showMemory) await recognizeByMemory(task);
     plan();
   } catch (e) {
     I.error = e.message;
@@ -147,7 +279,8 @@ async function applyImport() {
   const task = beginTask('APPLYING IMPORT…');
   try {
     const byId = Object.fromEntries(I.items.map((item) => [item.id, item]));
-    const updates = I.groups.filter((g) => I.groupPick.has(g.key)).flatMap((g) => acceptGroup(g, byId));
+    const acceptedGroups = I.groups.filter((g) => I.groupPick.has(g.key));
+    const updates = acceptedGroups.flatMap((g) => acceptGroup(g, byId));
     if (updates.length) await call('applyItemUpdates', { updates });
     // The channels are planned again from the accepted details, so series names and order follow them.
     if (updates.length) {
@@ -186,6 +319,7 @@ async function applyImport() {
       ads: commands.filter((c) => c.type === 'item.insert').length,
     };
     renderChannelList();
+    if (prefs().showMemory) learnAccepted(acceptedGroups).catch(() => {});
   } catch (e) {
     I.error = e.message;
   } finally {
@@ -264,6 +398,10 @@ export function renderImporter() {
   if (I.error) root.appendChild(h('p', { className: 'panel-status library-note text-error', text: I.error, attrs: { role: 'alert' } }));
   if (!I.root || !I.items.length) {
     if (I.root && !I.busy) root.appendChild(EmptyState({ message: 'No video files were found in that folder.' }));
+    if (prefs().showMemory) {
+      if (I.shows == null) call('listShows').then((shows) => { I.shows = shows; renderImporter(); }).catch(() => { I.shows = []; });
+      else renderShows(root);
+    }
     return;
   }
 
@@ -282,6 +420,8 @@ export function renderImporter() {
       const first = firstPrograms(n);
       if (first) root.appendChild(h('p', { className: 'library-reason', text: `CH ${n} from now: ${first}` }));
     });
+    if (I.learning) root.appendChild(h('p', { className: 'panel-status library-note', text: I.learning, attrs: { role: 'status' } }));
+    if (prefs().showMemory && I.shows) renderShows(root);
     return;
   }
 
@@ -291,7 +431,8 @@ export function renderImporter() {
   root.appendChild(stepHead(2, 'Scan', `${plural(I.items.length, 'file')}: ${[...kinds].map(([k, c]) => plural(c, KIND_LABELS[k] || k)).join(', ')}.`));
 
   // 3. What is it
-  root.appendChild(stepHead(3, 'What is it', I.groups.length ? 'One decision per series or folder. Untick a group to leave its details as they are.' : 'Every file already has the details its name and length can tell.'));
+  const recognized = I.recognized ? ` ${plural(I.recognized, 'file')} recognised by sound from show memory.` : '';
+  root.appendChild(stepHead(3, 'What is it', `${I.groups.length ? 'One decision per series or folder. Untick a group to leave its details as they are.' : 'Every file already has the details its name and length can tell.'}${recognized}`));
   I.groups.forEach((g) => {
     const fields = Object.entries(g.fields).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' · ');
     root.appendChild(h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-groups' } },

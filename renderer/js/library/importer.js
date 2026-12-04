@@ -289,9 +289,14 @@ export function suggestChannels(items, config, { minEpisodes = 13, skip = new Se
   const channels = (config && config.channels) || [];
   const placed = new Set();
   [...bySeries.entries()].sort((a, b) => b[1].length - a[1].length || collator.compare(a[0], b[0])).forEach(([name, list]) => {
-    // A channel already airing files from these folders gets the new ones.
+    // A channel already airing this series (files from these folders, episodes of it by name, or a
+    // channel named after it) gets the new ones.
     const folders = new Set(list.map((item) => folderOf(item.ref)));
-    const home = channels.find((ch) => (ch.files || []).some((f) => folders.has(folderOf(f.path))));
+    const lower = name.toLowerCase();
+    const home = channels.find((ch) => (ch.files || []).some((f) => folders.has(folderOf(f.path))
+      || (f.series && String(f.series.name || '').toLowerCase() === lower)))
+      // A channel named after the series (as an import names it), when its files carry no series name.
+      || channels.find((ch) => String(ch.name || '').trim().toLowerCase() === lower && (ch.files || []).length);
     if (home) {
       const have = new Set((home.files || []).map((f) => f.path));
       const fresh = list.filter((item) => !have.has(item.ref));

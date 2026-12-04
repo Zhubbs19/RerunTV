@@ -816,6 +816,16 @@ function createFingerprintService({ cache = null, getFfmpegPath = () => null, ru
       return next.then((v) => (v ? { duration: v.duration, cached: v.cached, none: !!v.none } : null));
     },
     /**
+     * A file's fingerprint codes, from the cache (fingerprint it first).
+     * @param {string} filePath The media file.
+     * @returns {Promise<?{codes: Uint16Array, duration: number}>} The codes, or null when there are none.
+     */
+    async codesOf(filePath) {
+      const st = await fsImpl.promises.stat(filePath).catch(() => null);
+      const hit = st ? lookup(filePath, st) : null;
+      return hit && !hit.none && hit.codes ? { codes: unpackCodes(hit.codes), duration: hit.duration } : null;
+    },
+    /**
      * Matches a series' episodes, already fingerprinted, against each other.
      * @param {Array<object>} entries `{ ref, contentEndS? }` in episode order.
      * @returns {Promise<object>} `{ results: { [ref]: { marks, partners } }, missing, via }` (`via`:

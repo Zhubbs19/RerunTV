@@ -982,6 +982,18 @@ export const SETTINGS = [
     synonyms: 'detect scan analyze act breaks end credits',
   },
   {
+    id: 'import-show-memory',
+    path: ['import', 'showMemory'],
+    label: 'Remember each show’s sound to recognise it next time',
+    help: 'Learns each series an import accepts (its theme, its credits music, every episode’s sound) and recognises its next files by sound, even with meaningless names. Kept on this computer.',
+    type: 'switch',
+    default: true,
+    home: 'library/libraryimport',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'import show memory recognise recognize fingerprint theme known episodes',
+  },
+  {
     id: 'import-suggest-channels',
     path: ['import', 'suggestChannels'],
     label: 'Suggest channels after an import',

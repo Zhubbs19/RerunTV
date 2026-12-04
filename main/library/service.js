@@ -19,6 +19,7 @@ const { planMigration, finalizeMigration } = require('./migrate');
 const { createLocalMetadataReader } = require('./local-metadata');
 const { createBreakDetectService } = require('../media/breakdetect');
 const { createFingerprintService } = require('../media/fingerprint');
+const showMemory = require('./show-memory');
 const { cacheTable } = require('../util/db');
 
 // One readLocalMetadata call reads at most this many files. The caller sends a
@@ -451,6 +452,92 @@ function createLibraryService({
       const list = entries.filter((e) => e && isLocalVideo(e.ref))
         .map((e) => ({ ref: e.ref, contentEndS: Number(e.contentEndS) > 0 ? Number(e.contentEndS) : null }));
       return prints.matchSeries(list);
+    },
+
+    // ---------- Show memory (docs/design/20 C12.1, main/library/show-memory.js) ----------
+
+    // What each remembered show knows, without its signatures.
+    listShows() {
+      return Object.values(store.load().shows || {}).map(showMemory.summarize).sort((a, b) => a.name.localeCompare(b.name));
+    },
+
+    // Learns (or grows) each show from its confirmed episodes: fingerprints them (cached), compares them
+    // for the title sequence and credits, and keeps the signatures, each episode's print and the usual
+    // marks. Host-only: it reads files.
+    async learnShows({ shows }) {
+      if (!Array.isArray(shows)) throw new Error('A list of shows is required.');
+      if (!prints.available()) return { available: false, learned: [] };
+      const learned = [];
+      for (const show of shows.slice(0, 50)) {
+        const name = String(show && show.name || '').trim();
+        const entries = (show && Array.isArray(show.entries) ? show.entries : []).filter((e) => e && isLocalVideo(e.ref)).slice(0, MAX_SERIES_MATCH);
+        if (!name || !entries.length) continue;
+        // eslint-disable-next-line no-await-in-loop -- one decode at a time
+        for (const e of entries) await prints.fingerprint(e.ref);
+        // eslint-disable-next-line no-await-in-loop -- one series at a time
+        const matched = entries.length >= 2 ? await prints.matchSeries(entries.map((e) => ({ ref: e.ref }))) : { results: {} };
+        const episodes = [];
+        for (const e of entries) {
+          // eslint-disable-next-line no-await-in-loop -- read from the cache, in order
+          const fp = await prints.codesOf(e.ref);
+          if (!fp) continue;
+          const hit = matched.results[e.ref];
+          episodes.push({ ref: e.ref, codes: fp.codes, duration: fp.duration, marks: hit ? hit.marks : null, season: e.season, episode: e.episode, title: e.title });
+        }
+        if (!episodes.length) continue;
+        const id = showMemory.profileIdOf(name);
+        const previous = (store.load().shows || {})[id] || null;
+        const profile = showMemory.buildProfile({ name, episodes, previous, now: now() });
+        store.upsertShow(profile);
+        learned.push(showMemory.summarize(profile));
+      }
+      if (learned.length) store.save();
+      return { available: true, learned };
+    },
+
+    // Recognises files against the remembered shows (fingerprinting each one, cached): which show, and
+    // which episode when its sound matches a known one. Host-only: it reads files.
+    async recognizeFiles({ refs }) {
+      if (!Array.isArray(refs)) throw new Error('A list of files is required.');
+      const profiles = Object.values(store.load().shows || {});
+      if (!profiles.length) return { results: {}, profiles: 0 };
+      if (!prints.available()) return { results: {}, profiles: profiles.length, available: false };
+      const results = {};
+      for (const ref of refs.filter(isLocalVideo).slice(0, MAX_METADATA_REFS)) {
+        // eslint-disable-next-line no-await-in-loop -- one decode at a time
+        await prints.fingerprint(ref);
+        // eslint-disable-next-line no-await-in-loop -- read from the cache, in order
+        const fp = await prints.codesOf(ref);
+        results[ref] = showMemory.recognize(profiles, { ref, codes: fp ? fp.codes : null, duration: fp ? fp.duration : 0 });
+        // eslint-disable-next-line no-await-in-loop -- let other calls through between files
+        await new Promise((r) => setImmediate(r));
+      }
+      return { results, profiles: profiles.length };
+    },
+
+    // Forgets a whole show, or one part of what it remembers.
+    forgetShow({ id, part = null }) {
+      const profile = (store.load().shows || {})[id];
+      if (!profile) return { removed: false };
+      if (part) store.upsertShow(showMemory.forgetPart(profile, part));
+      else store.removeShow(id);
+      store.save();
+      return { removed: true };
+    },
+
+    // A show as an .rtvshow file's content (signatures, marks and names; never media or folders).
+    exportShow({ id }) {
+      const profile = (store.load().shows || {})[id];
+      if (!profile) throw new Error('That show is not remembered.');
+      return showMemory.exportProfile(profile);
+    },
+
+    // Keeps a show profile from an .rtvshow file; a show already remembered is replaced.
+    importShow({ data }) {
+      const profile = showMemory.normalizeImportedProfile(data);
+      store.upsertShow(profile);
+      store.save();
+      return showMemory.summarize(profile);
     },
 
     // Applies a root move the renderer planned and previewed (root-move.js).

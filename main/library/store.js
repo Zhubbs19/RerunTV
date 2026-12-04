@@ -52,7 +52,7 @@ function idMap(source) {
  * @returns {object} The empty index.
  */
 function emptyIndex() {
-  return { schemaVersion: SCHEMA_VERSION, roots: [], items: idMap(), series: idMap(), queries: idMap(), presets: idMap() };
+  return { schemaVersion: SCHEMA_VERSION, roots: [], items: idMap(), series: idMap(), queries: idMap(), presets: idMap(), shows: idMap() };
 }
 
 /**
@@ -95,6 +95,9 @@ function normalize(raw) {
     // Channel presets a person saved (docs/design/08): path-free templates,
     // keyed by their own id. Built-in and plugin presets never land here.
     presets: idMap(raw.presets && typeof raw.presets === 'object' && !Array.isArray(raw.presets) ? raw.presets : null),
+    // Show memory (docs/design/20 C12.1): what the importer learned about each series, keyed by the
+    // profile's id. A row kind of its own, so no schema step was needed.
+    shows: idMap(raw.shows && typeof raw.shows === 'object' && !Array.isArray(raw.shows) ? raw.shows : null),
   };
 }
 
@@ -118,7 +121,7 @@ function migrate(index) {
 }
 
 // The id-keyed sections, each stored as one row per entry.
-const KINDS = ['items', 'series', 'queries', 'presets'];
+const KINDS = ['items', 'series', 'queries', 'presets', 'shows'];
 /**
  * Row key for the `saved` snapshot: kind and id, NUL-separated.
  * @param {string} kind Section name, or `meta`.
@@ -449,6 +452,26 @@ function createLibraryStore({ dir, dbDir = dir, now = () => Date.now() }) {
     return true;
   }
 
+  // ---------- Show memory ----------
+  // A profile is stored whole, under its own id, and replaced whole (main/library/show-memory.js).
+  function upsertShow(profile) {
+    const current = load();
+    const id = String(profile.id);
+    Object.defineProperty(current.shows, id, {
+      value: { ...profile, id }, enumerable: true, configurable: true, writable: true,
+    });
+    touch();
+    return current.shows[id];
+  }
+
+  function removeShow(showId) {
+    const current = load();
+    if (!has(current.shows, showId)) return false;
+    delete current.shows[showId];
+    touch();
+    return true;
+  }
+
   return {
     SCHEMA_VERSION,
     indexPath,
@@ -469,11 +492,12 @@ function createLibraryStore({ dir, dbDir = dir, now = () => Date.now() }) {
         series: Object.keys(current.series).length,
         queries: Object.keys(current.queries).length,
         presets: Object.keys(current.presets).length,
+        shows: Object.keys(current.shows || {}).length,
       };
     },
     addRoot, removeRoot, getRoot, orphanedItems,
     getItem, findByRef, itemsInRoot, allItems, addItem, updateItem, removeItem,
-    upsertSeries, upsertQuery, removeQuery, upsertPreset, removePreset,
+    upsertSeries, upsertQuery, removeQuery, upsertPreset, removePreset, upsertShow, removeShow,
   };
 }
 

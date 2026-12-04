@@ -611,8 +611,9 @@ remote reachable, doc 15):
 - **Settings:** `import-suggest-channels`, `import-min-episodes`, `import-auto-analyse`.
 - **Re-importing** a folder offers nothing new. Live check: a scratch library (two series, a movie,
   commercials, bumpers) imports, airs with breaks from the imported pool, and one undo takes it back.
+- **A series that already has a channel** is found by folder, by series name on its files, or by a
+  channel named after it, and offered as new episodes for it.
 - **Not yet:**
-  - show memory (C12.1);
   - watching folders and online lookups at import;
   - renaming files;
   - merging parts or splitting double episodes (they are reported, not changed);
@@ -709,6 +710,40 @@ append-only migration). It's built from what was confirmed at import and grows w
   arrays, hashes as 64-bit values).
 - **Matching** runs in a utility process with the analysis queue (C11), one file at a time, below-normal
   priority.
+
+**Built so far (2026-12-04, phase 2b, show memory first slice)** (`main/library/show-memory.js`):
+- **Storage:** profiles live in the library index as their own row kind (`shows`), so no schema step.
+  A profile keeps:
+  - identity (names, folder names);
+  - naming (folders, example names);
+  - shape (typical length);
+  - sound: the title sequence and credits music, packed fingerprints from the best-matched episode, at
+    most 90 s and 60 s;
+  - every episode's 30 s print from 40% in;
+  - the usual marks;
+  - corrections (kept, not yet written).
+- **Learning:** after an IMPORT is applied, each accepted series (and each already-named series in the
+  import) is learned in the background: fingerprints (cached), the series match for its intro and
+  credits, then the profile. Learning again grows it.
+- **Recognising** (`recognize`), on the next import, for files whose names don't say which episode:
+  - a known episode's print in the file: that episode, at 0.95;
+  - the show's theme in its first 10 minutes: the show, at 0.7–0.9;
+  - its credits music in the last 8 minutes;
+  - a folder its files came from, at 0.6.
+
+  It goes in as evidence beneath the file's own .nfo, so step 3's groups pick it up.
+- **On the page:** IMPORT lists the shows it remembers, with EXPORT (an `.rtvshow` file: signatures,
+  marks and names, never folders or media), FORGET and IMPORT A SHOW. Setting `import-show-memory`.
+- **Checks:** a re-encoded, renamed copy is known as exactly its episode, a new episode by its theme,
+  and an unrelated file not at all, in unit tests, with real ffmpeg, and live in the app.
+- **Not yet:**
+  - picture signatures and title-card hashes;
+  - two-story files and segment items;
+  - OCR;
+  - the "teach a show" timeline;
+  - adding known shows' episodes to their channel during a background scan (`import-auto-add-known`);
+  - corrections;
+  - NEW flags.
 
 **Settings for show memory**
 
