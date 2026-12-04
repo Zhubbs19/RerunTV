@@ -16,7 +16,7 @@
 // matches a known episode (then which episode is known exactly); the show's theme or credits music is in
 // it (the show is known, the episode isn't). Pure apart from the fingerprint maths; the library service
 // does the decoding and the storing.
-const { matchPair, packCodes, unpackCodes } = require('../media/fingerprint');
+const { matchPair, packCodes, storyCutAt, unpackCodes } = require('../media/fingerprint');
 
 const PROFILE_VERSION = 1;
 const STEP_S = 0.1;
@@ -26,6 +26,7 @@ const EPISODE_PRINT_AT = 0.4;
 // Signatures are at most this long.
 const INTRO_MAX_S = 90;
 const CREDITS_MAX_S = 60;
+const STING_MAX_S = 20;
 // Where a theme or credits music is looked for in a new file.
 const HEAD_S = 600;
 const TAIL_S = 480;
@@ -133,6 +134,11 @@ function buildProfile({ name, episodes, previous = null, now = Date.now() }) {
   });
   const intro = bestSignature(episodes, 'intro', INTRO_MAX_S) || (prev.sound && prev.sound.intro) || null;
   const credits = bestSignature(episodes, 'credits', CREDITS_MAX_S) || (prev.sound && prev.sound.credits) || null;
+  // Two stories a file: most episodes have a second story's sting in their middle.
+  const withSting = episodes.filter((ep) => ep.marks && ep.marks.story2);
+  const twoStories = episodes.length && withSting.length * 2 >= episodes.length;
+  const sting = (twoStories && bestSignature(episodes, 'story2', STING_MAX_S)) || (prev.sound && prev.sound.sting) || null;
+  const storiesPerFile = withSting.length ? (twoStories ? 2 : 1) : ((prev.shape && prev.shape.storiesPerFile) || 1);
   const withMarks = episodes.filter((ep) => ep.marks);
   const marks = {
     introStartS: median(withMarks.map((ep) => ep.marks.intro && ep.marks.intro.startS)),
@@ -145,8 +151,8 @@ function buildProfile({ name, episodes, previous = null, now = Date.now() }) {
     name: prev.name || name,
     identity: { names: [...new Set([...(prev.identity && prev.identity.names ? prev.identity.names : []), name])], aliases: [...aliases].slice(0, 20) },
     naming: { folders: [...folders].slice(0, 50), examples },
-    shape: { storiesPerFile: (prev.shape && prev.shape.storiesPerFile) || 1, typicalLengthS: Math.round(median(episodes.map((ep) => ep.duration)) || (prev.shape && prev.shape.typicalLengthS) || 0) },
-    sound: { intro, credits },
+    shape: { storiesPerFile, typicalLengthS: Math.round(median(episodes.map((ep) => ep.duration)) || (prev.shape && prev.shape.typicalLengthS) || 0) },
+    sound: { intro, credits, sting },
     episodes: [...known.values()].sort((a, b) => (a.season ?? 999) - (b.season ?? 999) || (a.episode ?? 999) - (b.episode ?? 999)),
     marks: withMarks.length ? marks : (prev.marks || marks),
     corrections: prev.corrections || [],
@@ -176,9 +182,32 @@ function signatureShare(codes, signature) {
  * @param {object} file `{ ref, codes, duration }` (codes a fingerprint, Uint16Array).
  * @returns {?object} `{ profileId, name, how, confidence, season?, episode?, title? }`: how is 'episode'
  *   (its sound matched a known episode), 'theme' or 'credits' (the show's own music is in it), or
- *   'folder' (it sits where the show's files came from); null when nothing matched.
+ *   'folder' (it sits where the show's files came from); null when nothing matched. For a show with two
+ *   stories a file, `storyAtS` is where the second one starts (its sting found in the file's middle).
  */
 function recognize(profiles, file) {
+  const hit = recognizeShow(profiles, file);
+  if (!hit || !file.codes || !file.codes.length) return hit;
+  const profile = profiles.find((p) => p.id === hit.profileId);
+  const sting = profile && profile.shape && profile.shape.storiesPerFile === 2 && profile.sound && profile.sound.sting;
+  if (!sting) return hit;
+  const d = file.duration || file.codes.length * STEP_S;
+  const from = d * 0.3;
+  const runs = matchPair(sliceCodes(file.codes, from, d * 0.7), unpackCodes(sting.codes), { minRunS: Math.min(3, sting.lengthS * 0.6) });
+  const best = runs.sort((x, y) => (y.bEnd - y.bStart) - (x.bEnd - x.bStart))[0];
+  if (!best || best.bEnd - best.bStart < Math.min(3, sting.lengthS * 0.6)) return hit;
+  // The sting's own start in the file: where the match began, less how far into the sting that was.
+  const stingAt = from + best.aStart - best.bStart;
+  return { ...hit, storyAtS: storyCutAt(file.codes, Math.max(from, stingAt)) };
+}
+
+/**
+ * Which show a file belongs to (recognize, before the story split).
+ * @param {Array<object>} profiles Show profiles.
+ * @param {object} file `{ ref, codes, duration }`.
+ * @returns {?object} The match, or null.
+ */
+function recognizeShow(profiles, file) {
   if (!Array.isArray(profiles) || !profiles.length || !file) return null;
   const { folder } = partsOf(file.ref);
   const codes = file.codes || null;
@@ -218,6 +247,7 @@ function summarize(profile) {
     id: profile.id, name: profile.name, episodes: eps.length,
     seasons: [...new Set(eps.map((e) => e.season).filter((s) => s != null))].length,
     intro: !!(profile.sound && profile.sound.intro), credits: !!(profile.sound && profile.sound.credits),
+    stories: (profile.shape && profile.shape.storiesPerFile) || 1,
     introLengthS: profile.sound && profile.sound.intro ? profile.sound.intro.lengthS : null,
     folders: (profile.naming && profile.naming.folders || []).length, learnedAt: profile.learnedAt, updatedAt: profile.updatedAt,
   };
@@ -232,7 +262,7 @@ function summarize(profile) {
 function forgetPart(profile, part) {
   const out = { ...profile };
   if (part === 'episodes') out.episodes = [];
-  else if (part === 'sound') out.sound = { intro: null, credits: null };
+  else if (part === 'sound') out.sound = { intro: null, credits: null, sting: null };
   else if (part === 'marks') out.marks = { introStartS: null, introLengthS: null, creditsFromEndS: null };
   else if (part === 'naming') out.naming = { folders: [], examples: [] };
   else if (part === 'corrections') out.corrections = [];
@@ -256,8 +286,8 @@ function normalizeImportedProfile(raw) {
     identity: { names: (p.identity && Array.isArray(p.identity.names) ? p.identity.names : [name]).map(String).slice(0, 20), aliases: (p.identity && Array.isArray(p.identity.aliases) ? p.identity.aliases : []).map(String).slice(0, 20) },
     // Folders are this computer's; an imported profile brings none.
     naming: { folders: [], examples: (p.naming && Array.isArray(p.naming.examples) ? p.naming.examples : []).map(String).slice(0, 5) },
-    shape: { storiesPerFile: Number(p.shape && p.shape.storiesPerFile) || 1, typicalLengthS: Number(p.shape && p.shape.typicalLengthS) || 0 },
-    sound: { intro: sig(p.sound && p.sound.intro), credits: sig(p.sound && p.sound.credits) },
+    shape: { storiesPerFile: Number(p.shape && p.shape.storiesPerFile) === 2 ? 2 : 1, typicalLengthS: Number(p.shape && p.shape.typicalLengthS) || 0 },
+    sound: { intro: sig(p.sound && p.sound.intro), credits: sig(p.sound && p.sound.credits), sting: sig(p.sound && p.sound.sting) },
     episodes: (Array.isArray(p.episodes) ? p.episodes : []).filter((e) => e && typeof e.print === 'string').slice(0, 2000).map((e) => ({
       season: Number.isFinite(Number(e.season)) ? Number(e.season) : null, episode: Number.isFinite(Number(e.episode)) ? Number(e.episode) : null,
       title: e.title ? String(e.title).slice(0, 200) : null, file: e.file ? String(e.file).slice(0, 200) : null,

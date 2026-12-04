@@ -125,3 +125,51 @@ test('an exported profile imported on a clean library recognises the same files;
   second.svc.api.forgetShow({ id: 'show-harbor-days' });
   assert.deepEqual(second.svc.api.listShows(), []);
 });
+
+// ---------- Two stories in a file ----------
+
+const STING = synth(444, 5);
+const quiet = (s) => new Float64Array(Math.round(s * fp.RATE));
+// A half hour of two stories: theme, story one, a breath of quiet, the title-card sting, story two, credits.
+const twoStories = (seed, storyOne) => join(
+  synth(seed, 10), copyOf(THEME, seed + 1), synth(seed + 2, storyOne), quiet(1.5), copyOf(STING, seed + 3), synth(seed + 4, 300 - storyOne), copyOf(CREDITS, seed + 5),
+);
+
+test('two stories in a file: the second one’s sting is found, the split snapped to the quiet before it', async () => {
+  const lengths = [140, 170, 155, 185];
+  const eps = lengths.map((one, i) => {
+    const samples = twoStories(1000 + i * 10, one);
+    return { codes: fp.fingerprintSamples(samples).codes, duration: samples.length / fp.RATE };
+  });
+  const out = await fp.matchSeries(eps, { yieldNow: async () => {} });
+  out.forEach((res, i) => {
+    const story = res.marks.story2;
+    const expected = 10 + 30 + lengths[i];
+    assert.ok(story, `episode ${i + 1} has a second story`);
+    assert.ok(Math.abs(story.atS - expected) <= 1, `split at ${story.atS}, the quiet starts at ${expected}`);
+    assert.ok(story.startS >= expected - 1 && story.startS <= expected + 4, `the sting is found where it is (${story.startS})`);
+  });
+  // The show learns the shape, and finds the split in a new file of it by itself.
+  const profile = memory.buildProfile({
+    name: 'Fin and Friends',
+    episodes: eps.map((ep, i) => ({ ref: `/cartoons/ep${i + 1}.mkv`, codes: ep.codes, duration: ep.duration, marks: out[i].marks, season: 1, episode: i + 1 })),
+  });
+  assert.equal(profile.shape.storiesPerFile, 2);
+  assert.ok(profile.sound.sting && profile.sound.sting.lengthS >= 3);
+  const fresh = twoStories(5000, 200);
+  const hit = memory.recognize([profile], { ref: '/tapes/x.mkv', codes: fp.fingerprintSamples(fresh).codes, duration: fresh.length / fp.RATE });
+  assert.equal(hit.how, 'theme');
+  assert.ok(Math.abs(hit.storyAtS - 240) <= 1, `story two at ${hit.storyAtS}`);
+});
+
+test('a two-story file airs as two parts of the same file, in order, nothing re-encoded', async () => {
+  const fx = require('./helpers/schedule-fixtures.js');
+  const imp = await fx.load('library/importer.js');
+  const files = [{ path: '/c/a.mkv', duration: 1320, title: 'A' }, { path: '/c/b.mkv', duration: 1320 }];
+  const split = imp.splitStories(files, new Map([['/c/a.mkv', 650], ['/c/b.mkv', 30]]));
+  assert.deepEqual(split.map((f) => [f.path, f.inS ?? null, f.outS ?? null, f.duration, f.title ?? null]), [
+    ['/c/a.mkv', 0, 650, 650, 'A (1 of 2)'],
+    ['/c/a.mkv', 650, 1320, 670, 'A (2 of 2)'],
+    ['/c/b.mkv', null, null, 1320, null],
+  ], 'a split too near an end is not a story');
+});

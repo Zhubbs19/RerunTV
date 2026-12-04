@@ -10,6 +10,7 @@ import { analyzeItem } from './tagging.js';
 import { materializeItems } from './query.js';
 import { reanchorForPlaylistChange } from './reanchor.js';
 import { airFilesFor } from '../core/interstitials.js';
+import { segmentEntry } from '../core/fit.js';
 
 // What a folder's name says its files are, beyond tagging.js's kinds (which call every bumper, ident,
 // promo and logo a 'bumper').
@@ -148,11 +149,12 @@ export function needsRecognition(item) {
  * (C12.1 "Slotting it straight in"): what the name says, or what show memory recognised with confidence.
  * @param {Array<object>} items The new items (recognitions applied).
  * @param {object} config The box config.
+ * @param {?Map<string, number>} [splits] Two-story files to split, by path.
  * @returns {Array<object>} suggestChannels entries with `addTo`.
  */
-export function knownAdditions(items, config) {
+export function knownAdditions(items, config, splits = null) {
   const sure = items.filter((item) => !item.memory || item.memory.confidence >= 0.85);
-  return suggestChannels(sure, config, { minEpisodes: Infinity }).filter((s) => s.addTo != null);
+  return suggestChannels(sure, config, { minEpisodes: Infinity, splits }).filter((s) => s.addTo != null);
 }
 
 /**
@@ -321,6 +323,26 @@ export function adEntriesFromImport(items, existingPool, newId) {
 }
 
 /**
+ * A playlist with each two-story file as two parts (C12.1): the file with an in and an out point each,
+ * nothing re-encoded, in order, so the two stories that came in one half hour stay together.
+ * @param {Array<object>} files Playlist entries.
+ * @param {?Map<string, number>} splits Where each file's second story starts, by path.
+ * @returns {Array<object>} The playlist.
+ */
+export function splitStories(files, splits) {
+  if (!splits || !splits.size) return files;
+  return files.flatMap((file) => {
+    const at = splits.get(file.path);
+    if (!(at > 60) || !(file.duration - at > 60)) return [file];
+    const name = file.title || null;
+    return [
+      { ...segmentEntry(file, 0, at), ...(name ? { title: `${name} (1 of 2)` } : {}) },
+      { ...segmentEntry(file, at, file.duration), ...(name ? { title: `${name} (2 of 2)` } : {}) },
+    ];
+  });
+}
+
+/**
  * Channels to suggest from what was imported (C12 step 8; until the grid and presets of phases 5 and 10
  * exist, these are today's loop channels): one per series with enough episodes, then a movie channel, a
  * music video channel and a shorts channel when there are enough of each. A series that already has a
@@ -330,10 +352,11 @@ export function adEntriesFromImport(items, existingPool, newId) {
  * @param {object} [opts] Options.
  * @param {number} [opts.minEpisodes=13] Episodes a series needs for its own channel.
  * @param {Set<string>} [opts.skip] Item ids left out in clean-up.
+ * @param {?Map<string, number>} [opts.splits] Two-story files to split (splitStories), by path.
  * @returns {Array<object>} `{ key, name, kind, files, addTo? }`: `addTo` is an existing channel's
  *   number, and `files` then only what it doesn't have yet.
  */
-export function suggestChannels(items, config, { minEpisodes = 13, skip = new Set() } = {}) {
+export function suggestChannels(items, config, { minEpisodes = 13, skip = new Set(), splits = null } = {}) {
   const usable = items.filter((item) => !skip.has(item.id) && item.duration > 0);
   const kinds = new Map(usable.map((item) => [item.id, importKind(item).kind]));
   const seriesOf = (item) => (item.series && item.series.name) || analyzeItem(item).series || null;
@@ -362,12 +385,12 @@ export function suggestChannels(items, config, { minEpisodes = 13, skip = new Se
       const have = new Set((home.files || []).map((f) => f.path));
       const fresh = list.filter((item) => !have.has(item.ref));
       list.forEach((item) => placed.add(item.id));
-      if (fresh.length) out.push({ key: `add:${home.number}:${name}`, name, kind: 'series', addTo: home.number, files: materializeItems(fresh, { order: 'series' }).files });
+      if (fresh.length) out.push({ key: `add:${home.number}:${name}`, name, kind: 'series', addTo: home.number, files: splitStories(materializeItems(fresh, { order: 'series' }).files, splits) });
       return;
     }
     if (list.length < minEpisodes) return;
     list.forEach((item) => placed.add(item.id));
-    out.push({ key: `series:${name}`, name, kind: 'series', files: materializeItems(list, { order: 'series' }).files });
+    out.push({ key: `series:${name}`, name, kind: 'series', files: splitStories(materializeItems(list, { order: 'series' }).files, splits) });
   });
   const rest = (kind) => usable.filter((item) => kinds.get(item.id) === kind && !placed.has(item.id));
   const movies = rest('movie');

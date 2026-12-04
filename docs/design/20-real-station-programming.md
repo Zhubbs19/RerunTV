@@ -752,9 +752,28 @@ append-only migration). It's built from what was confirmed at import and grows w
   REPEAT. Pure, with no history.
 - **Fixed along the way:** `plainFileEntry` wrote a trimmed program's content end back as the file's
   length (from 2a's trailing-black trim); plans now carry `fileS` when they differ.
+- **Files with two stories:**
+  - **Finding the split.** Series matching marks `story2`: a short stretch (2.5–30 s) that the
+    episodes share in their middles (30–70%), after the title sequence. That is the title-card sting
+    before the second story. The split (`atS`) is snapped back to the start of the quiet within 3 s
+    before the sting (`storyCutAt`).
+  - **Matching changes that made a 5 s sting findable.** A code now votes with its twins one bit
+    away, and 24 candidate offsets are checked instead of 8. On real series the results didn't
+    change, except one credits mark that became more confident, and no false second story appeared.
+  - **Show memory** learns `shape.storiesPerFile` (2 when most episodes have a story2) and the sting
+    as a signature. `recognize` then returns `storyAtS` for a new file of the show.
+  - **IMPORT, step 4:** LOOK FOR TWO STORIES (the host-only `findStories`), then "air each story on
+    its own". Setting `import-split-stories`: ask (look when I say) / always / never.
+  - **Splitting:** `splitStories` turns each file into two parts of itself (phase 2's `inS`/`outS`,
+    nothing re-encoded, titled "(1 of 2)" and "(2 of 2)"), kept in order, so the two stories from one
+    half hour stay together ("pair as released"). The folder watch splits a known two-story show's new
+    files the same way.
+  - **Checks:** synthetic, and live on generated clips: each split within a second, six parts from
+    three files, and playback seeks inside the file. The real two-story series in the user's library
+    shares no sound between episodes (its theme was cut in those copies), so it couldn't be used.
 - **Not yet:**
   - picture signatures and title-card hashes;
-  - two-story files and segment items;
+  - pairing stories in order or at random (a format feature);
   - OCR;
   - the "teach a show" timeline;
   - corrections.

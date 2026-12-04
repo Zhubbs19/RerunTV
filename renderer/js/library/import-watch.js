@@ -95,7 +95,9 @@ export async function checkWatchedFolders({ probe = null } = {}) {
         const { results } = await call('recognizeFiles', { refs: items.filter(needsRecognition).map((item) => item.ref) });
         items = applyRecognitions(items, results).items;
       }
-      const additions = prefs.autoAdd ? knownAdditions(items, S.config) : [];
+      // A known two-story show's files are split where show memory found the second story.
+      const splits = new Map(items.filter((item) => item.memory && item.memory.storyAtS > 0).map((item) => [item.ref, item.memory.storyAtS]));
+      const additions = prefs.autoAdd ? knownAdditions(items, S.config, splits) : [];
       if (additions.length) {
         const commands = importCommands({ channels: additions }, { makeChannel: () => null, config: S.config, atMs: viewNow(), addedAt: prefs.newFlag ? viewNow() : null });
         if (commands.length) {

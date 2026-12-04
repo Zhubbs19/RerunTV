@@ -56,6 +56,10 @@ const I = {
   recognized: 0,
   shows: null,
   learning: '',
+  // Files holding two stories (C12.1): where each file's second one starts, and whether to split them.
+  stories: new Map(),
+  storiesLooked: false,
+  splitOn: true,
 };
 
 /**
@@ -67,6 +71,7 @@ function prefs() {
   return {
     suggestChannels: p.suggestChannels !== false,
     showMemory: p.showMemory !== false,
+    splitStories: ['ask', 'always', 'never'].includes(p.splitStories) ? p.splitStories : 'ask',
     ...watchPrefs(S.config),
     minEpisodes: Number.isFinite(Number(p.minEpisodes)) && Number(p.minEpisodes) >= 1 ? Number(p.minEpisodes) : 13,
     autoAnalyse: ['now', 'overnight', 'never'].includes(p.autoAnalyse) ? p.autoAnalyse : 'overnight',
@@ -80,7 +85,7 @@ function reset() {
   Object.assign(I, {
     root: null, items: [], groups: [], groupPick: new Set(), findings: [], skip: new Set(), ads: [], adPick: new Set(),
     channels: [], channelPick: new Set(), names: new Map(), analyse: null, details: { read: 0, found: 0 }, applied: null, error: '',
-    recognized: 0, learning: '',
+    recognized: 0, learning: '', stories: new Map(), storiesLooked: false, splitOn: prefs().splitStories !== 'never',
   });
 }
 
@@ -108,7 +113,8 @@ function plan() {
  */
 function replanChannels() {
   const p = prefs();
-  I.channels = p.suggestChannels ? suggestChannels(I.items, S.config, { minEpisodes: p.minEpisodes, skip: I.skip }) : [];
+  const splits = I.splitOn && I.stories.size ? new Map([...I.stories].map(([ref, s]) => [ref, s.atS])) : null;
+  I.channels = p.suggestChannels ? suggestChannels(I.items, S.config, { minEpisodes: p.minEpisodes, skip: I.skip, splits }) : [];
   I.channelPick = new Set(I.channels.map((c) => c.key));
 }
 
@@ -130,6 +136,43 @@ async function recognizeByMemory(task) {
   const applied = applyRecognitions(I.items, results);
   I.items = applied.items;
   I.recognized = applied.recognized;
+  // A known two-story show says where each file's second story starts.
+  I.items.forEach((item) => { if (item.memory && item.memory.storyAtS > 0) I.stories.set(item.ref, { atS: item.memory.storyAtS, confidence: item.memory.confidence }); });
+}
+
+/**
+ * Series whose files may hold two stories: episodes of half an hour or more, at least two of them.
+ * @returns {Array<object>} The items to look at.
+ */
+function storyCandidates() {
+  const bySeries = new Map();
+  I.items.forEach((item) => {
+    if (I.skip.has(item.id) || importKind(item).kind !== 'episode' || !(item.duration >= 18 * 60) || I.stories.has(item.ref)) return;
+    const name = (item.series && item.series.name) || (item.local && item.local.fields && item.local.fields.series) || item.ref.slice(0, Math.max(item.ref.lastIndexOf('/'), item.ref.lastIndexOf('\\')));
+    if (!bySeries.has(name)) bySeries.set(name, []);
+    bySeries.get(name).push(item);
+  });
+  return [...bySeries.values()].filter((list) => list.length >= 2).flat();
+}
+
+/**
+ * Compares the candidates' sound to find where a second story starts in each (step 4).
+ * @param {?object} [task] A progress task to reuse.
+ * @returns {Promise<void>}
+ */
+async function lookForStories(task = null) {
+  const items = storyCandidates();
+  I.storiesLooked = true;
+  if (!items.length) return;
+  const own = task || beginTask('LOOKING FOR TWO STORIES…');
+  try {
+    own.update(`LOOKING FOR TWO STORIES IN ${items.length} FILES…`);
+    const { results } = await call('findStories', { refs: items.map((item) => item.ref) });
+    Object.entries(results || {}).forEach(([ref, hit]) => { if (hit && hit.atS > 0) I.stories.set(ref, hit); });
+    replanChannels();
+  } finally {
+    if (!task) own.end();
+  }
 }
 
 /**
@@ -241,6 +284,7 @@ async function importFolder(folder) {
     I.items = items;
     if (prefs().showMemory) await recognizeByMemory(task);
     plan();
+    if (prefs().splitStories === 'always') await lookForStories(task);
   } catch (e) {
     I.error = e.message;
   } finally {
@@ -441,6 +485,21 @@ export function renderImporter() {
     }
     root.appendChild(row);
   });
+
+  // Two stories in a file (C12.1): split into parts, nothing re-encoded.
+  if (prefs().splitStories !== 'never') {
+    if (I.stories.size) {
+      root.appendChild(h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-cleanup' } },
+        tick(I.splitOn, (on) => { I.splitOn = on; replanChannels(); renderImporter(); },
+          `${plural(I.stories.size, 'file')} hold${I.stories.size === 1 ? 's' : ''} two stories: air each story on its own (the two from one file stay together)`)));
+    } else if (!I.storiesLooked && storyCandidates().length) {
+      root.appendChild(h('div', { className: 'import-row' },
+        h('span', { text: 'Half-hour files can hold two stories.' }),
+        Button({ label: 'LOOK FOR TWO STORIES', disabled: I.busy, onPress: () => lookForStories().catch((e) => alertDialog(e.message)).finally(() => renderImporter()) })));
+    } else if (I.storiesLooked) {
+      root.appendChild(h('p', { className: 'library-reason', text: 'No file here holds two stories.' }));
+    }
+  }
 
   // 5. Details
   root.appendChild(stepHead(5, 'Details', I.details.found

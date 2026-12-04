@@ -517,6 +517,23 @@ function createLibraryService({
       return { results, profiles: profiles.length };
     },
 
+    // Where each file's second story starts, for a series whose files hold two (C12.1): fingerprints
+    // them (cached) and compares them; { results: { [ref]: { atS, confidence } | null } }. Host-only.
+    async findStories({ refs }) {
+      if (!Array.isArray(refs)) throw new Error('A list of files is required.');
+      if (!prints.available()) return { available: false, results: {} };
+      const list = refs.filter(isLocalVideo).slice(0, MAX_SERIES_MATCH);
+      // eslint-disable-next-line no-await-in-loop -- one decode at a time
+      for (const ref of list) await prints.fingerprint(ref);
+      const matched = list.length >= 2 ? await prints.matchSeries(list.map((ref) => ({ ref }))) : { results: {} };
+      const results = {};
+      list.forEach((ref) => {
+        const story = matched.results[ref] && matched.results[ref].marks && matched.results[ref].marks.story2;
+        results[ref] = story ? { atS: story.atS, confidence: story.confidence } : null;
+      });
+      return { available: true, results };
+    },
+
     // Forgets a whole show, or one part of what it remembers.
     forgetShow({ id, part = null }) {
       const profile = (store.load().shows || {})[id];

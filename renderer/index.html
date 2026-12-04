@@ -842,6 +842,11 @@
               <div class="setting-row-control"><input type="checkbox" id="import-new-flag"></div>
               <p class="setting-row-help">An episode added to a running channel reads NEW EPISODE the first time it airs, then REPEAT.</p>
             </div>
+            <div class="setting-row" data-setting="import-split-stories" data-synonyms="import two stories segments split eleven minute cartoons halves">
+              <label class="setting-row-label" for="import-split-stories">Split files that hold more than one story</label>
+              <div class="setting-row-control"><select id="import-split-stories"><option value="ask">Ask (look when I say)</option><option value="always">Always look and split</option><option value="never">Never</option></select></div>
+              <p class="setting-row-help">Half-hour files that hold two stories can air each story as its own program. Nothing is re-encoded: each story is the file with an in and an out point.</p>
+            </div>
             <div class="setting-row" data-setting="import-suggest-channels" data-synonyms="import new channels suggest series movies">
               <label class="setting-row-label" for="import-suggest-channels">Suggest channels after an import</label>
               <div class="setting-row-control"><input type="checkbox" id="import-suggest-channels"></div>

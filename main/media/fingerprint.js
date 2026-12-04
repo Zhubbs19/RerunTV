@@ -55,7 +55,7 @@ const STEP_S = HOP / RATE;
 const SMOOTH = 20; // frames averaged (2 s)
 const MATCH_MEAN_BITS = 5; // of 15: random sound differs in about 7.5
 const MIN_RUN_S = 3;
-const MAX_PEAKS = 8;
+const MAX_PEAKS = 24;
 const MIN_VOTES = 12;
 const MAX_CODE_LIST = 300; // codes this common say nothing
 const JOIN_GAP = 40; // frames (4 s)
@@ -223,11 +223,15 @@ function matchPair(a, b, { minRunS = MIN_RUN_S } = {}) {
   }
   const base = a.length;
   const votes = new Int32Array(a.length + b.length + 1);
+  // A code votes with its exact twins and the ones a single bit away: a re-encode flips a bit here and
+  // there, and a short stretch (a title-card sting) has too few exact twins to stand out otherwise.
   for (let i = 0; i < a.length; i += 1) {
     if (a[i] & MASK) continue;
-    const list = where.get(a[i]);
-    if (!list || list.length > MAX_CODE_LIST) continue;
-    for (let k = 0; k < list.length; k += 1) votes[list[k] - i + base] += 1;
+    for (let bit = -1; bit < 15; bit += 1) {
+      const list = where.get(bit < 0 ? a[i] : a[i] ^ (1 << bit));
+      if (!list || list.length > MAX_CODE_LIST) continue;
+      for (let k = 0; k < list.length; k += 1) votes[list[k] - i + base] += 1;
+    }
   }
   // The best offsets, each with its neighbours' votes (a frame either way).
   const peaks = [];
@@ -436,6 +440,7 @@ function classifyEpisode(target, pairs) {
   const credits = [];
   const recapClips = [];
   const pictureCards = [];
+  const stings = [];
   let compared = 0;
   pairs.forEach(({ duration, runs, cards: seen, credits: creditsSeen }) => {
     const pd = Number(duration) || 0;
@@ -448,6 +453,12 @@ function classifyEpisode(target, pairs) {
     const intro = runs.filter((r) => r.aStart < headLimit(d) && r.bStart < headLimit(pd) && r.aEnd - r.aStart >= 8 && r.aEnd - r.aStart <= 180)
       .sort((x, y) => (y.aEnd - y.aStart) - (x.aEnd - x.aStart))[0];
     if (intro) intros.push({ startS: intro.aStart, endS: intro.aEnd });
+    // A short stretch both share in their middles: the title-card sting that starts a second story
+    // (C12.1, files with two stories). Not the title sequence, which comes first.
+    const sting = runs.filter((r) => r.aStart >= d * 0.3 && r.aEnd <= d * 0.7 && r.bStart >= pd * 0.3 && r.bEnd <= pd * 0.7
+      && r.aEnd - r.aStart >= 2.5 && r.aEnd - r.aStart <= 30 && (!intro || r.aStart > intro.aEnd + 30))
+      .sort((x, y) => (y.aEnd - y.aStart) - (x.aEnd - x.aStart))[0];
+    if (sting) stings.push({ startS: sting.aStart, endS: sting.aEnd });
     // The end: shared stretches in both tails, joined across gaps up to 3 s.
     const tail = runs.filter((r) => r.aEnd > tailStart(d) && r.bEnd > tailStart(pd) && r.aEnd - r.aStart >= 4)
       .sort((x, y) => x.aStart - y.aStart);
@@ -481,6 +492,10 @@ function classifyEpisode(target, pairs) {
   if (!compared) return marks;
   const intro = consensus(intros, compared);
   if (intro) marks.intro = { startS: intro.startS, endS: intro.endS, source: 'series', confidence: intro.confidence };
+  // Where a second story starts: its sting, agreed by the partners. Not a cut mark; the importer may
+  // split the file there (C12.1).
+  const story = consensus(stings, compared);
+  if (story && (story.agree >= 2 || compared === 1)) marks.story2 = { startS: story.startS, endS: story.endS, source: 'series', confidence: story.confidence };
   const cred = consensus(credits, compared);
   // Cards seen in the picture beat the sound's guess; the credits stop where they start.
   // A long shared picture, or one that starts with the credits, is the credits themselves (the same
@@ -525,6 +540,25 @@ function classifyEpisode(target, pairs) {
     }
   }
   return marks;
+}
+
+/**
+ * Where to split a file before its second story: the start of the quiet just before the sting, within
+ * 3 s, else the sting itself.
+ * @param {Uint16Array} codes The file's fingerprint.
+ * @param {number} stingS Where the sting starts, seconds.
+ * @returns {number} The split, seconds.
+ */
+function storyCutAt(codes, stingS) {
+  const at = Math.round(stingS / STEP_S);
+  for (let i = at - 1; i >= Math.max(0, at - 30); i -= 1) {
+    if (codes[i] & MASK) {
+      let start = i;
+      while (start > 0 && (codes[start - 1] & MASK) && at - start < 60) start -= 1;
+      return Math.round(start * STEP_S * 10) / 10;
+    }
+  }
+  return Math.round(stingS * 10) / 10;
 }
 
 /**
@@ -594,7 +628,9 @@ async function matchSeries(episodes, { yieldNow = () => new Promise((r) => setIm
       }
       pairs.push(pair);
     }
-    out.push({ marks: episodes[i].codes ? classifyEpisode(episodes[i], pairs) : {}, partners: pairs.length });
+    const marks = episodes[i].codes ? classifyEpisode(episodes[i], pairs) : {};
+    if (marks.story2) marks.story2.atS = storyCutAt(episodes[i].codes, marks.story2.startS);
+    out.push({ marks, partners: pairs.length });
   }
   return out;
 }
@@ -860,6 +896,6 @@ function createFingerprintService({ cache = null, getFfmpegPath = () => null, ru
 }
 
 module.exports = {
-  createFingerprinter, fingerprintSamples, matchPair, matchTailPictures, classifyEpisode, matchSeries, partnersOf, createFingerprintService,
+  createFingerprinter, fingerprintSamples, matchPair, matchTailPictures, classifyEpisode, matchSeries, partnersOf, storyCutAt, createFingerprintService,
   packCodes, unpackCodes, packFrames, unpackFrames, RATE, STEP_S, MASK, TAIL_FPS, TAIL_PX,
 };
