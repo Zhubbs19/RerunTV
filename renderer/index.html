@@ -402,7 +402,7 @@
             <div class="setting-row" data-setting="analysis-text-credits" data-synonyms="analyse analyze rolling credits text on screen scroll">
               <label class="setting-row-label" for="analysis-text-credits">Look for credits over picture</label>
               <div class="setting-row-control"><input type="checkbox" id="analysis-text-credits"></div>
-              <p class="setting-row-help">Also looks for a credits roll in the last minutes of each file. Weaker than comparing a series; what it finds waits in LIBRARY › REVIEW.</p>
+              <p class="setting-row-help">Also looks for end credits in the last minutes of each file: a credits roll, or lines of text over a scene. Weaker than comparing a series; what it finds waits in LIBRARY › REVIEW.</p>
             </div>
             <div class="setting-row" data-setting="analysis-review-below" data-synonyms="analyse analyze review confidence check marks">
               <label class="setting-row-label" for="analysis-review-below">Ask me to check marks</label>
@@ -793,6 +793,7 @@
         <div class="setup-tab-panel hidden" data-tab-panel="library">
         <div class="setup-subtabs">
           <button class="setup-subtab-btn active" data-subtab="librarycatalogue">CATALOGUE</button>
+          <button class="setup-subtab-btn" data-subtab="libraryimport">IMPORT</button>
           <button class="setup-subtab-btn" data-subtab="libraryreview">REVIEW</button>
           <button class="setup-subtab-btn" data-subtab="librarysmart">SMART CHANNELS</button>
           <button class="setup-subtab-btn" data-subtab="librarypresets">PRESETS</button>
@@ -807,6 +808,36 @@
         <div class="panel span-full">
           <div class="panel-toggle">MEDIA LIBRARY</div>
           <div id="library-catalogue-root" class="library-root"></div>
+        </div>
+        </div>
+        </div>
+
+<div class="setup-subtab-panel hidden" data-subtab-panel="libraryimport">
+        <div class="settings-grid">
+        <div class="panel span-full">
+          <div class="panel-toggle">IMPORT MEDIA</div>
+          <span class="panel-status">Point it at a folder: it works out what everything is, finds what needs tidying, fills the ad pool and suggests channels. Nothing on disk is moved or renamed, and nothing airs until you apply it, in one undo step.</span>
+          <div id="library-import-root" class="library-root"></div>
+        </div>
+        <div class="panel span-full">
+          <div class="panel-toggle">IMPORT SETTINGS</div>
+          <div class="panel-body setting-rows">
+            <div class="setting-row" data-setting="import-suggest-channels" data-synonyms="import new channels suggest series movies">
+              <label class="setting-row-label" for="import-suggest-channels">Suggest channels after an import</label>
+              <div class="setting-row-control"><input type="checkbox" id="import-suggest-channels"></div>
+              <p class="setting-row-help">One per series with enough episodes, and a channel each for movies, music videos and shorts when there are enough of them.</p>
+            </div>
+            <div class="setting-row" data-setting="import-min-episodes" data-depends-on="import-suggest-channels" data-synonyms="import series channel episodes minimum">
+              <label class="setting-row-label" for="import-min-episodes">A series needs this many episodes for its own channel</label>
+              <div class="setting-row-control"><input type="number" id="import-min-episodes" min="1" max="100" step="1" value="13"></div>
+              <p class="setting-row-help">A series with fewer is still catalogued, and can join a channel later.</p>
+            </div>
+            <div class="setting-row" data-setting="import-auto-analyse" data-synonyms="import analyse analyze fades intros credits overnight">
+              <label class="setting-row-label" for="import-auto-analyse">Analyse new files after import</label>
+              <div class="setting-row-control"><select id="import-auto-analyse"><option value="overnight">Overnight</option><option value="now">Right away, in the background</option><option value="never">Never</option></select></div>
+              <p class="setting-row-help">Reads each file’s fades, chapters and credits and compares a series’ episodes, one file at a time. Overnight reads only between 1 and 6 a.m.</p>
+            </div>
+          </div>
         </div>
         </div>
         </div>

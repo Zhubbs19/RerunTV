@@ -374,6 +374,18 @@ function createLibraryService({
       return { remaining: report.review.ambiguous.length + report.review.replaced.length, needsDuration };
     },
 
+    // A folder becomes a library location (the importer's step 1, docs/design/20 C12). An existing
+    // location with the same path is returned as it is. Host-only: it names a path on this computer.
+    addRoot({ ref, label = null }) {
+      if (typeof ref !== 'string' || !path.isAbsolute(ref) || ref.startsWith('mediasource:')) throw new Error('A folder on this computer is required.');
+      let st;
+      try { st = fs.statSync(ref); } catch (e) { st = null; }
+      if (!st || !st.isDirectory()) throw new Error(`${ref} is not a folder that can be read.`);
+      const root = store.addRoot({ ref, kind: 'local', label: label ? String(label).slice(0, 120) : null });
+      store.save();
+      return root;
+    },
+
     // Forgets a location. Items stay (store.removeRoot's own doc: a root is
     // often removed because a drive is unplugged, and dropping every item
     // would throw away tags and review decisions over that) — the caller

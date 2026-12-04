@@ -420,7 +420,7 @@ const SETTING_LABELS = {
   tagTaxonomy: 'tag taxonomy', airChecks: 'air checks', ticker: 'ticker', pluginSettingsMeta: 'plugin settings versions',
   pcPower: 'PC power', deskSetup: 'setup on the desk', programFit: 'fit to time slots', pluginProcesses: 'plug-in start-up',
   playback: 'playback', signOnCard: 'welcome-back card', audioLevelerTarget: 'leveler loudness', remote: 'remote buttons',
-  onDemand: 'On Demand', analysis: 'content analysis',
+  onDemand: 'On Demand', analysis: 'content analysis', import: 'import',
 };
 const SETTINGS_SECTIONS = new Set(Object.keys(SETTING_LABELS));
 

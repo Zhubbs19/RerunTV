@@ -278,6 +278,72 @@ function findRollingCredits(frames, { startS, fps = 2, w = ROLL_W, h = ROLL_H })
   return { startS: round(startS + (roll.first - 1) / fps), endS: round(startS + roll.last / fps), confidence };
 }
 
+// Still credits over a scene: rows of sharp, bright strokes (lines of text) on frames that otherwise
+// change little, card after card. Weaker still than a roll: a busy scene can look like text, so what this
+// finds always waits in REVIEW.
+const TEXT_EDGE = 40;
+const TEXT_ROW_EDGES = 8;
+const TEXT_CONFIDENCE = 0.35;
+
+/**
+ * How many rows of a tiny grey frame look like a line of text: many sharp steps across the row, with
+ * bright pixels in it.
+ * @param {Uint8Array} f A frame.
+ * @param {number} w Its width.
+ * @param {number} h Its height.
+ * @returns {number} The rows.
+ */
+function textRows(f, w, h) {
+  let rows = 0;
+  for (let y = 0; y < h; y += 1) {
+    let steps = 0;
+    let bright = 0;
+    for (let x = 0; x < w - 1; x += 1) {
+      const p = f[y * w + x];
+      if (Math.abs(p - f[y * w + x + 1]) > TEXT_EDGE) steps += 1;
+      if (p > 180) bright += 1;
+    }
+    if (steps >= TEXT_ROW_EDGES && bright >= 2) rows += 1;
+  }
+  return rows;
+}
+
+/**
+ * Where still text credits over a scene start, from the same tiny grey frames as findRollingCredits:
+ * the last run of at least 20 s where most frames carry a few lines of text (not a whole frame of
+ * detail), ending in the last minute read.
+ * @param {Array<Uint8Array>} frames Grey frames, ROLL_W x ROLL_H, two a second.
+ * @param {object} info Where they came from.
+ * @param {number} info.startS Where the read started, in seconds.
+ * @param {number} [info.fps=2] Frames a second.
+ * @param {number} [info.w=ROLL_W] Frame width.
+ * @param {number} [info.h=ROLL_H] Frame height.
+ * @returns {?{startS: number, endS: number, confidence: number, kind: string}} The credits, or null.
+ */
+function findStillTextCredits(frames, { startS, fps = 2, w = ROLL_W, h = ROLL_H }) {
+  if (!Array.isArray(frames) || frames.length < 2) return null;
+  const isText = frames.map((f) => {
+    const rows = textRows(f, w, h);
+    return rows >= 2 && rows <= h * 0.4;
+  });
+  const runs = [];
+  let run = null;
+  isText.forEach((yes, i) => {
+    if (yes && run && i - run.last <= 4) { run.last = i; run.hits += 1; return; }
+    if (yes) { if (run) runs.push(run); run = { first: i, last: i, hits: 1 }; }
+  });
+  if (run) runs.push(run);
+  const good = runs.filter((r) => (r.last - r.first) / fps >= ROLL_MIN_S && r.hits / (r.last - r.first + 1) >= 0.6
+    && (frames.length - 1 - r.last) / fps <= 60);
+  const found = good[good.length - 1];
+  if (!found) return null;
+  const round = (x) => Math.round(x * 10) / 10;
+  return {
+    startS: round(startS + found.first / fps), endS: round(startS + found.last / fps),
+    confidence: found.first <= 2 ? 0.25 : TEXT_CONFIDENCE, kind: 'text',
+  };
+}
+
 /**
  * Tiny grey frames of a file from `startS` on, two a second, for findRollingCredits.
  * @param {string} ffmpegPath Path of the ffmpeg binary.
@@ -536,7 +602,8 @@ function createBreakDetectService({ dir, getFfmpegPath = () => null, run = runDe
     if (textCredits && result.textCredits === undefined) {
       const tailStart = creditsTailStart(result.duration);
       const frames = await runRoll(ffmpegPath, filePath, tailStart);
-      result.textCredits = frames ? findRollingCredits(frames, { startS: tailStart }) : null;
+      // A roll first; still cards over a scene only when there is none.
+      result.textCredits = frames ? (findRollingCredits(frames, { startS: tailStart }) || findStillTextCredits(frames, { startS: tailStart })) : null;
     }
     cache.entries[filePath] = { size: st.size, mtimeMs: st.mtimeMs, result, at: now() };
     saveSoon();
@@ -554,5 +621,5 @@ function createBreakDetectService({ dir, getFfmpegPath = () => null, run = runDe
 }
 
 module.exports = {
-  createBreakDetectService, findBreakMarks, findCreditsStart, findContentEnd, findRollingCredits, parseChapters, creditsTailStart, parseBlackLines, parseSilenceLines, parseDuration,
+  createBreakDetectService, findBreakMarks, findCreditsStart, findContentEnd, findRollingCredits, findStillTextCredits, parseChapters, creditsTailStart, parseBlackLines, parseSilenceLines, parseDuration,
 };

@@ -120,7 +120,7 @@ export function isSimpleSearchTarget(target) {
 const SETUP_SECTION_COPY = {
   channels: ['CHANNEL LINEUP', 'Build and manage the channels you watch, their media, identity, and schedule.'],
   programming: ['BREAKS', 'Ad breaks and how shows pause for them, end credits, fitting programs to time slots, station breaks, flows and the ad pool.'],
-  library: ['LIBRARY', 'Your catalogue, smart channels and presets, auto-curate, folder sync, tags and the splicer.'],
+  library: ['LIBRARY', 'Your catalogue, importing media, smart channels and presets, auto-curate, folder sync, tags and the splicer.'],
   display: ['PICTURE & SOUND', 'The picture and CRT look, every sound setting, and the screen and window.'],
   guide: ['ON SCREEN', 'The theme, the logo bug, program cards and up next, the clock and hint bar, overlays and custom CSS.'],
   guidetm: ['GUIDE & TIME MACHINE', 'The program guide, reminders, and the time machine.'],

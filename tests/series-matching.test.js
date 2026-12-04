@@ -447,3 +447,26 @@ test('matching runs in its own process when it can, and here when that process f
   const broken = await fp.createFingerprintService({ ...base, fork: () => { throw new Error('no'); } }).matchSeries([{ ref: 'a' }, { ref: 'b' }]);
   assert.deepEqual(broken.results, expected, 'a process that can’t start falls back to matching here');
 });
+
+test('still text credits over a scene: lines of text card after card, and not a busy picture', () => {
+  const w = 96;
+  const h = 54;
+  // A quiet scene that drifts slowly.
+  const scene = (t) => { const f = new Uint8Array(w * h); for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) f[y * w + x] = 40 + ((x + y + t) % 40); return f; };
+  // A card: three lines of bright strokes at rows that change every 3 s.
+  const card = (t) => {
+    const f = scene(t);
+    const top = 12 + (Math.floor(t / 6) % 3) * 6;
+    [top, top + 4, top + 8].forEach((y) => { for (let x = 20 + (y % 5); x < 76; x += 3) { f[y * w + x] = 230; f[y * w + x + 1] = 230; } });
+    return f;
+  };
+  const frames = [...Array.from({ length: 60 }, (_, i) => scene(i)), ...Array.from({ length: 70 }, (_, i) => card(60 + i))];
+  const found = bd.findStillTextCredits(frames, { startS: 1000 });
+  assert.ok(found, 'found');
+  assert.ok(Math.abs(found.startS - 1030) <= 1, `starts with the first card (${found.startS})`);
+  assert.equal(found.confidence, 0.35, 'always checked in REVIEW');
+  assert.equal(bd.findStillTextCredits(frames.slice(0, 60), { startS: 1000 }), null, 'a quiet scene has no text');
+  const r = rng(4);
+  const busy = Array.from({ length: 80 }, () => Uint8Array.from({ length: w * h }, () => Math.floor(r() * 255)));
+  assert.equal(bd.findStillTextCredits(busy, { startS: 1000 }), null, 'detail everywhere isn’t lines of text');
+});

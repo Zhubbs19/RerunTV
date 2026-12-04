@@ -477,8 +477,11 @@ only when the credits are on black. Results are cached per file.
 - **Cut order**: any arrangement of the five steps is valid (`normalizeCutOrder`). A format arranges its
   own with ▲ ▼ on Breaks › FORMATS, and "Make time by" lists every custom order in use besides the four
   presets.
-- **Not yet:** credits over picture without a roll (static text cards over a scene). Without a series to
-  compare, there's no reliable signal for them yet.
+- **Still text credits over a scene** (`findStillTextCredits`, same frames and setting as the roll pass,
+  used when there is no roll): at least 20 s of frames that carry a few lines of sharp, bright strokes,
+  not a whole frame of detail, ending in the last minute read. A busy scene can look like text, so these
+  are found at 0.35 and always go to REVIEW. On real files it found both films' rolls (0.45) and one
+  episode's text credits, inside the stretch series matching found.
 
 **Which source wins**, per mark: what you set by hand (TITLES details) > an NFO or sidecar file >
 chapters > matching across the series > the black-frame and text passes. Each mark keeps its source and
@@ -576,6 +579,45 @@ remote reachable, doc 15):
 - **Ad categories**: words in names ("car", "toyota", "pizza", "cereal", "toy") map to C6's categories
   through a small editable table; unknown stays uncategorised (separation then ignores it).
 - **Series grouping** uses tagging.js's groups, so "accept this series" is one action as today.
+
+**Built so far (2026-12-04, phase 2b first slice):**
+- **LIBRARY › IMPORT** (`setup/importer.js`) runs the nine steps on one page. Its decisions are pure in
+  `library/importer.js`:
+  1. A folder becomes a library location (the new host-only `addRoot`).
+  2. Scan, lengths, and the files' own .nfo files and tags.
+  3. tagging.js's groups, one tick each.
+  4. `findCleanup` finds:
+     - duplicates (the bigger copy is kept);
+     - episodes in parts;
+     - two episodes in one file;
+     - gaps in a season;
+     - extras;
+     - a name or length unlike the rest of its folder.
+
+     Duplicates and extras are left out by default.
+  5. Details from step 3's groups.
+  6. Analysis: overnight, right away or not now, with an estimate. It turns on background analysis;
+     overnight reads only 1–6 a.m. (`analysis.overnight`).
+  7. `adEntriesFromImport`:
+     - commercials, bump-ins and -outs, station IDs and promos go into the pool with their length;
+     - a guessed `category` (a small name table) and `era` from the path are kept on the entry until
+       phase 4's traffic fields use them.
+  8. `suggestChannels`: today's loop channels.
+     - One per series with `import-min-episodes` episodes.
+     - Movies (3+), music videos (10+), shorts (10+).
+     - A series that already has a channel is offered as an addition to it.
+  9. APPLY: the catalogue details, then the channels and pool entries as one undo step
+     (`importCommands`), and the first programs of each new channel.
+- **Settings:** `import-suggest-channels`, `import-min-episodes`, `import-auto-analyse`.
+- **Re-importing** a folder offers nothing new. Live check: a scratch library (two series, a movie,
+  commercials, bumpers) imports, airs with breaks from the imported pool, and one undo takes it back.
+- **Not yet:**
+  - show memory (C12.1);
+  - watching folders and online lookups at import;
+  - renaming files;
+  - merging parts or splitting double episodes (they are reported, not changed);
+  - genre, decade and kids' channel suggestions;
+  - a full-page flow with `openCgPage` (it is a LIBRARY page today).
 
 ### C12.1 Show memory: the importer learns each show
 

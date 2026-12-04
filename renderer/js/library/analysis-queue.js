@@ -46,11 +46,24 @@ export function nextAnalysisStep(config, matched, skipped = new Set()) {
 }
 
 /**
+ * Whether background analysis may read now: any time, or only between 1 and 6 a.m. when
+ * `analysis.overnight` is set.
+ * @param {?object} config The box config.
+ * @param {Date} now The wall-clock time.
+ * @returns {boolean} True when it may.
+ */
+export function inAnalysisHours(config, now) {
+  if (!(config && config.analysis && config.analysis.overnight)) return true;
+  const h = now.getHours();
+  return h >= 1 && h < 6;
+}
+
+/**
  * Background analysis's progress this session, for the setting's help line.
  * @returns {{running: boolean, done: number, current: ?string}} Files read, and what is being read now.
  */
 export function analysisQueueStatus() {
-  return { running: state.running, done: state.done, compared: state.compared, current: state.current, left: state.left };
+  return { running: state.running, done: state.done, compared: state.compared, current: state.current, left: state.left, overnight: !!(S.config && S.config.analysis && S.config.analysis.overnight) };
 }
 
 /**
@@ -62,6 +75,7 @@ export function analysisQueueStatus() {
 export function analysisStatusText(status, on) {
   if (!on) return status.done ? `Read ${status.done} this session.` : '';
   const parts = [];
+  if (status.overnight) parts.push('reads 1–6 a.m.');
   if (status.left != null) parts.push(status.left ? `${status.left} to read` : 'all read');
   if (status.done) parts.push(`${status.done} read this session`);
   if (status.compared) parts.push(`${status.compared} series compared`);
@@ -75,6 +89,9 @@ export function analysisStatusText(status, on) {
 async function step() {
   state.timer = null;
   if (!analysingNewFiles(S.config) || !window.api || typeof window.api.libraryCall !== 'function') { arm(IDLE_GAP_MS); return; }
+  // Overnight only (an import's "Analyse new files after import: Overnight"): the wall clock, not the
+  // viewed time, because this is about when the computer is free.
+  if (!inAnalysisHours(S.config, new Date())) { arm(IDLE_GAP_MS); return; }
   const next = nextAnalysisStep(S.config, state.matched, state.skipped);
   state.left = filesNeedingMarks(S.config.channels || []).filter((f) => localPathOf(f.path) && f.outS == null && !state.skipped.has(f.path)).length;
   if (!next) { arm(IDLE_GAP_MS); return; }

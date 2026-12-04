@@ -74,7 +74,7 @@ const roots = {
  * @returns {Promise<*>} The method's result.
  * @throws {Error} When the library is unavailable or the call fails.
  */
-async function call(method, payload = {}) {
+export async function call(method, payload = {}) {
   if (!window.api || typeof window.api.libraryCall !== 'function') throw new Error('The media library is not available on this device.');
   const response = await window.api.libraryCall(method, payload);
   if (!response || !response.ok) throw new Error((response && response.error) || 'The library did not answer.');
@@ -245,7 +245,7 @@ function playlistKey(files) {
  * @param {object} task The progress task from `beginTask`.
  * @returns {Promise<object>} `{ read, failed }` counts.
  */
-async function probeDurations(itemIds, task) {
+export async function probeDurations(itemIds, task) {
   if (!itemIds || !itemIds.length) return { read: 0, failed: 0 };
   const index = await call('getIndex');
   const updates = [];
@@ -270,7 +270,7 @@ async function probeDurations(itemIds, task) {
  * @param {object} task The progress task from `beginTask`.
  * @returns {Promise<object>} `{ read, found }`: files read and files that had details.
  */
-async function readItemDetails(items, task) {
+export async function readItemDetails(items, task) {
   const local = items.filter((item) => item && localPathOf(item.ref));
   if (!local.length) return { read: 0, found: 0 };
   const { results } = await readLocalMetadata(local.map((item) => localPathOf(item.ref)), {
