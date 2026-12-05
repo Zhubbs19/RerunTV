@@ -959,12 +959,16 @@ and station memory, and nothing has to be cut into files unless you want files.
   IMPORT's reading of a recording for its pieces, reading and learning a show to teach it, FIND FADES (with
   CANCEL), FIND ACT BREAKS, and background analysis, one job per file read or series compared. The host side is
   unchanged: the Splicer's queue still runs one at a time, and the rest each run where they did.
+- **The Splicer under IMPORT** (C13.7): LIBRARY › IMPORT has a FOLDERS / RECORDINGS strip (`data-goto-subtab`), and
+  RECORDINGS is the Splicer page. Its sub-tab keeps its id (`librarysplicer`) with a hidden button marked
+  `data-subtab-parent="libraryimport"`, so IMPORT stays lit (`is-parent-active`), the breadcrumb, search paths and
+  Go to actions read Import › Recordings, and every old link to the page (settings homes, the update card, the UI
+  suite) still lands on it. Search finds it by its old name too (Open the Video Splicer).
 - **Engine:** a pool entry's file can have `inS` / `outS`. The break player starts at the in point and
   stops at the out point (checked live: a 15 s ad inside the tape played from 633.2 s and stopped at
   648.3 s).
 - **Not yet:**
   - station memory's logo pictures and promos for which show (bumpers by sound only for now);
-  - moving LIBRARY › SPLICER under IMPORT;
   - traffic fields from the tape's date (needs phase 4).
 
 ### C13.1 How a recording comes in

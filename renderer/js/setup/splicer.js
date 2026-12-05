@@ -1,4 +1,4 @@
-// setup › LIBRARY › SPLICER: the Video Splicer, built in (it used to be a
+// setup › LIBRARY › IMPORT › RECORDINGS (subtab id librarysplicer): the Video Splicer, built in (it used to be a
 // plugin that opened its own page in a web browser).
 //
 // SPLIT A RECORDING cuts a compilation — a tape or rip with shows,

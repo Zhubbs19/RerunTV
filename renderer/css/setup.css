@@ -193,7 +193,7 @@
   border-color: var(--subtab-hover-border, var(--accent));
   background: var(--subtab-hover-bg, rgba(var(--accent-rgb), 0.08));
 }
-.setup-subtab-btn.active {
+.setup-subtab-btn:is(.active, .is-parent-active) {
   background: var(--selected-bg);
   border-color: var(--button-selected-border);
   color: var(--selected-text);
@@ -2124,6 +2124,7 @@ body.theme-browser-open #setup-screen { overflow: hidden; }
 :is(
   .setup-tab-btn.active,
   .setup-subtab-btn.active,
+  .setup-subtab-btn.is-parent-active,
   .edit-tab-group-btn.active,
   .edit-tab-btn.active,
   .btn.active,
@@ -2141,6 +2142,7 @@ body.theme-browser-open #setup-screen { overflow: hidden; }
 :is(
   .setup-tab-btn.active,
   .setup-subtab-btn.active,
+  .setup-subtab-btn.is-parent-active,
   .edit-tab-group-btn.active,
   .edit-tab-btn.active,
   .btn.active,
@@ -5868,7 +5870,8 @@ html[data-theme][data-theme] #setup-screen .channel-row .btn.fix-btn:hover { col
 .mark-review-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.12)); }
 .mark-review-head { margin-bottom: var(--space-1); }
 .mark-review-editor { margin: var(--space-2) 0 var(--space-3) var(--space-4); }
-/* LIBRARY › IMPORT (setup/importer.js). */
+/* LIBRARY › IMPORT (setup/importer.js), and its FOLDERS / RECORDINGS strip (RECORDINGS is the Splicer page). */
+.import-tabs { margin: 0 0 var(--space-3); }
 .import-step-head { margin: var(--space-3) 0 var(--space-1); }
 .import-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 2px 0 2px var(--space-3); }
 .show-memory-details { padding: var(--space-1) 0 var(--space-2) var(--space-4); }

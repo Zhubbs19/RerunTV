@@ -63,6 +63,11 @@ export function searchActions() {
     { label: 'Add an ad pool entry', hint: 'BREAKS', run: click('interstitials-add-entry-btn'), keywords: 'commercial bumper interstitial' },
     { label: 'Add an ad pool folder', hint: 'BREAKS', run: click('interstitials-add-folder-btn'), keywords: 'commercial bumper interstitial' },
     { label: 'Add an ad preset', hint: 'BREAKS', run: click('presets-add-btn') },
+    // The Splicer moved under IMPORT (docs/design/20 C13.7); its old name still finds it.
+    {
+      label: 'Open the Video Splicer', hint: 'LIBRARY › IMPORT › RECORDINGS', run: goToTab('library', document.querySelector('.setup-subtab-btn[data-subtab="librarysplicer"]')),
+      keywords: 'splicer split cut tape recording vhs compilation combine clips join',
+    },
     { label: 'Install a plugin from ZIP', hint: 'PLUG-INS', run: click('plugins-install-zip-btn') },
     { label: 'Run a health check', hint: 'SYSTEM', run: click('box-status-check-btn') },
     // Only once SYSTEM › POWER allows it; it confirms and counts down first.
@@ -94,7 +99,9 @@ export function searchActions() {
     const name = tabBtn.getAttribute('aria-label') || tabBtn.textContent.trim();
     actions.push({ label: `Go to ${name}`, hint: 'SECTION', run: goToTab(tabId) });
     panel.querySelectorAll('.setup-subtab-btn').forEach((subBtn) => {
-      actions.push({ label: `Go to ${name} › ${subBtn.textContent.trim()}`, hint: 'SECTION', run: goToTab(tabId, subBtn) });
+      const parentBtn = subBtn.dataset.subtabParent && panel.querySelector(`.setup-subtab-btn[data-subtab="${subBtn.dataset.subtabParent}"]`);
+      const page = parentBtn ? `${parentBtn.textContent.trim()} › ${subBtn.textContent.trim()}` : subBtn.textContent.trim();
+      actions.push({ label: `Go to ${name} › ${page}`, hint: 'SECTION', run: goToTab(tabId, subBtn) });
     });
   });
   return actions;

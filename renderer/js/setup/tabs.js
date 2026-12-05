@@ -120,7 +120,7 @@ export function isSimpleSearchTarget(target) {
 const SETUP_SECTION_COPY = {
   channels: ['CHANNEL LINEUP', 'Build and manage the channels you watch, their media, identity, and schedule.'],
   programming: ['BREAKS', 'Ad breaks and how shows pause for them, end credits, fitting programs to time slots, station breaks, flows and the ad pool.'],
-  library: ['LIBRARY', 'Your catalogue, importing media, smart channels and presets, auto-curate, folder sync, tags and the splicer.'],
+  library: ['LIBRARY', 'Your catalogue, importing media and recordings, smart channels and presets, auto-curate, folder sync and tags.'],
   display: ['PICTURE & SOUND', 'The picture and CRT look, every sound setting, and the screen and window.'],
   guide: ['ON SCREEN', 'The theme, the logo bug, program cards and up next, the clock and hint bar, overlays and custom CSS.'],
   guidetm: ['GUIDE & TIME MACHINE', 'The program guide, reminders, and the time machine.'],
@@ -203,6 +203,8 @@ function updateBreadcrumb() {
   const parts = [activeTabBtn.textContent.trim()];
   const activePanel = Array.from(setupTabPanels).find((p) => p.dataset.tabPanel === activeTabBtn.dataset.tab);
   const subBtn = activePanel && activePanel.querySelector('.setup-subtabs .setup-subtab-btn.active');
+  const parentBtn = subBtn && subBtn.dataset.subtabParent && activePanel.querySelector(`.setup-subtab-btn[data-subtab="${subBtn.dataset.subtabParent}"]`);
+  if (parentBtn) parts.push(parentBtn.textContent.trim());
   if (subBtn) parts.push(subBtn.textContent.trim());
   // A section with no sub-tabs is already named by the page title.
   if (parts.length === 1) { setupBreadcrumbEl.textContent = ''; return; }
@@ -282,6 +284,10 @@ document.querySelectorAll('.setup-subtabs').forEach((bar) => {
     btn.addEventListener('click', () => {
       if (settingsView === 'simple' && !btn.hasAttribute('data-simple-settings')) setSettingsView('advanced');
       btns.forEach((b) => b.classList.toggle('active', b === btn));
+      // A page that lives under another (data-subtab-parent: the Splicer is IMPORT's Recordings tab) keeps
+      // its parent's button lit; its own button is hidden.
+      btns.forEach((b) => b.classList.toggle('is-parent-active', b.dataset.subtab === btn.dataset.subtabParent));
+      parent.querySelectorAll('[data-goto-subtab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.gotoSubtab === btn.dataset.subtab)));
       parent.querySelectorAll(':scope > .setup-subtab-panel').forEach((p) => {
         p.classList.toggle('hidden', p.dataset.subtabPanel !== btn.dataset.subtab);
       });
@@ -289,6 +295,14 @@ document.querySelectorAll('.setup-subtabs').forEach((bar) => {
       syncDiagnosticsMonitor();
       updateBreadcrumb();
     });
+  });
+});
+
+// A page's own tab strip (IMPORT's FOLDERS / RECORDINGS) opens a sub-tab, even one whose button is hidden.
+document.querySelectorAll('[data-goto-subtab]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const panel = btn.closest('.setup-tab-panel');
+    panel?.querySelector(`.setup-subtab-btn[data-subtab="${btn.dataset.gotoSubtab}"]`)?.click();
   });
 });
 

@@ -1927,7 +1927,7 @@ html[data-ui="cable-guide"][data-theme] #setup-screen #done-btn { font-size: 15p
 /* A label stays on one line (Quota: Off). The era picker's cards opt out in setup.css. */
 html[data-ui="cable-guide"] #setup-screen .btn { white-space: nowrap; }
 html[data-ui="cable-guide"] #setup-screen .btn::before { display: none; }
-html[data-ui="cable-guide"][data-theme] #setup-screen :is(.btn, .setup-tab-btn, .setup-subtab-btn, .setup-view-btn, .edit-tab-btn):is(:focus-visible, .active, [aria-pressed="true"], [aria-selected="true"]):not(:disabled) {
+html[data-ui="cable-guide"][data-theme] #setup-screen :is(.btn, .setup-tab-btn, .setup-subtab-btn, .setup-view-btn, .edit-tab-btn):is(:focus-visible, .active, .is-parent-active, [aria-pressed="true"], [aria-selected="true"]):not(:disabled) {
   background: var(--cg-focus-sheen), var(--cg-focus) !important;
   color: var(--cg-focus-text) !important;
   text-shadow: none;

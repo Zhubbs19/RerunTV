@@ -37,7 +37,7 @@ export default function SplicerPage() {
       <section className="where">
         <h2>Where to find it</h2>
         <ul>
-          <li><span className="menu-path">Setup › Library › Splicer</span>.</li>
+          <li><span className="menu-path">Setup › Library › Import › Recordings</span>.</li>
           <li>Command-line use: <a href={repoFile('main/splicer/README.md')}>the Splicer's README</a>.</li>
         </ul>
       </section>

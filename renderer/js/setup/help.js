@@ -233,11 +233,11 @@ const HELP_GUIDE = [
     'TIP: + ADD CHANNEL on the CHANNELS list offers the same presets, so a new channel can start from one.',
   ] },
   { group: 'SECTION 6 — HOUSEHOLD, LIBRARY & SYSTEM', title: '6.14 The Video Splicer', body: [
-    'Got an old tape or a rip with shows, commercials and bumpers all run together? The SPLICER (LIBRARY › SPLICER) cuts it into separate clips, sorted by length into episodes, commercials and bumpers. The recording itself is never changed.',
+    'Got an old tape or a rip with shows, commercials and bumpers all run together? The Video Splicer (LIBRARY › IMPORT › RECORDINGS) cuts it into separate clips, sorted by length into episodes, commercials and bumpers. The recording itself is never changed.',
     'STEP 1: Pick the recording under SPLIT A RECORDING. PREVIEW CUTS finds the cuts (black frames, silence, hard picture changes) and opens them in an editor; REVIEW CUTS adds a before-and-after picture of every cut; SPLIT cuts straight away with no editing.',
     'STEP 2: In the editor, add, nudge or drop cuts, merge clips, name them, and say where each one goes. It can also find commercials that aired twice. Then choose SPLIT THESE CLIPS.',
     'STEP 3: Send the clips straight into RerunTV: episodes onto a channel, commercials and bumpers into the ad pool. COMBINE CLIPS does the opposite and joins clips into one file.',
-    'NOTE: The Splicer needs FFmpeg (see the FFmpeg Transcode plugin). Runs wait in a queue and carry on while you do other things.',
+    'NOTE: The Splicer needs FFmpeg (see the FFmpeg Transcode plugin). Its runs wait in a queue and carry on while you do other things; they are listed in JOBS with the rest of the analysis, splits and exports.',
   ] },
   { group: 'SECTION 6 — HOUSEHOLD, LIBRARY & SYSTEM', title: '6.15 Setup on the Desk Monitor', body: [
     'If the TV is a second screen on your computer, setup can open on the computer’s own screen while the TV keeps playing. Switch on SETUP ON THE DESK MONITOR (PICTURE & SOUND › SCREEN). It needs two screens; with one, setup opens as usual.',

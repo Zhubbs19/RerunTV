@@ -800,7 +800,8 @@
           <button class="setup-subtab-btn" data-subtab="autocurate">AUTO-CURATE</button>
           <button class="setup-subtab-btn" data-subtab="librarysync">SYNC</button>
           <button class="setup-subtab-btn" data-subtab="tagtaxonomy">TAGS</button>
-          <button class="setup-subtab-btn" data-subtab="librarysplicer">SPLICER</button>
+          <!-- The Video Splicer lives under IMPORT as its Recordings tab (docs/design/20 C13.7); its id stays. -->
+          <button class="setup-subtab-btn" data-subtab="librarysplicer" data-subtab-parent="libraryimport" hidden>RECORDINGS</button>
         </div>
 
 <div class="setup-subtab-panel" data-subtab-panel="librarycatalogue">
@@ -813,6 +814,10 @@
         </div>
 
 <div class="setup-subtab-panel hidden" data-subtab-panel="libraryimport">
+        <div class="import-tabs library-actions" role="group" aria-label="What to import" data-nav-zone="import-tabs">
+          <button type="button" class="btn" data-goto-subtab="libraryimport" aria-pressed="true">FOLDERS</button>
+          <button type="button" class="btn" data-goto-subtab="librarysplicer" aria-pressed="false" title="The Video Splicer: cut a recording into clips, and combine clips">RECORDINGS</button>
+        </div>
         <div class="settings-grid">
         <div class="panel span-full">
           <div class="panel-toggle">IMPORT MEDIA</div>
@@ -1033,6 +1038,10 @@
      static so settings search finds them; results, the combine list and the
      run readouts are drawn by splicer.js. -->
 <div class="setup-subtab-panel hidden" data-subtab-panel="librarysplicer">
+        <div class="import-tabs library-actions" role="group" aria-label="What to import" data-nav-zone="import-tabs">
+          <button type="button" class="btn" data-goto-subtab="libraryimport" aria-pressed="false">FOLDERS</button>
+          <button type="button" class="btn" data-goto-subtab="librarysplicer" aria-pressed="true" title="The Video Splicer: cut a recording into clips, and combine clips">RECORDINGS</button>
+        </div>
         <div class="settings-grid">
 
         <div class="panel span-full splicer-panel" id="splicer-split-panel">

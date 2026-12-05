@@ -328,7 +328,7 @@ the guide also scrolls backward into the past.
   (pretend prices, nothing charged): movies and shows by category, per-channel premium shelves,
   show packages, previews, and My Rentals with Resume and Restart, played on CH 1000 with pause
   and skip. DVR screens list recordings, future recordings and Set a Recording
-- **Video Splicer** (LIBRARY › SPLICER) — cut a taped or ripped compilation into separate
+- **Video Splicer** (LIBRARY › IMPORT › RECORDINGS) — cut a taped or ripped compilation into separate
   episode, commercial and bumper clips by finding black frames, silence, hard picture
   changes or a recurring logo card. A cut editor with a player and timeline lets you
   move, add and drop cuts, name and number episodes, and skip commercials that aired

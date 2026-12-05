@@ -4378,7 +4378,7 @@ export const PAGE_LABELS = {
   presets: 'Ad breaks', adpresets: 'Presets', credits: 'End credits', fit: 'Fit to time slots', formats: 'Formats', stationbreaks: 'Station breaks',
   flows: 'Flows', pool: 'Bumper & ad pool',
   librarycatalogue: 'Catalogue', libraryimport: 'Import', libraryreview: 'Review', librarysmart: 'Smart channels', librarypresets: 'Presets',
-  autocurate: 'Auto-curate', librarysync: 'Sync', tagtaxonomy: 'Tags', librarysplicer: 'Splicer',
+  autocurate: 'Auto-curate', librarysync: 'Sync', tagtaxonomy: 'Tags', librarysplicer: 'Recordings',
   picture: 'Picture', sound: 'Sound', screen: 'Screen',
   guidetheme: 'Theme', logo: 'Logo bug', cards: 'Program cards', guideonscreen: 'Clock, hints & overlays', appearance: 'Custom CSS',
   guidegrid: 'Guide', timemachine: 'Time machine',

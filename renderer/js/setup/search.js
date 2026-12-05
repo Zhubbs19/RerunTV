@@ -56,12 +56,13 @@ function searchEntryForPanel(panel) {
   const subtab = subPanel && subPanel.dataset.subtabPanel;
   const topButton = document.querySelector(`.setup-tab-btn[data-tab="${tab}"]`);
   const subButton = subtab && tabPanel.querySelector(`.setup-subtab-btn[data-subtab="${subtab}"]`);
+  const parentButton = subButton && subButton.dataset.subtabParent && tabPanel.querySelector(`.setup-subtab-btn[data-subtab="${subButton.dataset.subtabParent}"]`);
   const heading = panel.querySelector('.panel-toggle, .flow-timeline-title, h2, h3');
   const title = cleanSearchText(heading ? heading.textContent : 'Settings');
   const previewNode = panel.querySelector('.panel-status, p, .plugin-row-desc');
   return {
     tab, subtab, target: panel, title,
-    path: [topButton && cleanSearchText(topButton.textContent), subButton && cleanSearchText(subButton.textContent), title].filter(Boolean).join(' › '),
+    path: [topButton && cleanSearchText(topButton.textContent), parentButton && cleanSearchText(parentButton.textContent), subButton && cleanSearchText(subButton.textContent), title].filter(Boolean).join(' › '),
     preview: cleanSearchText(previewNode && previewNode.textContent),
     haystack: cleanSearchText(panel.textContent).toLowerCase(),
   };
