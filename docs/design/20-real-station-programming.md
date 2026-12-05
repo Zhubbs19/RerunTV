@@ -927,14 +927,20 @@ and station memory, and nothing has to be cut into files unless you want files.
     confidence; moving one makes it the user's own;
   - `modelFromPieces` / `piecesFromModel` take the importer's pieces in and back out unchanged.
 
-  The editor's lanes and drawing are not built yet.
+  **The editor screen** (`setup/marks-editor.js`, `openMarksEditor`): the recording's player over two lanes
+  (the pieces by type with their cuts, and the marks with their source and confidence in the tooltip), a
+  toolbar (SPLIT HERE, ADD A MARK HERE, and for the selected cut or mark: nudge by a frame or a second, END
+  HERE, PLAY ACROSS IT, DROP / RESTORE; arrow keys and Delete do the same), and the pieces list (what each
+  is, its name, play, MERGE WITH NEXT). IMPORT opens it with EDIT PIECES on a recording; saving goes through
+  `piecesAfterEdit`, which keeps a piece's recognition when its range didn't change and gives a split act
+  its episode and show. The Splicer's own page, teaching and REVIEW don't use it yet.
 - **Export** (C13.6): EXPORT PIECES writes the kept pieces through the Splicer (`splitRecordingPieces`, one
   `splitPlan` run shown in its RUNS), into episodes / commercials / bumpers folders beside the tape.
 - **Engine:** a pool entry's file can have `inS` / `outS`. The break player starts at the in point and
   stops at the out point (checked live: a 15 s ad inside the tape played from 633.2 s and stopped at
   648.3 s).
 - **Not yet:**
-  - the one marks editor's screen (C13.4; its model is built; teaching and REVIEW have their own panels);
+  - the Splicer page, teaching and REVIEW moving onto the marks editor (C13.4; IMPORT uses it);
   - station memory's logo pictures and promos for which show (bumpers by sound only for now);
   - a JOBS list shared with the Splicer (export shows in the Splicer's RUNS);
   - moving LIBRARY › SPLICER under IMPORT;

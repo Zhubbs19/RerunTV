@@ -605,3 +605,35 @@ export function piecesAsClips(item, pieces) {
     return { start: p.startS, end: p.endS, category: CATEGORY[use], name: `${base} - ${what}`.replace(UNSAFE_NAME, ' ').slice(0, 180) };
   });
 }
+
+/**
+ * A recording's pieces after the marks editor (C13.4): the edited ranges and uses, keeping what was
+ * recognised. A piece with the same range as before keeps its show, ad and act; a program piece the
+ * edit made (a split, a merge) takes the episode and show of the program it overlaps most.
+ * @param {Array<object>} original The pieces before the edit (findPieces, with `use`).
+ * @param {Array<object>} edited splice-plan.js piecesFromModel's pieces.
+ * @returns {Array<object>} The pieces, in time order, each with `use`.
+ */
+export function piecesAfterEdit(original, edited) {
+  const same = (a, b) => Math.abs(a.startS - b.startS) <= 0.25 && Math.abs(a.endS - b.endS) <= 0.25;
+  const overlap = (a, b) => Math.max(0, Math.min(a.endS, b.endS) - Math.max(a.startS, b.startS));
+  return edited.map((e) => {
+    const base = { startS: e.startS, endS: e.endS, lengthS: e.lengthS, kind: e.kind, use: e.use, ...(e.type ? { type: e.type } : {}), ...(e.name ? { name: e.name } : {}) };
+    const was = original.find((o) => same(o, e));
+    if (was) {
+      const keep = { ...was, ...base, kind: was.kind };
+      // A piece that is no longer what it was recognised as drops that recognition.
+      if (e.use !== 'program') { delete keep.show; delete keep.episode; delete keep.act; }
+      if (e.use !== 'commercial' && e.use !== 'bumper') delete keep.ad;
+      return keep;
+    }
+    if (e.use !== 'program') return base;
+    const host = original.filter((o) => (o.use || o.kind) === 'program').map((o) => [o, overlap(o, e)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])[0];
+    return host ? { ...base, ...(host[0].episode != null ? { episode: host[0].episode } : {}), ...(host[0].show ? { show: host[0].show } : {}) } : base;
+  }).map((p, i, list) => {
+    // Acts are numbered again within each episode, in order.
+    if (p.use !== 'program') return p;
+    const act = list.slice(0, i + 1).filter((q) => q.use === 'program' && (q.episode ?? 0) === (p.episode ?? 0)).length;
+    return { ...p, act };
+  });
+}

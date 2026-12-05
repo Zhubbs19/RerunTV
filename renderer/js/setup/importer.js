@@ -20,9 +20,11 @@ import { renderShowMemory, renderTeach, startTeaching, teaching } from './show-m
 import { call, probeDurations, readItemDetails } from './library.js';
 import { acceptGroup, analyzeItem, suggestGroups } from '../library/tagging.js';
 import {
-  TAPE_AIRING, adEntriesFromImport, applyRecognitions, findCleanup, importCommands, importKind, needsRecognition, piecesAsClips, recordingCandidate,
-  recordingSuggestions, suggestChannels, tapeChannel,
+  TAPE_AIRING, adEntriesFromImport, applyRecognitions, findCleanup, importCommands, importKind, needsRecognition, piecesAfterEdit, piecesAsClips,
+  recordingCandidate, recordingSuggestions, suggestChannels, tapeChannel,
 } from '../library/importer.js';
+import { modelFromPieces, piecesFromModel } from '../library/splice-plan.js';
+import { openMarksEditor } from './marks-editor.js';
 import { formatFromRecording } from '../core/formats.js';
 import { splitRecordingPieces } from './splicer.js';
 import { kickAnalysisQueue } from '../library/analysis-queue.js';
@@ -664,6 +666,7 @@ export function renderImporter() {
     const row = h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-recordings' } },
       h('span', { text: `${basename(ref)}: ${recordingSummary(rec.pieces)}` }),
       Button({ label: rec.open ? 'HIDE PIECES' : 'PIECES', variant: 'quiet', onPress: () => { rec.open = !rec.open; renderImporter(); } }),
+      Button({ label: 'EDIT PIECES', variant: 'quiet', onPress: () => { rec.editing = true; renderImporter(); } }),
       (() => {
         // Also air the whole tape on a Recordings channel, and how (C13.5).
         const pick = h('select', { attrs: { 'aria-label': 'Also air the whole tape' } });
@@ -674,6 +677,19 @@ export function renderImporter() {
       })());
     root.appendChild(row);
     root.appendChild(recordingTools(ref, rec));
+    if (rec.editing) {
+      // The one marks editor on this recording's pieces (C13.4); saving keeps what was recognised. The
+      // model outlives a redraw of the page, so an edit in progress isn't lost.
+      const host = h('div', { className: 'import-marks-editor' });
+      root.appendChild(host);
+      rec.model = rec.model || modelFromPieces({ sourcePath: ref, duration: rec.duration || Math.max(...rec.pieces.map((p) => p.endS)), pieces: rec.pieces });
+      const close = () => { rec.editing = false; rec.model = null; rec.editor = null; renderImporter(); };
+      rec.editor = openMarksEditor(host, rec.model, {
+        toUrl: (p) => (window.api && window.api.toFileUrl ? window.api.toFileUrl(p) : ''),
+        onSave: (m) => { rec.pieces = piecesAfterEdit(rec.pieces, piecesFromModel(m)); close(); },
+        onCancel: close,
+      });
+    }
     if (!rec.open) return;
     const kinds = [['program', 'Program'], ['commercial', 'Commercial'], ['bumper', 'Bumper'], ['skip', 'Leave out']];
     rec.pieces.forEach((p) => {

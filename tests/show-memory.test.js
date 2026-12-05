@@ -415,3 +415,26 @@ test('a format measured from a tape, and a tape’s pieces as Splicer clips', as
   assert.equal(clips[0].name, 'thu  night - Harbor Days 1x4 act 1');
   assert.equal(clips[2].name, 'thu  night - commercial 2');
 });
+
+test('after the marks editor: unchanged pieces keep their recognitions, a split act keeps its episode and show', async () => {
+  const fx = require('./helpers/schedule-fixtures.js');
+  const imp = await fx.load('library/importer.js');
+  const show = { name: 'Harbor Days', how: 'episode', season: 1, episode: 2 };
+  const original = [
+    { startS: 0, endS: 600, lengthS: 600, kind: 'program', use: 'program', episode: 0, act: 1, show },
+    { startS: 600, endS: 630, lengthS: 30, kind: 'commercial', use: 'commercial', ad: { id: 'ad-1', how: 'same' } },
+    { startS: 630, endS: 1200, lengthS: 570, kind: 'program', use: 'program', episode: 0, act: 2, show },
+  ];
+  const edited = [
+    { startS: 0, endS: 250, lengthS: 250, kind: 'program', use: 'program', type: 'episode', name: '' },
+    { startS: 250, endS: 600, lengthS: 350, kind: 'program', use: 'program', type: 'episode', name: '' },
+    { startS: 600, endS: 630, lengthS: 30, kind: 'commercial', use: 'commercial', type: 'promo', name: 'Next week' },
+    { startS: 630, endS: 1200, lengthS: 570, kind: 'program', use: 'skip', type: 'skip', name: '' },
+  ];
+  const after = imp.piecesAfterEdit(original, edited);
+  assert.deepEqual(after.map((p) => [p.use, p.episode, p.act, p.show ? p.show.name : null]), [
+    ['program', 0, 1, 'Harbor Days'], ['program', 0, 2, 'Harbor Days'], ['commercial', undefined, undefined, null], ['skip', undefined, undefined, null],
+  ]);
+  assert.deepEqual([after[2].ad.id, after[2].type, after[2].name], ['ad-1', 'promo', 'Next week'], 'the ad keeps its memory match');
+  assert.equal(after[3].show, undefined, 'left out: no longer that show');
+});

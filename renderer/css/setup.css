@@ -6092,6 +6092,35 @@ html[data-theme][data-theme] #setup-screen .channel-row .btn.fix-btn:hover { col
 .splicer-tl-cut.is-selected::after { background: var(--accent-2); width: 3px; left: 4px; box-shadow: 0 0 6px rgba(var(--accent-2-rgb), 0.8); }
 .splicer-tl-cut:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .splicer-tl-playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--danger); pointer-events: none; }
+/* The one marks editor (setup/marks-editor.js): the Splicer's strip as its pieces lane, a marks lane below. */
+.marks-editor { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2) 0 var(--space-3); }
+.marks-lanes { position: relative; display: flex; flex-direction: column; gap: 2px; }
+.marks-lane-marks {
+  position: relative;
+  height: 22px;
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.marks-tl-mark {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  min-width: 4px;
+  padding: 0;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 2px;
+  background: rgba(var(--accent-2-rgb), 0.55);
+  cursor: pointer;
+}
+.marks-tl-mark.is-point { width: 4px; margin-left: -2px; background: var(--text); }
+.marks-tl-mark.mark-credits, .marks-tl-mark.mark-postCredits, .marks-tl-mark.mark-cards { background: rgba(var(--accent-2-rgb), 0.3); }
+.marks-tl-mark.mark-recap { background: var(--warning); opacity: 0.7; }
+.marks-tl-mark.is-dropped { opacity: 0.25; border-style: dashed; }
+.marks-tl-mark.is-selected { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+.marks-tl-mark:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.marks-lanes .splicer-tl-playhead { z-index: 1; }
 .splicer-cut-tools { padding: var(--space-2); background: var(--surface-0); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .splicer-cut-label { color: var(--accent-2); font-weight: 700; font-variant-numeric: tabular-nums; margin-left: auto; }
 .splicer-naming { color: var(--text-muted); font-size: var(--font-size-label); font-weight: 600; }
