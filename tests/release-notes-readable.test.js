@@ -76,13 +76,14 @@ test('the post-update card lists only highlights newer than the old version', as
   // from beta.34 (the one that showed beta.27's highlights as new) lists only what came later.
   const real = [...HIGHLIGHTS_SRC.matchAll(/id: '([^']+)'[^\n]*?since: '([^']*)'/g)].map(([, id, since]) => ({ id, since }));
   for (const h of real) assert.match(h.since, /^\d+\.\d+\.\d+(-[\w.]+)?$/);
-  assert.deepEqual(highlightsSince('0.2.0-beta.34', real).map((h) => h.id), ['media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order', 'on-demand', 'desk-setup', 'couch-go-to', 'couch-setup', 'title-details', 'photo-slideshows']);
-  assert.deepEqual(highlightsSince('0.2.0-beta.40', real).map((h) => h.id), ['media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order', 'on-demand', 'desk-setup', 'couch-go-to', 'couch-setup', 'title-details']);
-  assert.deepEqual(highlightsSince('0.2.0-beta.42', real).map((h) => h.id), ['media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order', 'on-demand', 'desk-setup', 'couch-go-to', 'couch-setup']);
-  assert.deepEqual(highlightsSince('0.2.0-beta.44', real).map((h) => h.id), ['media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order', 'on-demand', 'desk-setup', 'couch-go-to']);
-  assert.deepEqual(highlightsSince('0.2.0-beta.48', real).map((h) => h.id), ['media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order', 'on-demand']);
-  assert.deepEqual(highlightsSince('0.2.0-beta.50', real).map((h) => h.id), ['media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order']);
-  assert.deepEqual(highlightsSince('0.2.0-beta.51', real).map((h) => h.id), ['media-import', 'formats', 'intros-credits']);
-  assert.deepEqual(highlightsSince('0.2.0-beta.52', real), []);
-  assert.deepEqual(highlightsSince('0.2.0-beta.26', real).map((h) => h.id), ['media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order', 'on-demand', 'desk-setup', 'couch-go-to', 'couch-setup', 'title-details', 'photo-slideshows', 'pause-for-breaks', 'settings-homes']);
+  assert.deepEqual(highlightsSince('0.2.0-beta.34', real).map((h) => h.id), ['import-recordings', 'marks-editor', 'media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order', 'on-demand', 'desk-setup', 'couch-go-to', 'couch-setup', 'title-details', 'photo-slideshows']);
+  assert.deepEqual(highlightsSince('0.2.0-beta.40', real).map((h) => h.id), ['import-recordings', 'marks-editor', 'media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order', 'on-demand', 'desk-setup', 'couch-go-to', 'couch-setup', 'title-details']);
+  assert.deepEqual(highlightsSince('0.2.0-beta.42', real).map((h) => h.id), ['import-recordings', 'marks-editor', 'media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order', 'on-demand', 'desk-setup', 'couch-go-to', 'couch-setup']);
+  assert.deepEqual(highlightsSince('0.2.0-beta.44', real).map((h) => h.id), ['import-recordings', 'marks-editor', 'media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order', 'on-demand', 'desk-setup', 'couch-go-to']);
+  assert.deepEqual(highlightsSince('0.2.0-beta.48', real).map((h) => h.id), ['import-recordings', 'marks-editor', 'media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order', 'on-demand']);
+  assert.deepEqual(highlightsSince('0.2.0-beta.50', real).map((h) => h.id), ['import-recordings', 'marks-editor', 'media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order']);
+  assert.deepEqual(highlightsSince('0.2.0-beta.51', real).map((h) => h.id), ['import-recordings', 'marks-editor', 'media-import', 'formats', 'intros-credits']);
+  assert.deepEqual(highlightsSince('0.2.0-beta.52', real).map((h) => h.id), ['import-recordings', 'marks-editor']);
+  assert.deepEqual(highlightsSince('0.2.0-beta.53', real), []);
+  assert.deepEqual(highlightsSince('0.2.0-beta.26', real).map((h) => h.id), ['import-recordings', 'marks-editor', 'media-import', 'formats', 'intros-credits', 'generated-station-ids', 'own-break-settings', 'play-order', 'on-demand', 'desk-setup', 'couch-go-to', 'couch-setup', 'title-details', 'photo-slideshows', 'pause-for-breaks', 'settings-homes']);
 });

@@ -25,6 +25,8 @@ export default function LibraryPage() {
         <ul>
           <li>Half-hour files that hold two stories can air each story on its own, as parts of the file. Nothing is re-encoded.</li>
           <li>Imported folders are watched for new files.</li>
+          <li>A tape or rip with shows, commercials and bumpers back to back is split into its pieces, nothing cut or re-encoded. Its ads and stations are remembered, so the next tape is recognised, and the tape can air as recorded, with fresh ads, or as the program alone.</li>
+          <li>One marks editor for a recording’s pieces, the Video Splicer (<span className="menu-path">Import › Recordings</span>), teaching a show and checking marks; one JOBS list for everything that reads or writes your media.</li>
         </ul>
       </section>
 

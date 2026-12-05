@@ -4,6 +4,15 @@ What changed in RerunTV, newest first. This is the list the app shows under HELP
 It is generated from `renderer/js/setup/help.js` by `node scripts/release-notes.js --changelog`, so edit it there.
 Each GitHub release lists the entries that are new since the release before it.
 
+## 2026-12-09
+
+- Recordings in IMPORT: a tape or rip with shows, commercials and bumpers back to back is spotted when you import it and split into its pieces, nothing cut or re-encoded. The episode’s acts join its show’s channel, the ads and bumpers join the pool, and the whole tape can air as recorded, with fresh ads in its own breaks, or as the program alone.
+- Ad and station memory: every commercial a recording brings in is remembered, so the same ad on another tape is known (a 15-second cut of a 30 is linked to it) and a sharper copy can take its place. Bumpers and IDs are remembered under the station you name, and a later tape is recognised by them. MAKE A FORMAT turns a tape’s real breaks into a format, and EXPORT PIECES writes its pieces out as files when you want them.
+- One marks editor: EDIT PIECES on a recording, the Video Splicer’s cuts, teaching a show and checking marks in LIBRARY › REVIEW all open the same timeline, with the pieces and their cuts, the marks found in the file (where each came from and how sure it was), and SPLIT HERE, nudging by a frame or a second, DROP and RESTORE.
+- Show memory knows a show by its picture too, so a copy with other sound is still recognised. TEACH a show from one of its files, tell it a file isn’t that show (it remembers), and see everything it knows under DETAILS.
+- The Video Splicer is now LIBRARY › IMPORT › RECORDINGS, and one JOBS list shows everything that reads or writes your media: imports, FIND FADES, background analysis and the Splicer’s splits and exports, with CANCEL and OPEN FOLDER.
+- Fixed: a break preview (AIR CHECK) could jump back to the show’s place after a change to the show airing.
+
 ## 2026-12-08
 
 - Formats: pick a slot type for the box, a channel or a block (BREAKS › FORMATS): sitcoms, dramas, movies, news, kids’ shows, talk and game shows by era, or a cable rerun. Each lays out its breaks the way stations did then: how long the program runs, how many breaks and how long each is, a cold open, the station ID after the program, and kids’ bumpers and ad limits. Copy one to make your own.
