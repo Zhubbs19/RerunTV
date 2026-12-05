@@ -951,13 +951,19 @@ and station memory, and nothing has to be cut into files unless you want files.
   of the page, so a library refresh doesn't stop the player or lose the selection. The editor gained
   `markKinds` and `piecesList` options for this.
 - **Export** (C13.6): EXPORT PIECES writes the kept pieces through the Splicer (`splitRecordingPieces`, one
-  `splitPlan` run shown in its RUNS), into episodes / commercials / bumpers folders beside the tape.
+  `splitPlan` run listed in JOBS as an export), into episodes / commercials / bumpers folders beside the tape.
+- **One JOBS list** (C13.7): `library/jobs.js` is the registry (pure: add, update, log, finish, cancel, list;
+  the last 40 finished are kept) and `setup/jobs-list.js` draws it, the same list on LIBRARY › IMPORT (under the
+  import) and on the Splicer page (where RUNS was). In it: the Splicer's runs (finding cuts, cut pictures and
+  repeats are analysis; splits, combines and EXPORT PIECES their own kinds; CANCEL and OPEN FOLDER as before),
+  IMPORT's reading of a recording for its pieces, reading and learning a show to teach it, FIND FADES (with
+  CANCEL), FIND ACT BREAKS, and background analysis, one job per file read or series compared. The host side is
+  unchanged: the Splicer's queue still runs one at a time, and the rest each run where they did.
 - **Engine:** a pool entry's file can have `inS` / `outS`. The break player starts at the in point and
   stops at the out point (checked live: a 15 s ad inside the tape played from 633.2 s and stopped at
   648.3 s).
 - **Not yet:**
   - station memory's logo pictures and promos for which show (bumpers by sound only for now);
-  - a JOBS list shared with the Splicer (export shows in the Splicer's RUNS);
   - moving LIBRARY › SPLICER under IMPORT;
   - traffic fields from the tape's date (needs phase 4).
 

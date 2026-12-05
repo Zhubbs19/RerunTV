@@ -28,6 +28,8 @@ import { openMarksEditor } from './marks-editor.js';
 import { formatFromRecording } from '../core/formats.js';
 import { splitRecordingPieces } from './splicer.js';
 import { kickAnalysisQueue } from '../library/analysis-queue.js';
+import { addJob, finishJob } from '../library/jobs.js';
+import { mountJobsList } from './jobs-list.js';
 import { checkWatchedFolders, setWatchProbe, watchPrefs, watchStatus } from '../library/import-watch.js';
 
 // About how long the analysis of one file takes (fades and credits, then its fingerprint), for the
@@ -185,10 +187,12 @@ async function recognizeByMemory(task) {
  */
 async function lookAtRecording(item, task, sure) {
   const own = task || beginTask('READING THE RECORDING…');
+  const job = addJob({ kind: 'analysis', label: `Find the pieces of ${basename(item.ref)}`, status: 'Reading the recording…' });
+  let failed = null;
   try {
     own.update(`READING ${basename(item.ref).toUpperCase()} FOR ITS PIECES…`);
-    const result = await call('findPieces', { ref: item.ref });
-    if (!result || result.available === false) { I.error = 'Recordings can’t be read without ffmpeg (SYSTEM › ffmpeg).'; return; }
+    const result = await call('findPieces', { ref: item.ref }).catch((e) => { failed = e.message; throw e; });
+    if (!result || result.available === false) { failed = 'ffmpeg wasn’t found'; I.error = 'Recordings can’t be read without ffmpeg (SYSTEM › ffmpeg).'; return; }
     if (!result.recording && !sure) return;
     I.recordings.set(item.ref, {
       pieces: result.pieces.map((p) => ({ ...p, use: p.kind })), airAs: prefs().tapeAirs, open: false, itemId: item.id,
@@ -196,7 +200,9 @@ async function lookAtRecording(item, task, sure) {
     });
     I.skip.add(item.id);
     replanChannels();
+    finishJob(job.id, { status: `Done · ${plural(result.pieces.length, 'piece')}` });
   } finally {
+    if (job.state !== 'done') finishJob(job.id, { error: failed, status: 'Done · not a recording' });
     if (!task) own.end();
   }
 }
@@ -245,7 +251,7 @@ function recordingTools(ref, rec) {
       disabled: !!rec.exporting,
     }),
     rec.formatMade ? h('span', { className: 'library-reason', text: ` Added the format “${rec.formatMade}” (BREAKS › FORMATS).` }) : null,
-    rec.exporting ? h('span', { className: 'library-reason', text: ' Writing the pieces (see LIBRARY › SPLICER › RUNS)…' }) : null,
+    rec.exporting ? h('span', { className: 'library-reason', text: ' Writing the pieces (see JOBS below)…' }) : null,
     rec.exported ? h('span', { className: 'library-reason', text: ` Pieces written to ${rec.exported}.` }) : null);
 }
 
@@ -817,6 +823,11 @@ function renderWatch(root) {
       }
     },
   })));
+}
+
+// The one JOBS list, under the import (the Splicer page shows the same list).
+if (typeof document !== 'undefined') {
+  mountJobsList({ list: document.getElementById('import-jobs'), panel: document.getElementById('import-jobs-panel'), clear: document.getElementById('import-jobs-clear-btn') });
 }
 
 export const __test = { I, plan, reset, importFolder, applyImport };

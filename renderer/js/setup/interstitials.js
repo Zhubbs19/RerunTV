@@ -37,6 +37,7 @@ import { filesNeedingMarks, findFades, hasMidShowBreaks, matchSeriesMarks, speed
 import { localPathOf } from '../library/local-metadata.js';
 import { analysisQueueStatus, analysisStatusText, analysingNewFiles, kickAnalysisQueue } from '../library/analysis-queue.js';
 import { beginTask } from './tasks.js';
+import { addJob, finishJob, updateJob } from '../library/jobs.js';
 import { MenuButton } from '../ui/menu.js';
 import { renderProgramFitPanel } from './program-fit.js';
 import { renderStationIdentPanel } from './station-ident.js';
@@ -456,12 +457,16 @@ findFadesBtn?.addEventListener('click', async () => {
   findingFades = { stop: false };
   findFadesBtn.textContent = 'STOP';
   const task = beginTask('FINDING FADES…');
+  const stopping = findingFades;
+  const job = addJob({ kind: 'analysis', label: 'Find fades in shows', status: 'Starting…', cancel: () => { stopping.stop = true; } });
+  let failed = null;
   try {
     const result = await findFades(S.config, files, {
       shouldStop: () => findingFades.stop,
       onProgress: (i, total) => {
         task.update(`FINDING FADES ${i + 1} / ${total}…`);
         findFadesStatus.textContent = `Checking show ${i + 1} of ${total}…`;
+        updateJob(job.id, { progress: { current: i + 1, total }, status: `Checking show ${i + 1} of ${total}` });
       },
       save: () => commitConfigPatch('Find fades in shows', { delay: 1000, skipUndo: true }),
     });
@@ -472,6 +477,7 @@ findFadesBtn?.addEventListener('click', async () => {
         onProgress: (i, total) => {
           task.update(`COMPARING EPISODES ${i + 1} / ${total}…`);
           findFadesStatus.textContent = `Comparing episode ${i + 1} of ${total} with the rest of its series…`;
+          updateJob(job.id, { progress: { current: i + 1, total }, status: `Comparing episode ${i + 1} of ${total}` });
         },
         save: () => commitConfigPatch('Find intros and credits in series', { delay: 1000, skipUndo: true }),
       });
@@ -482,7 +488,13 @@ findFadesBtn?.addEventListener('click', async () => {
     findFadesStatus.textContent = result.unavailable
       ? 'ffmpeg wasn’t found, so fades can’t be found (SYSTEM › ffmpeg).'
       : `Checked ${result.checked} show${result.checked === 1 ? '' : 's'}; ${result.withFades} had fades to line breaks up with, and the credits were found in ${result.withCredits}.${seriesText}${findingFades.stop ? ' Stopped — FIND FADES picks up where it left off.' : ''}`;
+    if (result.unavailable) failed = 'ffmpeg wasn’t found';
+    else finishJob(job.id, { cancelled: findingFades.stop, status: `Done · ${result.checked} checked, ${result.withFades} with fades` });
+  } catch (e) {
+    failed = e.message;
+    throw e;
   } finally {
+    if (job.state !== 'done') finishJob(job.id, { error: failed || 'Stopped', cancelled: !failed && stopping.stop });
     findingFades = null;
     findFadesBtn.textContent = 'FIND FADES';
     findFadesBtn.disabled = false;

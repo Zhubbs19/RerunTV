@@ -10,6 +10,7 @@ import { S, commitConfigPatch } from '../core/state.js';
 import { basename, isBackgroundOwner } from '../core/util.js';
 import { filesNeedingMarks, findFades, matchSeriesMarks, seriesGroups, seriesKeyOf } from './break-marks.js';
 import { localPathOf } from './local-metadata.js';
+import { addJob, finishJob } from './jobs.js';
 
 // The first look waits for the box to settle after start-up.
 const FIRST_DELAY_MS = 3 * 60 * 1000;
@@ -96,16 +97,23 @@ async function step() {
   state.left = filesNeedingMarks(S.config.channels || []).filter((f) => localPathOf(f.path) && f.outS == null && !state.skipped.has(f.path)).length;
   if (!next) { arm(IDLE_GAP_MS); return; }
   state.running = true;
+  // Listed in the one JOBS list (library/jobs.js) as background analysis.
+  const job = addJob({
+    kind: 'analysis', background: true,
+    label: next.file ? `Background: read ${basename(next.file.path)}` : `Background: compare ${basename(next.group[0].path)}’s series`,
+    status: next.file ? 'Reading…' : `Comparing ${next.group.length} episodes…`,
+  });
+  let ended = null;
   try {
     if (next.file) {
       state.current = next.file.path;
       const result = await findFades(S.config, [next.file]);
-      if (result.unavailable) { arm(IDLE_GAP_MS); return; }
+      if (result.unavailable) { ended = { error: 'ffmpeg wasn’t found' }; arm(IDLE_GAP_MS); return; }
       // A file that can't be read now (its drive may be away) is tried again next session.
-      if (!result.checked) state.skipped.add(next.file.path);
-      else {
+      if (!result.checked) { state.skipped.add(next.file.path); ended = { error: 'couldn’t be read now; tried again next session' }; } else {
         state.done += 1;
         commitConfigPatch('Analyse new files', { delay: 2000, skipUndo: true });
+        ended = { status: result.withFades ? 'Done · fades found' : 'Done' };
       }
     } else {
       state.current = next.group[0].path;
@@ -119,7 +127,9 @@ async function step() {
     }
   } catch (e) {
     console.warn('[analysis] background step failed:', e && e.message);
+    ended = { error: (e && e.message) || 'failed' };
   } finally {
+    finishJob(job.id, ended || { status: 'Done' });
     state.running = false;
     state.current = null;
   }

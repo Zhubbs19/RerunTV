@@ -9,7 +9,7 @@
 // name episodes), REVIEW CUTS pictures, FIND REPEATS and skipping them,
 // SPLIT THESE CLIPS with names, a frame-accurate clip that starts on the
 // right frame and plays across its join in Chromium, SEND TO RERUNTV (new
-// channel, ad pool), the RUNS queue (a waiting run cancelled), CANCEL of a
+// channel, ad pool), the JOBS list (a waiting run cancelled), CANCEL of a
 // running re-encode with no ffmpeg left behind, saving and deleting a preset,
 // and COMBINE.
 //
@@ -112,12 +112,12 @@ const setOption = (labelRe, value) => js(([re, v]) => {
   if (input.type === 'checkbox') input.checked = v; else input.value = v;
   input.dispatchEvent(new Event('change'));
 }, [labelRe, value]);
-const runRows = () => js(() => [...document.querySelectorAll('#splicer-runs .splicer-run-row')].map((row) => ({
-  label: row.querySelector('.splicer-run-label').textContent, status: row.querySelector('.splicer-run-status').textContent, state: row.className,
+const runRows = () => js(() => [...document.querySelectorAll('#splicer-runs .jobs-row')].map((row) => ({
+  label: row.querySelector('.jobs-label').textContent, status: row.querySelector('.jobs-status').textContent, state: row.className,
 })));
 const lastRunDone = (label) => until(`run "${label}" to finish`, async () => {
   const rows = await runRows();
-  const row = rows.filter((r) => r.label.startsWith(label)).pop();
+  const row = rows.find((r) => r.label.startsWith(label)); // live jobs first, then the newest finished
   return row && /is-done/.test(row.state) ? row : null;
 }, 120000);
 const clipRows = () => js(() => [...document.querySelectorAll('.splicer-table tbody tr')].map((tr) => ({
@@ -178,7 +178,7 @@ await step('PREVIEW CUTS opens the editor with a bumper, a commercial and an epi
   const rows = await clipRows();
   const state = await js(() => ({ markers: document.querySelectorAll('.splicer-tl-cut').length, video: !!document.getElementById('splicer-edit-video') }));
   record('PREVIEW CUTS opens the editor with a bumper, a commercial and an episode', rows.map((r) => r.where).join() === 'bumper,commercial,episode' && state.markers === 2 && state.video && !fs.existsSync(CLIPS), `${JSON.stringify(state)} ${rows.map((r) => r.where)}`);
-  record('the run is listed in RUNS as done', /Done/.test((await lastRunDone('Preview')).status));
+  record('the run is listed in JOBS as done', /Done/.test((await lastRunDone('Preview')).status));
   await scrollTo('#splicer-split-results');
   await shot('02-editor');
 });
@@ -324,14 +324,14 @@ await step('runs queue: a second run waits, and a waiting run can be cancelled',
   const mine = rows.filter((x) => x.label === 'Split tape.mp4');
   await scrollTo('#splicer-runs-panel');
   await shot('08-runs-queue');
-  const waitingOk = /Waiting/.test(mine[mine.length - 1].status);
-  await page.locator('#splicer-runs .splicer-run-row').last().locator('button', { hasText: 'CANCEL' }).click();
-  await until('the waiting run cancelled', async () => /Cancelled/.test((await runRows()).pop().status), 10000, 100);
+  const waitingOk = mine.some((r) => /Waiting/.test(r.status));
+  await page.locator('#splicer-runs .jobs-row.is-waiting').last().locator('button', { hasText: 'CANCEL' }).click();
+  await until('the waiting run cancelled', async () => (await runRows()).some((r) => r.label === 'Split tape.mp4' && /Cancelled/.test(r.status)), 10000, 100);
   record('runs queue: a second run waits, and a waiting run can be cancelled', waitingOk, JSON.stringify(mine.map((r) => r.status)));
 
   // …and the running one, mid re-encode, stops with its ffmpeg.
   await until('a clip being re-encoded', async () => /Splitting · \d of 3/.test((await runRows()).filter((x) => x.label === 'Split tape.mp4')[0].status), 90000, 100);
-  await page.locator('#splicer-runs .splicer-run-row.is-running button', { hasText: 'CANCEL' }).click();
+  await page.locator('#splicer-runs .jobs-row.is-running button', { hasText: 'CANCEL' }).click();
   await until('the running run cancelled', async () => (await runRows()).filter((x) => x.label === 'Split tape.mp4').every((x) => /is-done/.test(x.state)), 20000, 200);
   await wait(1500);
   const leftover = ffmpegOnTapes();

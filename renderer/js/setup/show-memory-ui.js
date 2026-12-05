@@ -13,6 +13,7 @@ import { Button } from '../ui/button.js';
 import { h } from '../ui/kit-core.js';
 import { keptCuts, marksOf, modelFromPieces } from '../library/splice-plan.js';
 import { alertDialog } from './dialogs.js';
+import { runAsJob } from '../library/jobs.js';
 import { openMarksEditor } from './marks-editor.js';
 import { beginTask } from './tasks.js';
 import { call } from './library.js';
@@ -155,7 +156,8 @@ export async function startTeaching(name, items, redraw) {
   if (!refs.length) return;
   const task = beginTask(`LISTENING TO ${name.toUpperCase()}…`);
   try {
-    const { results, available } = await call('sampleShow', { refs: refs.slice(0, 6) });
+    const { results, available } = await runAsJob({ kind: 'analysis', label: `Read ${name} to teach it`, status: `Comparing ${plural(Math.min(6, refs.length), 'file')}…` },
+      () => call('sampleShow', { refs: refs.slice(0, 6) }));
     if (available === false) { alertDialog('Shows can’t be taught without ffmpeg (SYSTEM › ffmpeg).'); return; }
     const ref = refs[0];
     const found = (results && results[ref]) || { marks: {}, duration: 0 };
@@ -245,7 +247,8 @@ function openTeachEditor(t, redraw, onTaught) {
           const marks = teachMarksOf(t, t.model);
           const task = beginTask(`LEARNING ${t.name.toUpperCase()}…`);
           try {
-            t.result = await call('teachShow', { name: t.name, ref: t.ref, marks, entries: t.refs.map((ref) => ({ ref })) });
+            t.result = await runAsJob({ kind: 'analysis', label: `Learn ${t.name}`, status: `Checking ${plural(t.refs.length, 'file')} against it…` },
+              () => call('teachShow', { name: t.name, ref: t.ref, marks, entries: t.refs.map((ref) => ({ ref })) }));
             onTaught();
           } catch (e) {
             status.textContent = ` ${e.message}`;

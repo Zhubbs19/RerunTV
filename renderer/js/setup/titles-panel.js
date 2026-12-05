@@ -17,6 +17,7 @@ import { beginTask } from './tasks.js';
 import { describeFilled, fileFieldsFromLocal, localMetadataPrefs, localPathOf, readLocalMetadata } from '../library/local-metadata.js';
 import { shareFileFields } from '../library/file-copies.js';
 import { findFades, matchSeriesMarks } from '../library/break-marks.js';
+import { addJob, finishJob, updateJob } from '../library/jobs.js';
 import { fileAtOrder, folderFileOrder, naturalFileOrder, seededFileOrder } from '../playback/order.js';
 
 /**
@@ -835,14 +836,21 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
     if (!window.api || typeof window.api.libraryCall !== 'function') { alertDialog('Act breaks can only be found on the host computer.'); return; }
     bulkFadesBtn.disabled = true;
     const task = beginTask('FINDING ACT BREAKS…');
+    const job = addJob({ kind: 'analysis', label: `Find act breaks in ${files.length} file${files.length === 1 ? '' : 's'}`, status: 'Starting…' });
+    const progress = (verb) => (i, total) => {
+      task.update(`${verb.toUpperCase()} ${i + 1} / ${total}…`);
+      updateJob(job.id, { progress: { current: i + 1, total }, status: `${verb} ${i + 1} of ${total}` });
+    };
     let result;
     try {
-      result = await findFades(S.config, files, { onProgress: (i, total) => task.update(`FINDING ACT BREAKS ${i + 1} / ${total}…`) });
+      result = await findFades(S.config, files, { onProgress: progress('Finding act breaks') });
       // Then the intros and credits, by comparing each selected file with the rest of its series.
       if (!result.unavailable && !(S.config.analysis && S.config.analysis.matchSeries === false)) {
-        result.series = await matchSeriesMarks(S.config, files, { onProgress: (i, total) => task.update(`COMPARING EPISODES ${i + 1} / ${total}…`) });
+        result.series = await matchSeriesMarks(S.config, files, { onProgress: progress('Comparing episodes') });
       }
+      finishJob(job.id, result.unavailable ? { error: 'ffmpeg wasn’t found' } : { status: `Done · ${result.checked} checked, ${result.withFades} with fades` });
     } finally {
+      if (job.state !== 'done') finishJob(job.id, { error: 'Stopped by an error' });
       task.end();
       bulkFadesBtn.disabled = false;
     }

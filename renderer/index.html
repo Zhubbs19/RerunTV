@@ -819,6 +819,14 @@
           <span class="panel-status">Point it at a folder: it works out what everything is, finds what needs tidying, fills the ad pool and suggests channels. Nothing on disk is moved or renamed, and nothing airs until you apply it, in one undo step.</span>
           <div id="library-import-root" class="library-root"></div>
         </div>
+        <div class="panel span-full" id="import-jobs-panel" hidden>
+          <div class="panel-toggle">JOBS</div>
+          <span class="panel-status">Analysis, splits and exports in one list: reading recordings and shows, FIND FADES, background analysis, and the Splicer’s finds, splits and exports. They keep going while you use the rest of RerunTV.</span>
+          <ol id="import-jobs" class="jobs-list" aria-label="Jobs"></ol>
+          <div class="library-actions">
+            <button type="button" id="import-jobs-clear-btn" class="btn btn-quiet">CLEAR FINISHED</button>
+          </div>
+        </div>
         <div class="panel span-full">
           <div class="panel-toggle">IMPORT SETTINGS</div>
           <div class="panel-body setting-rows">
@@ -1072,9 +1080,9 @@
         </div>
 
         <div class="panel span-full splicer-panel" id="splicer-runs-panel" hidden>
-          <div class="panel-toggle">RUNS</div>
-          <span class="panel-status">One runs at a time; the rest wait their turn. They keep going while you use the rest of RerunTV.</span>
-          <ol id="splicer-runs" class="splicer-runs" aria-label="Splicer runs"></ol>
+          <div class="panel-toggle">JOBS</div>
+          <span class="panel-status">Analysis, splits and exports, from here, IMPORT and the background. The Splicer’s run one at a time and the rest wait their turn; all keep going while you use the rest of RerunTV.</span>
+          <ol id="splicer-runs" class="jobs-list" aria-label="Jobs"></ol>
           <div class="library-actions">
             <button type="button" id="splicer-runs-clear-btn" class="btn btn-quiet">CLEAR FINISHED</button>
           </div>

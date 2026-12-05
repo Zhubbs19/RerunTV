@@ -15,7 +15,7 @@
 // COMBINE CLIPS joins clips into one file, in the order listed.
 //
 // The work runs on the host (main/splicer/service.js runs splice.js and
-// combine.js with ffmpeg), one run at a time with the rest queued in RUNS,
+// combine.js with ffmpeg), one run at a time with the rest queued in JOBS,
 // and reports back as `splicer:job` events. Remembered folders, options and
 // presets live in the splicer's own settings file on the host; the only
 // channels.json writes are the ones SEND TO RERUNTV makes, through commands.
@@ -35,6 +35,8 @@ import {
   clipsOf, counts, createModel, episodeNames, keptCuts, planFor, setClipMeta, setKept,
 } from '../library/splice-plan.js';
 import { openMarksEditor } from './marks-editor.js';
+import { mountJobsList } from './jobs-list.js';
+import { addJob } from '../library/jobs.js';
 
 // ---------- What the detectors can be told ----------
 
@@ -407,85 +409,46 @@ function renderOptions() {
   }));
 }
 
-// ---------- RUNS: the queue ----------
+// ---------- Runs: the Splicer's host queue, listed in the one JOBS list ----------
 
 // Status wording for each kind of run.
 const RUN_VERBS = {
   detect: 'Finding cuts', review: 'Making cut pictures', split: 'Splitting', splitPlan: 'Splitting', findRepeats: 'Looking for repeats', combine: 'Combining',
 };
+// Which JOBS kind each run is (library/jobs.js): reading a recording is analysis.
+const RUN_JOB_KINDS = { detect: 'analysis', review: 'analysis', findRepeats: 'analysis', split: 'split', splitPlan: 'split', combine: 'combine' };
 
 /**
- * Words a run's state for the RUNS list.
+ * Lists a run in the JOBS list (library/jobs.js), or brings its entry up to date. Called on each change
+ * to the run, so a run taken off the list (CLEAR FINISHED) isn't put back.
  * @param {object} run A run record from `V.runs`.
- * @returns {string} The run's status line: waiting with its queue place, done, failed, cancelled or its live status.
  */
-function runStatus(run) {
-  if (run.state === 'waiting') return run.ahead ? `Waiting · ${plural(run.ahead, 'run')} ahead` : 'Waiting';
-  if (run.state === 'done') return run.error ? (run.cancelled ? 'Cancelled' : `Failed: ${run.error}`) : 'Done';
-  return run.status || `${RUN_VERBS[run.kind] || 'Working'}…`;
-}
-
-/**
- * Renders the RUNS list: each run's label, status, progress bar, CANCEL or OPEN FOLDER, and its log.
- */
-function renderRuns() {
-  const panel = $('splicer-runs-panel');
-  const list = $('splicer-runs');
-  if (!panel || !list) return;
-  const runs = Array.from(V.runs.values());
-  panel.hidden = !runs.length;
-  list.replaceChildren(...runs.map((run) => {
-    const pct = run.state === 'running' && run.progress && run.progress.total ? Math.round((run.progress.current / run.progress.total) * 100) : null;
-    const bar = h('progress', { className: 'splicer-progress', max: 100, attrs: { 'aria-label': run.label } });
-    if (pct !== null) bar.value = pct;
-    else if (run.state === 'waiting') bar.value = 0;
-    const actions = h('span', { className: 'library-row-actions' });
-    if (run.state !== 'done') actions.appendChild(Button({ label: 'CANCEL', variant: 'danger', disabled: !!run.cancelling, onPress: () => cancelRun(run.jobId) }));
-    if (run.state === 'done' && run.out) actions.appendChild(openFolderButton(run.out, 'OPEN FOLDER'));
-    const row = h('li', { className: `splicer-run-row is-${run.state}${run.error && !run.cancelled ? ' is-failed' : ''}`, dataset: { jobId: run.jobId } },
-      h('div', { className: 'splicer-run-head' },
-        h('span', { className: 'splicer-run-label', text: run.label }),
-        h('span', { className: 'splicer-run-status', text: runStatus(run), attrs: { role: 'status', 'aria-live': 'polite' } }),
-        pct !== null ? h('span', { className: 'splicer-run-pct', text: `${pct}%` }) : null,
-        actions),
-      run.state === 'done' ? null : bar);
-    if (run.lines.length) {
-      const log = h('pre', { className: 'splicer-log', text: run.lines.slice(-200).join('\n') });
-      const details = h('details', { className: 'splicer-disclosure splicer-log-wrap', open: !!run.logOpen }, h('summary', { text: 'DETAILS' }), log);
-      details.addEventListener('toggle', () => { run.logOpen = details.open; if (details.open) log.scrollTop = log.scrollHeight; });
-      row.appendChild(details);
-      if (details.open) requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; });
-    }
-    return row;
-  }));
-}
-
-let renderQueued = false;
-/**
- * Renders the RUNS list on the next animation frame, once however many events arrive before it.
- */
-function renderRunsSoon() {
-  if (renderQueued) return;
-  renderQueued = true;
-  requestAnimationFrame(() => { renderQueued = false; renderRuns(); });
+function syncRun(run) {
+  addJob({
+    id: `splicer-${run.jobId}`, queue: 'splicer', kind: run.jobKind || RUN_JOB_KINDS[run.kind] || 'split', label: run.label,
+    state: run.state, ahead: run.ahead, progress: run.progress, status: run.state === 'running' ? run.status || `${RUN_VERBS[run.kind] || 'Working'}…` : '',
+    lines: run.lines, error: run.error || null, cancelled: !!run.cancelled, out: run.out || null, cancelling: !!run.cancelling,
+    cancel: () => cancelRun(run.jobId),
+  });
 }
 
 /**
  * Queues a host job; resolves with its done event.
  * @param {object} request The job request; `kind` names the job.
- * @param {string} label The run's label in RUNS.
+ * @param {string} label The run's label in JOBS.
+ * @param {?string} [jobKind=null] Its JOBS kind when not the run's own (EXPORT PIECES is an export).
  * @returns {Promise<object>} The job's done event. Rejects when the job fails or is cancelled.
  */
-function startRun(request, label) {
+function startRun(request, label, jobKind = null) {
   return new Promise((resolve, reject) => {
     call('startJob', { ...request, label }).then(({ jobId, ahead }) => {
       const existing = V.runs.get(jobId) || {};
-      const run = { state: 'waiting', progress: null, lines: [], task: null, ...existing, jobId, kind: request.kind, label, resolve, reject };
+      const run = { state: 'waiting', progress: null, lines: [], task: null, ...existing, jobId, kind: request.kind, jobKind, label, resolve, reject };
       if (run.ahead === undefined) run.ahead = ahead;
       V.runs.set(jobId, run);
       // Events can beat startJob's own reply: a run that already finished.
       if (run.doneEvent) settle(run, run.doneEvent);
-      renderRuns();
+      syncRun(run);
     }).catch(reject);
   });
 }
@@ -537,10 +500,10 @@ function onJobEvent(event) {
     run.out = event.result && event.result.out;
     if (run.task) { run.task.end(); run.task = null; }
     // Everyone behind it moves up.
-    V.runs.forEach((other) => { if (other.state === 'waiting' && other.ahead) other.ahead -= 1; });
+    V.runs.forEach((other) => { if (other !== run && other.state === 'waiting' && other.ahead) { other.ahead -= 1; syncRun(other); } });
     settle(run, event);
   }
-  renderRunsSoon();
+  syncRun(run);
 }
 
 /**
@@ -553,7 +516,7 @@ async function cancelRun(jobId) {
   if (!run) return;
   run.cancelling = true;
   if (run.state === 'running') run.status = 'Stopping…';
-  renderRuns();
+  syncRun(run);
   await call('cancelJob', { jobId }).catch(() => {});
 }
 
@@ -847,7 +810,7 @@ async function splitEdited() {
   const out = V.edit.out;
   editorVideo()?.pause();
   V.edit = null;
-  $('splicer-split-results').replaceChildren(note('Splitting — see RUNS.'));
+  $('splicer-split-results').replaceChildren(note('Splitting — see JOBS.'));
   await runAction('split', async () => {
     const { result } = await startRun({ kind: 'splitPlan', plan, out, opts: writeOptions() }, label);
     splitDone(result);
@@ -1131,7 +1094,10 @@ async function refresh() {
     V.ffmpeg = status.ffmpeg;
     // Runs this page didn't start (a reload mid-run) still show up.
     (jobs || []).forEach((job) => {
-      if (!V.runs.has(job.jobId)) V.runs.set(job.jobId, { ...job, lines: [], task: null });
+      if (V.runs.has(job.jobId)) return;
+      const run = { ...job, lines: [], task: null };
+      V.runs.set(job.jobId, run);
+      syncRun(run);
     });
     if (!V.loaded) {
       V.settings = settings || {};
@@ -1152,7 +1118,6 @@ async function refresh() {
   ffmpegNote.classList.toggle('hidden', V.ffmpeg);
   ffmpegNote.textContent = V.ffmpeg ? '' : 'The splicer needs FFmpeg. Turn on FFmpeg Transcode in PLUG-INS, or install FFmpeg from its settings there.';
   ['splicer-detect-btn', 'splicer-review-btn', 'splicer-split-btn', 'splicer-combine-btn'].forEach((id) => { $(id).disabled = !V.ffmpeg; });
-  renderRuns();
 }
 
 /**
@@ -1196,10 +1161,8 @@ function wire() {
   $('splicer-detect-btn').addEventListener('click', () => findCuts(false));
   $('splicer-review-btn').addEventListener('click', () => findCuts(true));
   $('splicer-split-btn').addEventListener('click', splitNow);
-  $('splicer-runs-clear-btn').addEventListener('click', () => {
-    V.runs.forEach((run, id) => { if (run.state === 'done') V.runs.delete(id); });
-    renderRuns();
-  });
+  // The one JOBS list, here as on IMPORT; its CLEAR FINISHED clears it everywhere.
+  mountJobsList({ list: $('splicer-runs'), panel: $('splicer-runs-panel'), clear: $('splicer-runs-clear-btn') });
 
   $('splicer-add-clips-btn').addEventListener('click', async () => {
     const picked = await call('pickFile', { kind: 'videos' }).catch((e) => { showError('combine', e); return null; });
@@ -1240,7 +1203,7 @@ if (typeof document !== 'undefined') wire();
 
 /**
  * Writes a recording's pieces out as files through the Splicer (the IMPORT page's EXPORT PIECES, C13):
- * one queued run, shown in RUNS like any other, saved beside the recording in an "output" folder.
+ * one queued run, listed in JOBS as an export, saved beside the recording in an "output" folder.
  * @param {string} sourcePath The recording.
  * @param {Array<{start: number, end: number, category: string, name?: string}>} clips The pieces to write.
  * @param {string} label The run's label.
@@ -1248,6 +1211,6 @@ if (typeof document !== 'undefined') wire();
  */
 export async function splitRecordingPieces(sourcePath, clips, label) {
   if (!V.available) throw new Error('The Video Splicer works on the computer RerunTV runs on.');
-  const { result } = await startRun({ kind: 'splitPlan', plan: { files: [{ sourcePath, clips }] }, out: null, opts: V.loaded ? writeOptions() : {} }, label);
+  const { result } = await startRun({ kind: 'splitPlan', plan: { files: [{ sourcePath, clips }] }, out: null, opts: V.loaded ? writeOptions() : {} }, label, 'export');
   return result;
 }
