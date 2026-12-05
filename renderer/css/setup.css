@@ -5867,20 +5867,17 @@ html[data-theme][data-theme] #setup-screen .channel-row .btn.fix-btn:hover { col
 /* LIBRARY › REVIEW › MARKS TO CHECK (setup/mark-review.js). */
 .mark-review-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.12)); }
 .mark-review-head { margin-bottom: var(--space-1); }
-.mark-review-time { width: 6em; }
+.mark-review-editor { margin: var(--space-2) 0 var(--space-3) var(--space-4); }
 /* LIBRARY › IMPORT (setup/importer.js). */
 .import-step-head { margin: var(--space-3) 0 var(--space-1); }
 .import-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 2px 0 2px var(--space-3); }
 .show-memory-details { padding: var(--space-1) 0 var(--space-2) var(--space-4); }
 .show-teach { margin: var(--space-2) 0 var(--space-3) var(--space-4); padding: var(--space-2); border-left: 2px solid var(--border, rgba(255, 255, 255, 0.2)); }
-.show-teach-label { min-width: 11em; }
 .import-piece { padding-left: var(--space-5); }
 .import-tick { display: inline-flex; align-items: center; gap: var(--space-1); }
 .format-cut-order { margin: var(--space-1) 0 var(--space-2) var(--space-4); padding: 0; }
 .format-cut-order li { display: flex; align-items: center; gap: var(--space-2); margin: 2px 0; }
 .format-cut-order li > span { min-width: 10em; }
-.mark-review-scrub { flex: 1 1 240px; min-width: 160px; }
-.mark-review-video { width: 320px; max-width: 100%; margin-top: var(--space-2); background: #000; }
 .library-row-actions { justify-content: flex-end; }
 .library-note { margin: 0; }
 /* Tone is a marker, not text colour: the words stay at body contrast in every theme. */

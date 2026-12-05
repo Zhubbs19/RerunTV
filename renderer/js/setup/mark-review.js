@@ -1,20 +1,32 @@
 // setup › LIBRARY › REVIEW › MARKS TO CHECK (docs/design/20 C11): the parts of episodes that content
 // analysis found with too little certainty to use unseen (the box's "Ask me to check marks" setting).
-// Each can be accepted as it is, moved to new times, or rejected; a decision is a hand mark, which the
-// next analysis never replaces. The marks live on the channels' file entries, so this reads S.config,
-// not the library index, and saves through one labelled config patch per decision.
+// Each can be accepted or rejected from its row, or checked in the one marks editor (setup/marks-editor.js,
+// C13.4) with EDIT MARKS: the file's marks on its marks lane, with their source and confidence, to move,
+// drop or restore; saving accepts what was to be checked and left alone. A decision is a hand mark, which
+// the next analysis never replaces. The marks live on the channels' file entries, so this reads S.config,
+// not the library index, and saves through one labelled config patch per decision (one per editor save).
 import { S, commitConfigPatch } from '../core/state.js';
 import { MARK_LABELS, REVIEW_THRESHOLDS } from '../core/content-marks.js';
-import { basename, formatDuration, parseTimecode } from '../core/util.js';
+import { basename, formatDuration, plural } from '../core/util.js';
 import { Button, EmptyState } from '../ui/button.js';
 import { h } from '../ui/kit-core.js';
 import { fileCopies, shareFileFields } from '../library/file-copies.js';
-import { marksForReview, reviewFields } from '../library/break-marks.js';
+import { marksForReview, reviewDecisions, reviewFields, reviewModel } from '../library/break-marks.js';
 import { localPathOf } from '../library/local-metadata.js';
+import { openMarksEditor } from './marks-editor.js';
 
 // How many rows are drawn at once; the rest wait for the ones above to be decided.
 const MAX_ROWS = 60;
-let previewKey = null;
+// The file open in the marks editor: `{ path, model, host, editor }` (all outlive a redraw).
+let editing = null;
+
+/**
+ * Closes the marks editor (its player stops; a detached video would keep playing).
+ */
+function closeEditor() {
+  editing?.editor?.video()?.pause();
+  editing = null;
+}
 
 /**
  * The confidence below which marks are listed, from the box's setting.
@@ -26,92 +38,93 @@ function threshold() {
 }
 
 /**
- * Saves one decision on every copy of the file.
- * @param {object} row A marksForReview row.
+ * Applies one decision on every copy of the file (no commit).
+ * @param {object} file The file's entry.
+ * @param {string} kind The mark's kind.
  * @param {'accept'|'move'|'reject'} decision What was decided.
  * @param {object} [times] `{ startS, endS }` for a move.
- * @returns {boolean} True when it was saved.
+ * @returns {boolean} True when it applied.
  */
-function decide(row, decision, times) {
-  const fields = reviewFields(row.file, row.kind, decision, times);
+function apply(file, kind, decision, times) {
+  const fields = reviewFields(file, kind, decision, times);
   if (!fields) return false;
   // Each copy's own marks, so a copy decided separately keeps its other decisions.
-  fileCopies(S.config, row.file.path).forEach((copy) => shareFileFields(S.config, copy, reviewFields(copy, row.kind, decision, times) || fields));
-  const verb = { accept: 'Accept', move: 'Move', reject: 'Reject' }[decision];
+  fileCopies(S.config, file.path).forEach((copy) => shareFileFields(S.config, copy, reviewFields(copy, kind, decision, times) || fields));
+  return true;
+}
+
+/**
+ * Saves one decision from a row.
+ * @param {object} row A marksForReview row.
+ * @param {'accept'|'reject'} decision What was decided.
+ * @returns {boolean} True when it was saved.
+ */
+function decide(row, decision) {
+  if (!apply(row.file, row.kind, decision)) return false;
+  const verb = { accept: 'Accept', reject: 'Reject' }[decision];
   commitConfigPatch(`${verb} ${MARK_LABELS[row.kind].toLowerCase()} of ${basename(row.file.path)}`, { delay: 0 });
   return true;
 }
 
 /**
- * A small player over the mark, with a scrub bar from half a minute before it to half a minute after,
- * and buttons that take the start or end time from where the bar is.
- * @param {object} row A marksForReview row.
- * @param {HTMLInputElement} startEl The row's start time field.
- * @param {HTMLInputElement} endEl The row's end time field.
- * @returns {HTMLElement} The preview.
+ * Saves what the marks editor says about a file: every decision, as one undo step.
+ * @param {object} file The file's entry.
+ * @param {object} model The edited model.
+ * @returns {number} How many marks were decided.
  */
-function preview(row, startEl, endEl) {
-  const from = Math.max(0, row.mark.startS - 30);
-  const to = row.mark.endS + 30;
-  const video = h('video', { className: 'mark-review-video', attrs: { preload: 'metadata' } });
-  const bar = h('input', { className: 'mark-review-scrub', attrs: { type: 'range', min: String(from), max: String(to), step: '0.5', value: String(row.mark.startS), 'aria-label': 'Scrub' } });
-  const at = h('span', { className: 'library-reason', text: formatDuration(row.mark.startS) });
-  const seek = (t) => { at.textContent = formatDuration(t); if (video.readyState) video.currentTime = t; };
-  bar.addEventListener('input', () => seek(Number(bar.value)));
-  video.addEventListener('loadedmetadata', () => { video.currentTime = Number(bar.value); });
-  video.addEventListener('timeupdate', () => {
-    if (video.paused) return;
-    bar.value = String(video.currentTime);
-    at.textContent = formatDuration(video.currentTime);
-    if (video.currentTime >= to) video.pause();
-  });
-  const path = localPathOf(row.file.path);
-  if (path && window.api && typeof window.api.toFileUrl === 'function') {
-    window.api.toFileUrl(path).then((url) => { video.src = url; }).catch(() => {});
-  }
-  return h('div', { className: 'mark-review-preview' },
-    video,
-    h('div', { className: 'library-actions' },
-      bar, at,
-      Button({ label: 'PLAY', onPress: () => { if (video.paused) video.play().catch(() => {}); else video.pause(); } }),
-      Button({ label: 'START HERE', onPress: () => { startEl.value = formatDuration(Number(bar.value)); } }),
-      Button({ label: 'END HERE', onPress: () => { endEl.value = formatDuration(Number(bar.value)); } })));
+export function saveEditedMarks(file, model) {
+  const done = reviewDecisions(file, model, threshold()).filter((d) => apply(file, d.kind, d.decision, d.times));
+  if (done.length) commitConfigPatch(`Check ${plural(done.length, 'mark')} of ${basename(file.path)}`, { delay: 0 });
+  return done.length;
 }
 
 /**
- * One mark's row: what it is, where, how sure, and the three decisions.
+ * The marks editor on one file, with SAVE MARKS and CANCEL.
+ * @param {object} file The file's entry.
+ * @returns {HTMLElement} The editor's host.
+ */
+function editorFor(file) {
+  // A redraw of the page (a library refresh, an ACCEPT on another row) moves the same editor, so its
+  // player and selection carry on.
+  if (editing.host) { editing.editor.render(); return editing.host; }
+  const host = h('div', { className: 'mark-review-editor' });
+  editing.host = host;
+  if (!editing.model) editing.model = reviewModel(file, localPathOf(file.path) || file.path);
+  editing.editor = openMarksEditor(host, editing.model, {
+    idPrefix: 'mark-review',
+    toUrl: (p) => (window.api && typeof window.api.toFileUrl === 'function' ? window.api.toFileUrl(p) : ''),
+    markKinds: [],
+    piecesList: false,
+    saveLabel: 'SAVE MARKS',
+    summary: () => `${file.title || basename(file.path)}: move a mark to where it really starts and ends, DROP one that is wrong, RESTORE one rejected before. SAVE MARKS accepts the marks to check that you leave as they are.`,
+    onSave: (m) => { saveEditedMarks(file, m); closeEditor(); renderMarkReview(); },
+    onCancel: () => { closeEditor(); renderMarkReview(); },
+  });
+  return host;
+}
+
+/**
+ * One mark's row: what it is, where, how sure, and the decisions.
  * @param {object} row A marksForReview row.
  * @returns {HTMLElement} The row.
  */
 function renderRow(row) {
-  const key = `${row.file.path}\n${row.kind}`;
-  const start = h('input', { className: 'title-row-input mark-review-time', attrs: { type: 'text', value: formatDuration(row.mark.startS), 'aria-label': 'Start' } });
-  const end = h('input', { className: 'title-row-input mark-review-time', attrs: { type: 'text', value: formatDuration(row.mark.endS), 'aria-label': 'End' } });
-  const status = h('span', { className: 'library-reason' });
   const title = row.file.title || basename(row.file.path);
   const confidence = Math.round((Number(row.mark.confidence) || 0) * 100);
-  const where = `CH ${row.channels.join(', ')} · found by ${row.mark.source === 'series' ? 'comparing the series' : row.mark.source} · ${confidence}% sure`;
-  const item = h('div', { className: 'mark-review-row', attrs: { 'data-mark-kind': row.kind, 'data-nav-zone': 'mark-review' } },
+  const where = `CH ${row.channels.join(', ')} · ${formatDuration(row.mark.startS)}–${formatDuration(row.mark.endS)} · found by ${row.mark.source === 'series' ? 'comparing the series' : row.mark.source} · ${confidence}% sure`;
+  return h('div', { className: 'mark-review-row', attrs: { 'data-mark-kind': row.kind, 'data-nav-zone': 'mark-review' } },
     h('div', { className: 'mark-review-head' },
       h('strong', { text: `${MARK_LABELS[row.kind]} · ${title}` }),
       h('span', { className: 'library-reason', text: ` ${where}` })),
     h('div', { className: 'library-actions' },
-      start, h('span', { text: ' to ' }), end,
-      Button({ label: 'PREVIEW', onPress: () => { previewKey = previewKey === key ? null : key; renderMarkReview(); } }),
+      Button({ label: 'EDIT MARKS', onPress: () => {
+        const same = editing && editing.path === row.file.path;
+        closeEditor();
+        if (!same) editing = { path: row.file.path, model: null, host: null, editor: null };
+        renderMarkReview();
+      } }),
       Button({ label: 'ACCEPT', onPress: () => { if (decide(row, 'accept')) renderMarkReview(); } }),
-      Button({
-        label: 'MOVE',
-        onPress: () => {
-          const startS = parseTimecode(start.value);
-          const endS = parseTimecode(end.value);
-          if (startS == null || endS == null || !decide(row, 'move', { startS, endS })) { status.textContent = ' Type a start before the end, like 1:05.'; return; }
-          renderMarkReview();
-        },
-      }),
-      Button({ label: 'REJECT', onPress: () => { if (decide(row, 'reject')) renderMarkReview(); } }),
-      status));
-  if (previewKey === key) item.appendChild(preview(row, start, end));
-  return item;
+      Button({ label: 'REJECT', onPress: () => { if (decide(row, 'reject')) renderMarkReview(); } })));
 }
 
 /**
@@ -123,14 +136,22 @@ export function renderMarkReview() {
   root.replaceChildren();
   const below = threshold();
   if (!(below > 0)) {
+    closeEditor();
     root.appendChild(EmptyState({ message: 'BREAKS › AD BREAKS › Ask me to check marks is set to never.' }));
     return;
   }
   const rows = marksForReview(S.config, below);
   if (!rows.length) {
+    closeEditor();
     root.appendChild(EmptyState({ message: 'Nothing to check. Marks appear here after FIND FADES or FIND ACT BREAKS finds a part it isn’t sure of.' }));
     return;
   }
   root.appendChild(h('p', { className: 'panel-status library-note', text: `${rows.length} mark${rows.length === 1 ? '' : 's'} to check.`, attrs: { role: 'status' } }));
-  rows.slice(0, MAX_ROWS).forEach((row) => root.appendChild(renderRow(row)));
+  let drawn = false;
+  rows.slice(0, MAX_ROWS).forEach((row) => {
+    root.appendChild(renderRow(row));
+    // The editor goes under the first row of the file it is open on.
+    if (editing && !drawn && editing.path === row.file.path) { root.appendChild(editorFor(row.file)); drawn = true; }
+  });
+  if (editing && !drawn) closeEditor();
 }

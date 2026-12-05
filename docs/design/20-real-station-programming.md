@@ -939,15 +939,23 @@ and station memory, and nothing has to be cut into files unless you want files.
   (`header`, `toolExtras`, `middle`, `pieceExtra`, `actions`, `idPrefix`, `clipOptions`, `marks: false`) carry the
   Splicer's own parts: the recording picker, USE THIS FRAME AS THE LOGO, the cut pictures, the naming row, the
   REPEAT OF chips and the FIND REPEATS / DON'T SAVE REPEATS / SPLIT THESE CLIPS row. A clip's "Goes to" folder is
-  now the editor's finer type (a station ID or promo still splits into its folder). Teaching and REVIEW don't
-  use it yet.
+  now the editor's finer type (a station ID or promo still splits into its folder).
+
+  **Teaching a show** (IMPORT's TEACH) opens the sample file in it: the title sequence and credits matching
+  found sit on the marks lane (source and confidence in the tooltip), ADD A MARK HERE offers just those two,
+  and a second story is a split (`teachModel` / `teachMarksOf`, setup/show-memory-ui.js); SAVE WHAT IT LEARNED
+  sends what the lane says. **REVIEW › MARKS TO CHECK** keeps ACCEPT and REJECT on each row, and EDIT MARKS
+  opens the file's marks in the editor (`reviewModel`, library/break-marks.js; a rejected mark shows dropped).
+  SAVE MARKS turns the edits into the same decisions (`reviewDecisions`: dropped is rejected, moved or restored
+  is moved, a mark to check left alone is accepted) as one undo step. Both keep their editor across a redraw
+  of the page, so a library refresh doesn't stop the player or lose the selection. The editor gained
+  `markKinds` and `piecesList` options for this.
 - **Export** (C13.6): EXPORT PIECES writes the kept pieces through the Splicer (`splitRecordingPieces`, one
   `splitPlan` run shown in its RUNS), into episodes / commercials / bumpers folders beside the tape.
 - **Engine:** a pool entry's file can have `inS` / `outS`. The break player starts at the in point and
   stops at the out point (checked live: a 15 s ad inside the tape played from 633.2 s and stopped at
   648.3 s).
 - **Not yet:**
-  - teaching and REVIEW moving onto the marks editor (C13.4; IMPORT and the Splicer page use it);
   - station memory's logo pictures and promos for which show (bumpers by sound only for now);
   - a JOBS list shared with the Splicer (export shows in the Splicer's RUNS);
   - moving LIBRARY › SPLICER under IMPORT;

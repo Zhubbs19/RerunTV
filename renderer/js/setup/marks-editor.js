@@ -41,6 +41,8 @@ function timeText(t) {
  * @param {string} [opts.idPrefix='marks'] Prefix of the player's, note's and buttons' ids (`<prefix>-edit-video`…).
  * @param {object} [opts.clipOptions] splice-plan.js `clipsOf` options (gap trimming, folder lengths).
  * @param {boolean} [opts.marks=true] Show the marks lane and ADD A MARK HERE.
+ * @param {Array<string>} [opts.markKinds] The kinds ADD A MARK HERE offers (all of MARK_KINDS by default; empty hides it).
+ * @param {boolean} [opts.piecesList=true] Show the pieces list (a file with one piece, as teaching, needs none).
  * @param {Function} [opts.summary] `(clips) => string`, the line above the player.
  * @param {Function} [opts.header] `() => ?Node`, drawn first.
  * @param {Function} [opts.toolExtras] `() => Array<Node>`, buttons after SPLIT HERE.
@@ -53,7 +55,7 @@ function timeText(t) {
 export function openMarksEditor(container, model, opts) {
   const {
     onSave = () => {}, onCancel = () => {}, toUrl = null, saveLabel = 'SAVE PIECES', idPrefix = 'marks', clipOptions = {},
-    marks: withMarks = true, summary = null, header = null, toolExtras = null, middle = null, pieceExtra = null, actions = null,
+    marks: withMarks = true, markKinds = MARK_KINDS, piecesList = true, summary = null, header = null, toolExtras = null, middle = null, pieceExtra = null, actions = null,
   } = opts;
   const state = { selected: null, note: '', addKind: 'intro' };
   let video = null;
@@ -178,9 +180,11 @@ export function openMarksEditor(container, model, opts) {
    * @returns {HTMLElement} The toolbar.
    */
   function toolbar() {
-    const kind = withMarks ? h('select', { attrs: { 'aria-label': 'Kind of mark to add' } }) : null;
+    const addable = withMarks ? markKinds.filter((k) => MARK_KINDS.includes(k)) : [];
+    if (addable.length && !addable.includes(state.addKind)) state.addKind = addable[0];
+    const kind = addable.length ? h('select', { attrs: { 'aria-label': 'Kind of mark to add' } }) : null;
     if (kind) {
-      MARK_KINDS.forEach((k) => kind.appendChild(new Option(MARK_NAMES[k], k)));
+      addable.forEach((k) => kind.appendChild(new Option(MARK_NAMES[k], k)));
       kind.value = state.addKind;
       kind.addEventListener('change', () => { state.addKind = kind.value; });
     }
@@ -192,7 +196,7 @@ export function openMarksEditor(container, model, opts) {
         render({ focus: true });
       } }),
       ...(toolExtras ? toolExtras().filter(Boolean) : []));
-    if (withMarks) {
+    if (kind) {
       bar.append(kind, Button({ label: 'ADD A MARK HERE', variant: 'quiet', onPress: () => {
         const stretch = state.addKind !== 'actBreak' && state.addKind !== 'tag';
         const start = now();
@@ -271,7 +275,7 @@ export function openMarksEditor(container, model, opts) {
     const line = summary ? summary(clips)
       : `${model.sourceFile}: ${plural(clips.length, 'piece')}, ${plural(kept, 'cut')}, ${plural(live, 'mark')}. Arrow keys move a selected cut or mark (Shift for a second); Delete drops or restores it.`;
     const actionRow = actions ? actions(clips) : [
-      live ? Chip({ text: plural(live, 'MARK'), tone: 'accent' }) : null,
+      live ? Chip({ text: plural(live, 'mark').toUpperCase(), tone: 'accent' }) : null,
       Button({ label: 'CANCEL', variant: 'quiet', onPress: () => { video?.pause(); onCancel(); } }),
       Button({ label: saveLabel, variant: 'primary', onPress: () => { video?.pause(); onSave(model); } })];
     container.replaceChildren(
@@ -282,7 +286,7 @@ export function openMarksEditor(container, model, opts) {
         toolbar(),
         h('p', { id: `${idPrefix}-edit-note`, className: 'panel-status', text: state.note, attrs: { role: 'status', 'aria-live': 'polite' } }),
         ...(middle ? middle(clips) : []),
-        piecesTable(clips),
+        piecesList ? piecesTable(clips) : null,
         h('div', { className: 'library-actions marks-actions' }, ...actionRow.filter(Boolean)),
       ].filter(Boolean)));
     const sel = state.selected;

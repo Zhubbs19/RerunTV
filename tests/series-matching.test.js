@@ -217,6 +217,37 @@ test('REVIEW lists uncertain marks once per file, and accept, move and reject be
   assert.deepEqual([moved.contentMarks.tag.startS, moved.contentMarks.tag.endS], [1150, 1230], 'the tag follows the credits');
 });
 
+test('REVIEW in the marks editor: its marks become its marks lane, and edits become decisions', async () => {
+  const marks = await fx.load('library/break-marks.js');
+  const plan = await fx.load('library/splice-plan.js');
+  const file = {
+    path: 'show/e1.mp4', duration: 1320,
+    contentMarks: {
+      intro: { startS: 30, endS: 60, source: 'series', confidence: 0.45 },
+      credits: { startS: 1240, endS: 1300, source: 'series', confidence: 0.95 },
+      postCredits: { startS: 1300, endS: 1315, source: 'series', confidence: 0.4 },
+      cards: { startS: 1315, endS: 1320, source: 'hand', confidence: 1, rejected: true },
+    },
+  };
+  const model = marks.reviewModel(file, 'C:/show/e1.mp4');
+  const lane = plan.marksOf(model, { withDropped: true });
+  assert.deepEqual(lane.map((m) => [m.kind, m.source, m.confidence, m.dropped]),
+    [['intro', 'series', 0.45, false], ['credits', 'series', 0.95, false], ['postCredits', 'series', 0.4, false], ['cards', 'hand', 1, true]]);
+  assert.equal(plan.clipsOf(model).length, 1, 'the file is one piece');
+  assert.deepEqual(marks.reviewDecisions(file, model, 0.5), [{ kind: 'intro', decision: 'accept' }, { kind: 'postCredits', decision: 'accept' }], 'untouched marks to check are accepted');
+  const id = (kind) => lane.find((m) => m.kind === kind).id;
+  plan.moveMark(model, id('intro'), -2);
+  plan.setMarkDropped(model, id('postCredits'), true);
+  plan.setMarkDropped(model, id('cards'), false);
+  plan.moveMark(model, id('credits'), 5, 'start');
+  assert.deepEqual(marks.reviewDecisions(file, model, 0.5), [
+    { kind: 'intro', decision: 'move', times: { startS: 28, endS: 58 } },
+    { kind: 'credits', decision: 'move', times: { startS: 1245, endS: 1300 } },
+    { kind: 'postCredits', decision: 'reject' },
+    { kind: 'cards', decision: 'move', times: { startS: 1315, endS: 1320 } },
+  ]);
+});
+
 // ---------- The format's cut settings ----------
 
 async function fitted(programFit = {}) {

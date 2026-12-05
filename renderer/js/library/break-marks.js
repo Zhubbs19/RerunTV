@@ -16,6 +16,7 @@ import { creditsSettingsFor, fitConfigFor } from '../core/fit.js';
 import { localPathOf } from './local-metadata.js';
 import { shareFileFields } from './file-copies.js';
 import { MARK_KINDS, MARK_SOURCES, findTag, isLiveMark, marksToCheck, mergeMarks, sourceRank } from '../core/content-marks.js';
+import { addMark, modelFromPieces } from './splice-plan.js';
 
 /** Whether a channel's current cadence puts breaks inside shows, not only between them. */
 export function hasMidShowBreaks(ch, atMs) {
@@ -414,4 +415,59 @@ export function reviewFields(file, kind, decision, times = {}) {
     if (tag) contentMarks.tag = tag; else delete contentMarks.tag;
   }
   return out;
+}
+
+/**
+ * REVIEW's marks editor model for one file (docs/design/20 C13.4): the file as one piece, its saved marks
+ * on the marks lane with their source and confidence, a rejected one dropped (restoring it takes it back).
+ * `reviewKinds` maps each mark's id to its kind, for reviewDecisions.
+ * @param {object} file The file's entry.
+ * @param {string} sourcePath The local path the player loads.
+ * @returns {object} A splice-plan.js model with `reviewKinds`.
+ */
+export function reviewModel(file, sourcePath) {
+  const saved = (file && file.contentMarks) || {};
+  const found = MARK_KINDS.map((kind) => [kind, saved[kind]])
+    .filter(([, m]) => m && Number.isFinite(Number(m.startS)) && Number.isFinite(Number(m.endS)));
+  const duration = Number(file && file.duration) > 0 ? Number(file.duration) : Math.max(60, ...found.map(([, m]) => Number(m.endS))) + 60;
+  const model = modelFromPieces({ sourcePath, duration, pieces: [{ startS: 0, endS: duration, type: 'episode' }] });
+  model.reviewKinds = {};
+  found.forEach(([kind, m]) => {
+    const start = Number(m.startS);
+    const end = Number(m.endS);
+    const mark = addMark(model, { kind, startS: start, endS: end > start ? end : null, source: m.source || 'black', confidence: m.rejected ? 1 : m.confidence });
+    if (!mark) return;
+    if (m.rejected) mark.dropped = true;
+    model.reviewKinds[mark.id] = kind;
+  });
+  return model;
+}
+
+/**
+ * The REVIEW decisions an edited reviewModel stands for: a dropped (or removed) mark is rejected, a moved
+ * or restored one moved to where it is now, and one that was to be checked and wasn't touched accepted.
+ * A confident mark left alone gets no decision.
+ * @param {object} file The file's entry.
+ * @param {object} model The edited model.
+ * @param {number} below The confidence below which a mark is checked (REVIEW_THRESHOLDS).
+ * @returns {Array<{kind: string, decision: string, times?: object}>} What reviewFields applies, in kind order.
+ */
+export function reviewDecisions(file, model, below) {
+  const saved = (file && file.contentMarks) || {};
+  const toCheck = new Set(marksToCheck(saved, below));
+  const out = [];
+  Object.entries(model.reviewKinds || {}).forEach(([id, kind]) => {
+    const was = saved[kind];
+    if (!was) return;
+    const mark = (model.marks || []).find((m) => m.id === id);
+    if (!mark || mark.dropped) {
+      if (!was.rejected) out.push({ kind, decision: 'reject' });
+      return;
+    }
+    const span = Number(was.endS) - Number(was.startS);
+    const times = { startS: mark.startS, endS: mark.endS != null ? mark.endS : mark.startS + span };
+    if (mark.moved || was.rejected) out.push({ kind, decision: 'move', times });
+    else if (toCheck.has(kind)) out.push({ kind, decision: 'accept' });
+  });
+  return out.sort((a, b) => MARK_KINDS.indexOf(a.kind) - MARK_KINDS.indexOf(b.kind));
 }
