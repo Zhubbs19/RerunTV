@@ -440,6 +440,8 @@ export function importCommands(plan, { makeChannel, config, atMs, addedAt = null
     channel.files = suggestion.files.map((f) => ({ ...f }));
     channel.anchor = atMs;
     if (suggestion.kind === 'music' || suggestion.kind === 'movie') channel.adsEnabled = suggestion.kind === 'movie';
+    // Stories paired at random (import-story-pairing): the channel plays its parts shuffled.
+    if (suggestion.playOrder) channel.playOrder = suggestion.playOrder;
     commands.push({ type: 'channel.insert', channel });
   });
   (plan.ads || []).forEach((entry) => commands.push({ type: 'item.insert', collection: 'pool', item: entry }));

@@ -771,12 +771,37 @@ append-only migration). It's built from what was confirmed at import and grows w
   - **Checks:** synthetic, and live on generated clips: each split within a second, six parts from
     three files, and playback seeks inside the file. The real two-story series in the user's library
     shares no sound between episodes (its theme was cut in those copies), so it couldn't be used.
+- **Show memory, the rest (2026-12-04):**
+  - **Picture signature:** the title sequence's frames (9x8 grey difference hashes, one a second) from
+    the best-matched episode, learned with the show. A file the sound doesn't place has its first ten
+    minutes read at two frames a second, and is known by its picture when half the signature's
+    detailed frames have a close match (`how: 'picture'`). On a real series: 0.94 for the same show,
+    0.03 or less for another.
+  - **Corrections, kept and winning:**
+    - NOT THIS SHOW on a recognised file stores the file's 30 s print, so it and any renamed copy are
+      never offered for that show again.
+    - Renaming a series in IMPORT's step 3 stores "call it this", so the next import maps the old name
+      to it (`showRenames`).
+    - An exported profile carries the renames, never the refused files.
+  - **Teaching a show:** TEACH on a series group compares a few of its files and opens one with its
+    marks (title sequence, credits, a second story) to confirm or move with a player and a scrub bar.
+    SAVE WHAT IT LEARNED:
+    - takes the signatures and picture from the confirmed stretches (`teach`);
+    - checks the show's other files against it, listing the ones that don't fit, with the reason (no
+      title sequence or credits music, no second story, length unlike the rest);
+    - adds the rest as known episodes.
+
+    What was taught wins over later automatic learning.
+  - **The show's page:** DETAILS lists everything it remembers, with FORGET by part (sound and
+    picture, episodes, marks, folders, corrections) as well as the whole show.
+  - **Pairing stories** (`import-story-pairing`): as released, or at random, where a new channel of
+    split files plays its stories shuffled with a new pairing each day (play order 'shuffle').
+  - **Fixed:** a profile grown again stored a file learned without its season and number twice.
 - **Not yet:**
-  - picture signatures and title-card hashes;
-  - pairing stories in order or at random (a format feature);
+  - a title-card picture hash per story;
   - OCR;
-  - the "teach a show" timeline;
-  - corrections.
+  - "pair in order" for stories released out of order;
+  - the per-slot pairing of a format (pairing is per channel).
 
 **Settings for show memory**
 

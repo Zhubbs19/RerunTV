@@ -18,7 +18,7 @@ const identity = require('./identity');
 const { planMigration, finalizeMigration } = require('./migrate');
 const { createLocalMetadataReader } = require('./local-metadata');
 const { createBreakDetectService } = require('../media/breakdetect');
-const { createFingerprintService } = require('../media/fingerprint');
+const { createFingerprintService, packCodes, runFrameHashes } = require('../media/fingerprint');
 const showMemory = require('./show-memory');
 const { cacheTable } = require('../util/db');
 
@@ -118,6 +118,7 @@ async function walkLocalAsync(root, extensions, maxFiles) {
  * @param {?object} [opts.breakDetector=null] Break detection service override (tests).
  * @param {?object} [opts.fingerprinter=null] Fingerprint service override (tests).
  * @param {?Function} [opts.fork=null] Electron's `utilityProcess.fork`, for matching a series in its own process.
+ * @param {?Function} [opts.frameHasher=null] Frame hashes of a stretch of a file (tests); default runFrameHashes.
  * @returns {object} `{ call, api, store, REMOTE_METHODS }`.
  */
 function createLibraryService({
@@ -132,12 +133,18 @@ function createLibraryService({
   breakDetector = null,
   fingerprinter = null,
   fork = null,
+  frameHasher = null,
 }) {
   const store = createLibraryStore({ dir, dbDir, now });
   const localMetadata = metadataReader || createLocalMetadataReader({ dir, getFfmpegPath, now });
   const breakDetect = breakDetector || createBreakDetectService({ dir, getFfmpegPath, now });
   // Audio fingerprints for matching a series' episodes (docs/design/20 C11), cached in rerun.db.
   const prints = fingerprinter || createFingerprintService({ cache: cacheTable(dbDir, 'fingerprint', { maxEntries: 20000 }), getFfmpegPath, fork });
+  // Frame hashes for show memory's picture signature (main/media/fingerprint.js runFrameHashes).
+  const hashFrames = frameHasher || ((ref, startS, durS, fps = 1) => {
+    const ffmpegPath = getFfmpegPath();
+    return ffmpegPath ? runFrameHashes(ffmpegPath, ref, startS, durS, fps) : Promise.resolve(null);
+  });
   const scanLogPath = path.join(dir, 'last-scan.json');
   const isLocalVideo = (ref) => typeof ref === 'string' && path.isAbsolute(ref) && !ref.startsWith('mediasource:')
     && videoExtensions.has(path.extname(ref).toLowerCase());
@@ -489,7 +496,16 @@ function createLibraryService({
         if (!episodes.length) continue;
         const id = showMemory.profileIdOf(name);
         const previous = (store.load().shows || {})[id] || null;
-        const profile = showMemory.buildProfile({ name, episodes, previous, now: now() });
+        let profile = showMemory.buildProfile({ name, episodes, previous, now: now() });
+        // The title sequence's picture, from the episode whose intro was found most surely.
+        if (!profile.picture) {
+          const best = episodes.filter((ep) => ep.marks && ep.marks.intro).sort((a, b) => (b.marks.intro.confidence || 0) - (a.marks.intro.confidence || 0))[0];
+          if (best) {
+            // eslint-disable-next-line no-await-in-loop -- one read at a time
+            const frames = await hashFrames(best.ref, best.marks.intro.startS, Math.min(90, best.marks.intro.endS - best.marks.intro.startS));
+            if (frames && frames.length) profile = { ...profile, picture: { intro: frames } };
+          }
+        }
         store.upsertShow(profile);
         learned.push(showMemory.summarize(profile));
       }
@@ -510,7 +526,15 @@ function createLibraryService({
         await prints.fingerprint(ref);
         // eslint-disable-next-line no-await-in-loop -- read from the cache, in order
         const fp = await prints.codesOf(ref);
-        results[ref] = showMemory.recognize(profiles, { ref, codes: fp ? fp.codes : null, duration: fp ? fp.duration : 0 });
+        let hit = showMemory.recognize(profiles, { ref, codes: fp ? fp.codes : null, duration: fp ? fp.duration : 0 });
+        // Nothing by sound (or only its folder): look for a title sequence in its first ten minutes' picture.
+        if ((!hit || hit.how === 'folder') && profiles.some((p) => p.picture && p.picture.intro && p.picture.intro.length)) {
+          // eslint-disable-next-line no-await-in-loop -- one read at a time
+          // Two a second, so each of the signature's frames has one close to it in time.
+          const frames = await hashFrames(ref, 0, 600, 2);
+          if (frames && frames.length) hit = showMemory.recognize(profiles, { ref, codes: fp ? fp.codes : null, duration: fp ? fp.duration : 0, frames }) || hit;
+        }
+        results[ref] = hit;
         // eslint-disable-next-line no-await-in-loop -- let other calls through between files
         await new Promise((r) => setImmediate(r));
       }
@@ -532,6 +556,108 @@ function createLibraryService({
         results[ref] = story ? { atS: story.atS, confidence: story.confidence } : null;
       });
       return { available: true, results };
+    },
+
+    // Everything one show remembers, for its page (no signatures).
+    getShow({ id }) {
+      const profile = (store.load().shows || {})[id];
+      if (!profile) throw new Error('That show is not remembered.');
+      return showMemory.details(profile);
+    },
+
+    // The names somebody mapped to a show ("call it this"), for the importer.
+    showRenames() {
+      return showMemory.renamesOf(Object.values(store.load().shows || {}));
+    },
+
+    // Keeps a correction on a show (C12.1): { kind: 'not', ref } refuses a file (by its sound, so a
+    // renamed copy is refused too), { kind: 'name', from } maps a name to the show. Host-only.
+    async correctShow({ id = null, name = null, kind, ref = null, from = null }) {
+      let profile = (store.load().shows || {})[id || showMemory.profileIdOf(name)];
+      if (!profile) throw new Error('That show is not remembered.');
+      if (kind === 'name') {
+        if (!from || typeof from !== 'string') throw new Error('A name is required.');
+        profile = showMemory.addCorrection(profile, { kind: 'name', from }, now());
+      } else if (kind === 'not') {
+        if (!isLocalVideo(ref)) throw new Error('A local video file is required.');
+        await prints.fingerprint(ref);
+        const fp = await prints.codesOf(ref);
+        let print = null;
+        if (fp) {
+          const at = Math.round(fp.duration * 0.4 * 10);
+          const slice = fp.codes.slice(at, at + 300);
+          if (slice.length) print = packCodes(slice);
+        }
+        profile = showMemory.addCorrection(profile, { kind: 'not', file: path.basename(ref), durationS: fp ? fp.duration : 0, print }, now());
+      } else {
+        throw new Error('Unknown correction.');
+      }
+      store.upsertShow(profile);
+      store.save();
+      return showMemory.summarize(profile);
+    },
+
+    // What comparing a few episodes of a show finds, to start teaching it: the marks of each file.
+    // Host-only: it reads files.
+    async sampleShow({ refs }) {
+      if (!Array.isArray(refs)) throw new Error('A list of files is required.');
+      if (!prints.available()) return { available: false, results: {} };
+      const list = refs.filter(isLocalVideo).slice(0, 8);
+      // eslint-disable-next-line no-await-in-loop -- one decode at a time
+      for (const ref of list) await prints.fingerprint(ref);
+      const matched = list.length >= 2 ? await prints.matchSeries(list.map((ref) => ({ ref }))) : { results: {} };
+      const results = {};
+      for (const ref of list) {
+        // eslint-disable-next-line no-await-in-loop -- read from the cache, in order
+        const fp = await prints.codesOf(ref);
+        const hit = matched.results[ref];
+        results[ref] = { duration: fp ? fp.duration : 0, marks: hit ? hit.marks : {} };
+      }
+      return { available: true, results };
+    },
+
+    // Teaches a show from one episode somebody checked (C12.1): learns the show from its episodes if it
+    // isn't remembered, takes the signatures from the confirmed stretches of `ref`, then lists the
+    // other files that don't match the pattern, with the reason. Host-only: it reads files.
+    async teachShow({ name, ref, marks, entries = [] }) {
+      const showName = String(name || '').trim();
+      if (!showName || !isLocalVideo(ref)) throw new Error('A show name and one of its files are required.');
+      if (!prints.available()) return { available: false };
+      const id = showMemory.profileIdOf(showName);
+      // Learned from the confirmed file alone first; the others join only if they match it (below).
+      if (!(store.load().shows || {})[id]) await api.learnShows({ shows: [{ name: showName, entries: [{ ref }] }] });
+      const profile = (store.load().shows || {})[id] || showMemory.buildProfile({ name: showName, episodes: [], now: now() });
+      await prints.fingerprint(ref);
+      const fp = await prints.codesOf(ref);
+      if (!fp) throw new Error('That file has no sound to learn from.');
+      const m = marks || {};
+      const frames = m.intro && m.intro.endS > m.intro.startS ? await hashFrames(ref, m.intro.startS, Math.min(90, m.intro.endS - m.intro.startS)) : null;
+      const taught = showMemory.teach(profile, { ref, codes: fp.codes, duration: fp.duration, marks: m, frames }, now());
+      store.upsertShow(taught);
+      store.save();
+      // The rest of the show's files, against what was confirmed: the ones that don't match, and why.
+      const mismatches = [];
+      const matching = [];
+      for (const e of entries.filter((x) => x && x.ref && x.ref !== ref && isLocalVideo(x.ref)).slice(0, MAX_SERIES_MATCH)) {
+        // eslint-disable-next-line no-await-in-loop -- one decode at a time
+        await prints.fingerprint(e.ref);
+        // eslint-disable-next-line no-await-in-loop -- read from the cache, in order
+        const other = await prints.codesOf(e.ref);
+        const hit = showMemory.recognize([taught], { ref: e.ref, codes: other ? other.codes : null, duration: other ? other.duration : 0 });
+        let reason = null;
+        if (!other) reason = 'no sound could be read';
+        else if (!hit || hit.how === 'folder') reason = 'no title sequence or credits music found';
+        else if (taught.shape && taught.shape.storiesPerFile === 2 && !(hit.storyAtS > 0)) reason = 'no second story found';
+        else if (taught.shape && taught.shape.typicalLengthS && Math.abs(other.duration - taught.shape.typicalLengthS) > taught.shape.typicalLengthS * 0.35) {
+          reason = `length ${Math.round(other.duration / 60)} min, expected about ${Math.round(taught.shape.typicalLengthS / 60)}`;
+        }
+        if (reason) mismatches.push({ ref: e.ref, reason });
+        else matching.push({ ref: e.ref, season: e.season, episode: e.episode, title: e.title });
+      }
+      // The files that fit join the show's known episodes; what was taught stays as taught.
+      if (matching.length) await api.learnShows({ shows: [{ name: showName, entries: [{ ref }, ...matching] }] });
+      const final = (store.load().shows || {})[id] || taught;
+      return { available: true, show: showMemory.summarize(final), mismatches };
     },
 
     // Forgets a whole show, or one part of what it remembers.

@@ -68,9 +68,9 @@ function fakePrints() {
   });
 }
 
-function service() {
+function service(opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reruntv-shows-'));
-  return { dir, svc: createLibraryService({ dir, videoExtensions: new Set(['.mkv']), fingerprinter: fakePrints() }) };
+  return { dir, svc: createLibraryService({ dir, videoExtensions: new Set(['.mkv']), fingerprinter: fakePrints(), ...opts }) };
 }
 
 const HARBOR = [1, 2, 3].map((e) => ({ ref: `/shows/Harbor Days/S01E0${e}.mkv`, season: 1, episode: e, title: `Episode ${e}` }));
@@ -98,6 +98,13 @@ test('learning again grows a profile; the folder alone is a weak match', async (
   await svc.api.learnShows({ shows: [{ name: 'Harbor Days', entries: HARBOR.slice(0, 2) }] });
   await svc.api.learnShows({ shows: [{ name: 'Harbor Days', entries: HARBOR.slice(1) }] });
   assert.equal(svc.api.listShows()[0].episodes, 3, 'episodes 1-3, the second once');
+  // A file learned without its season and number, then again with them, is one episode.
+  const bare = service();
+  await bare.svc.api.learnShows({ shows: [{ name: 'Harbor Days', entries: HARBOR.map(({ ref }) => ({ ref })) }] });
+  await bare.svc.api.learnShows({ shows: [{ name: 'Harbor Days', entries: HARBOR.map(({ ref }) => ({ ref })) }] });
+  assert.equal(bare.svc.api.listShows()[0].episodes, 3, 'the same files twice');
+  await bare.svc.api.learnShows({ shows: [{ name: 'Harbor Days', entries: HARBOR }] });
+  assert.equal(bare.svc.api.listShows()[0].episodes, 3, 'and once more with their numbers');
   const profile = svc.store.load().shows['show-harbor-days'];
   const hit = memory.recognize([profile], { ref: '/shows/Harbor Days/S01E09.mkv', codes: null, duration: 0 });
   assert.deepEqual([hit.how, hit.confidence], ['folder', 0.6]);
@@ -172,4 +179,78 @@ test('a two-story file airs as two parts of the same file, in order, nothing re-
     ['/c/a.mkv', 650, 1320, 670, 'A (2 of 2)'],
     ['/c/b.mkv', null, null, 1320, null],
   ], 'a split too near an end is not a story');
+});
+
+// ---------- Corrections, teaching, the titles' picture, pairing ----------
+
+test('frame hashes: near pictures match, flat ones say nothing', () => {
+  const r = rng(7);
+  const frame = () => Uint8Array.from({ length: 72 }, () => Math.floor(r() * 255));
+  const a = frame();
+  const nudged = a.map((v) => Math.min(255, v + 3));
+  assert.equal(fp.hashDistance(fp.dhash(a), fp.dhash(nudged)), 0, 'a brighter copy is the same picture');
+  assert.ok(fp.hashDistance(fp.dhash(a), fp.dhash(frame())) > 16, 'another picture is not');
+  assert.equal(fp.hashHasDetail(fp.dhash(new Uint8Array(72).fill(9))), false, 'black');
+  const sig = [frame(), frame(), frame(), frame()].map(fp.dhash);
+  assert.equal(fp.pictureShare([...sig.slice(0, 3), fp.dhash(frame())], sig), 0.75);
+});
+
+test('a correction wins: a refused file (and a renamed copy of it) isn’t offered again; a name maps to the show', async () => {
+  const { svc } = service();
+  await svc.api.learnShows({ shows: [{ name: 'Harbor Days', entries: HARBOR }] });
+  let r = await svc.api.recognizeFiles({ refs: ['/elsewhere/VIDEO_TS_01.mkv'] });
+  assert.equal(r.results['/elsewhere/VIDEO_TS_01.mkv'].how, 'episode');
+  await svc.api.correctShow({ id: 'show-harbor-days', kind: 'not', ref: '/elsewhere/VIDEO_TS_01.mkv' });
+  r = await svc.api.recognizeFiles({ refs: ['/elsewhere/VIDEO_TS_01.mkv', '/elsewhere/Saturday tape 3.mkv'] });
+  assert.equal(r.results['/elsewhere/VIDEO_TS_01.mkv'], null, 'refused by its sound');
+  assert.equal(r.results['/elsewhere/Saturday tape 3.mkv'].how, 'theme', 'the rest of the show still is');
+  // The same episode under another name (episode 2 itself) is refused too: the correction is its sound.
+  const again = await svc.api.recognizeFiles({ refs: ['/shows/Harbor Days/S01E02.mkv'] });
+  assert.ok(!again.results['/shows/Harbor Days/S01E02.mkv'] || again.results['/shows/Harbor Days/S01E02.mkv'].how === 'folder');
+  await svc.api.correctShow({ name: 'Harbor Days', kind: 'name', from: 'Harbour Days (US)' });
+  assert.deepEqual(svc.api.showRenames(), [{ from: 'Harbour Days (US)', to: 'Harbor Days' }]);
+  const d = svc.api.getShow({ id: 'show-harbor-days' });
+  assert.equal(d.corrections.length, 2);
+  assert.equal(d.episodeList.length, 3);
+  // An exported profile keeps the name mapping, not the refused file.
+  const exported = svc.api.exportShow({ id: 'show-harbor-days' });
+  assert.deepEqual(exported.profile.corrections.map((c) => c.kind), ['name']);
+});
+
+test('teaching a show from one confirmed episode: its marks win, and the files that don’t fit are listed', async () => {
+  const { svc } = service();
+  const result = await svc.api.teachShow({
+    name: 'Harbor Days', ref: '/shows/Harbor Days/S01E01.mkv',
+    marks: { intro: { startS: 40, endS: 70 }, credits: { startS: 310, endS: 340 }, story2: null },
+    entries: [...HARBOR, { ref: '/elsewhere/other show.mkv' }],
+  });
+  assert.equal(result.show.taught, true);
+  assert.deepEqual(result.mismatches.map((m) => [m.ref, m.reason]), [['/elsewhere/other show.mkv', 'no title sequence or credits music found']]);
+  const d = svc.api.getShow({ id: 'show-harbor-days' });
+  assert.equal(d.sound.intro, 30);
+  assert.equal(d.marks.introStartS, 40);
+  assert.equal(d.taught.file, 'S01E01.mkv');
+  // Learning again keeps what was taught.
+  await svc.api.learnShows({ shows: [{ name: 'Harbor Days', entries: HARBOR }] });
+  assert.equal(svc.api.getShow({ id: 'show-harbor-days' }).marks.introStartS, 40);
+});
+
+test('a copy with other sound is known by its title sequence’s picture', async () => {
+  const titles = ['a1b2c3d4e5f60718', '1f2e3d4c5b6a7980', 'f0e1d2c3b4a59687', '0f1e2d3c4b5a6978', '55aa55aa33cc33cc', 'aa55aa55cc33cc33'];
+  const frameHasher = async (ref) => (ref.includes('dubbed') ? ['0000000000000000', ...titles, 'ffff0000ffff0000'] : titles);
+  const { svc } = service({ frameHasher });
+  await svc.api.learnShows({ shows: [{ name: 'Harbor Days', entries: HARBOR }] });
+  assert.equal(svc.api.getShow({ id: 'show-harbor-days' }).picture, true, 'learned from the best intro');
+  SAMPLES['/elsewhere/dubbed.mkv'] = join(synth(777, 30), synth(778, 300));
+  const { results } = await svc.api.recognizeFiles({ refs: ['/elsewhere/dubbed.mkv'] });
+  assert.equal(results['/elsewhere/dubbed.mkv'].how, 'picture');
+  delete SAMPLES['/elsewhere/dubbed.mkv'];
+});
+
+test('stories paired at random: a new channel of split files plays its parts shuffled', async () => {
+  const fx = require('./helpers/schedule-fixtures.js');
+  const imp = await fx.load('library/importer.js');
+  const commands = imp.importCommands({ channels: [{ name: 'Fin and Friends', kind: 'series', files: [{ path: '/c/a.mkv', duration: 600, inS: 0, outS: 600 }], playOrder: 'shuffle' }] },
+    { makeChannel: () => ({ number: 40, files: [] }), config: { channels: [] }, atMs: 0 });
+  assert.equal(commands[0].channel.playOrder, 'shuffle');
 });

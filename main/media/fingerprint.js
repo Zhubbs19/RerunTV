@@ -713,6 +713,101 @@ function runTailFrames(ffmpegPath, filePath) {
 }
 
 /**
+ * A 64-bit difference hash of a 9x8 grey frame (each bit: is a pixel brighter than the one to its right),
+ * as 16 hex digits. Near-identical pictures differ in a few bits; flat ones hash to (almost) all zeros.
+ * @param {Uint8Array} f A 9x8 grey frame.
+ * @returns {string} The hash.
+ */
+function dhash(f) {
+  let hex = '';
+  for (let y = 0; y < 8; y += 1) {
+    let byte = 0;
+    for (let x = 0; x < 8; x += 1) if (f[y * 9 + x] > f[y * 9 + x + 1]) byte |= 1 << (7 - x);
+    hex += byte.toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+/**
+ * How many bits two hashes differ in.
+ * @param {string} a A hash (16 hex digits).
+ * @param {string} b Another.
+ * @returns {number} 0..64.
+ */
+function hashDistance(a, b) {
+  let n = 0;
+  for (let i = 0; i < 16; i += 2) {
+    let v = parseInt(a.slice(i, i + 2), 16) ^ parseInt(b.slice(i, i + 2), 16);
+    while (v) { n += v & 1; v >>= 1; }
+  }
+  return n;
+}
+
+/**
+ * Whether a hash is of a picture with something in it (not black or one colour).
+ * @param {string} h A hash.
+ * @returns {boolean} True when it has enough edges to mean something.
+ */
+function hashHasDetail(h) {
+  let n = 0;
+  for (let i = 0; i < 16; i += 2) { let v = parseInt(h.slice(i, i + 2), 16); while (v) { n += v & 1; v >>= 1; } }
+  return n >= 8 && n <= 56;
+}
+
+/**
+ * How much of a picture signature (a title sequence's frame hashes) is in a file's frames: the share of
+ * the signature's detailed frames with a close match among them.
+ * @param {Array<string>} frames The file's frame hashes.
+ * @param {Array<string>} signature The signature's hashes.
+ * @param {number} [maxBits=10] Bits two frames may differ in and still match.
+ * @returns {number} 0..1.
+ */
+function pictureShare(frames, signature, maxBits = 10) {
+  const sig = (signature || []).filter(hashHasDetail);
+  const own = (frames || []).filter(hashHasDetail);
+  if (!sig.length || !own.length) return 0;
+  return sig.filter((h) => own.some((f) => hashDistance(f, h) <= maxBits)).length / sig.length;
+}
+
+/**
+ * Frame hashes of a stretch of a file (9x8 grey, dhash), `fps` a second.
+ * @param {string} ffmpegPath Path of the ffmpeg binary.
+ * @param {string} filePath The media file.
+ * @param {number} startS Where to start, seconds.
+ * @param {number} durS How long, seconds.
+ * @param {number} [fps=1] Frames a second.
+ * @returns {Promise<?Array<string>>} The hashes, or null when there is no picture.
+ */
+function runFrameHashes(ffmpegPath, filePath, startS, durS, fps = 1) {
+  return new Promise((resolve) => {
+    const args = [
+      '-hide_banner', '-nostats', '-nostdin', '-ss', String(Math.max(0, startS)), '-t', String(Math.max(1, durS)), '-i', filePath,
+      '-an', '-sn', '-dn', '-vf', `fps=${fps},scale=9:8,format=gray`, '-f', 'rawvideo', '-',
+    ];
+    let child;
+    try {
+      child = spawn(ffmpegPath, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch (e) {
+      resolve(null);
+      return;
+    }
+    try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) { /* not permitted: run at normal */ }
+    const chunks = [];
+    child.stdout.on('data', (chunk) => chunks.push(chunk));
+    const timer = setTimeout(() => { try { child.kill(); } catch (e) { /* gone */ } }, RUN_TIMEOUT_MS);
+    child.on('error', () => { clearTimeout(timer); resolve(null); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      const all = Buffer.concat(chunks);
+      if (code !== 0 || all.length < 72) { resolve(null); return; }
+      const out = [];
+      for (let at = 0; at + 72 <= all.length; at += 72) out.push(dhash(new Uint8Array(all.subarray(at, at + 72))));
+      resolve(out);
+    });
+  });
+}
+
+/**
  * Packs frames for the cache.
  * @param {Array<Uint8Array>} frames Frames of TAIL_PX x TAIL_PX.
  * @returns {string} Base64.
@@ -896,6 +991,7 @@ function createFingerprintService({ cache = null, getFfmpegPath = () => null, ru
 }
 
 module.exports = {
+  dhash, hashDistance, hashHasDetail, pictureShare, runFrameHashes,
   createFingerprinter, fingerprintSamples, matchPair, matchTailPictures, classifyEpisode, matchSeries, partnersOf, storyCutAt, createFingerprintService,
   packCodes, unpackCodes, packFrames, unpackFrames, RATE, STEP_S, MASK, TAIL_FPS, TAIL_PX,
 };

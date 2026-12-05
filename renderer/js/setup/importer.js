@@ -16,8 +16,9 @@ import { alertDialog } from './dialogs.js';
 import { beginTask } from './tasks.js';
 import { renderChannelList } from './channels.js';
 import { safeApi } from './util.js';
+import { renderShowMemory, renderTeach, startTeaching, teaching } from './show-memory-ui.js';
 import { call, probeDurations, readItemDetails } from './library.js';
-import { acceptGroup, suggestGroups } from '../library/tagging.js';
+import { acceptGroup, analyzeItem, suggestGroups } from '../library/tagging.js';
 import { adEntriesFromImport, applyRecognitions, findCleanup, importCommands, importKind, needsRecognition, suggestChannels } from '../library/importer.js';
 import { kickAnalysisQueue } from '../library/analysis-queue.js';
 import { checkWatchedFolders, setWatchProbe, watchPrefs, watchStatus } from '../library/import-watch.js';
@@ -60,6 +61,9 @@ const I = {
   stories: new Map(),
   storiesLooked: false,
   splitOn: true,
+  // A group's series name as you changed it (remembered as "call it this" in show memory).
+  groupNames: new Map(),
+  renamed: 0,
 };
 
 /**
@@ -72,6 +76,7 @@ function prefs() {
     suggestChannels: p.suggestChannels !== false,
     showMemory: p.showMemory !== false,
     splitStories: ['ask', 'always', 'never'].includes(p.splitStories) ? p.splitStories : 'ask',
+    storyPairing: p.storyPairing === 'random' ? 'random' : 'released',
     ...watchPrefs(S.config),
     minEpisodes: Number.isFinite(Number(p.minEpisodes)) && Number(p.minEpisodes) >= 1 ? Number(p.minEpisodes) : 13,
     autoAnalyse: ['now', 'overnight', 'never'].includes(p.autoAnalyse) ? p.autoAnalyse : 'overnight',
@@ -85,7 +90,7 @@ function reset() {
   Object.assign(I, {
     root: null, items: [], groups: [], groupPick: new Set(), findings: [], skip: new Set(), ads: [], adPick: new Set(),
     channels: [], channelPick: new Set(), names: new Map(), analyse: null, details: { read: 0, found: 0 }, applied: null, error: '',
-    recognized: 0, learning: '', stories: new Map(), storiesLooked: false, splitOn: prefs().splitStories !== 'never',
+    recognized: 0, learning: '', stories: new Map(), storiesLooked: false, splitOn: prefs().splitStories !== 'never', groupNames: new Map(), renamed: 0,
   });
 }
 
@@ -115,6 +120,9 @@ function replanChannels() {
   const p = prefs();
   const splits = I.splitOn && I.stories.size ? new Map([...I.stories].map(([ref, s]) => [ref, s.atS])) : null;
   I.channels = p.suggestChannels ? suggestChannels(I.items, S.config, { minEpisodes: p.minEpisodes, skip: I.skip, splits }) : [];
+  // Stories paired at random: a new channel of split files plays its stories shuffled, so each half hour
+  // pairs two at random (a new shuffle every day, core/play-order.js).
+  if (p.storyPairing === 'random') I.channels.forEach((c) => { if (c.addTo == null && c.files.some((f) => f.inS != null)) c.playOrder = 'shuffle'; });
   I.channelPick = new Set(I.channels.map((c) => c.key));
 }
 
@@ -129,6 +137,19 @@ async function recognizeByMemory(task) {
   const shows = await call('listShows');
   I.shows = shows;
   if (!shows.length) return;
+  // A name you mapped to a show before ("call it this") is that show again.
+  const renames = await call('showRenames');
+  if (renames.length) {
+    const map = new Map(renames.map((r) => [String(r.from).toLowerCase(), r.to]));
+    I.items = I.items.map((item) => {
+      const guess = analyzeItem(item).series;
+      const to = guess && map.get(String(guess).toLowerCase());
+      if (!to || to === guess) return item;
+      I.renamed += 1;
+      const own = (item.local && item.local.fields) || {};
+      return { ...item, local: { ...(item.local || {}), fields: { series: to, ...own }, sources: { series: `you called “${guess}” ${to}`, ...((item.local && item.local.sources) || {}) } } };
+    });
+  }
   const unsure = I.items.filter(needsRecognition);
   if (!unsure.length) return;
   task.update(`LISTENING FOR ${plural(shows.length, 'KNOWN SHOW').toUpperCase()} IN ${unsure.length} FILE${unsure.length === 1 ? '' : 'S'}…`);
@@ -221,43 +242,11 @@ async function learnAccepted(groups) {
  * @param {HTMLElement} root Where to draw.
  */
 function renderShows(root) {
-  root.appendChild(h('div', { className: 'import-step-head' }, h('strong', { text: 'Shows it remembers' }),
-    h('span', { className: 'library-reason', text: ' Their sound and names, so the next file of each is recognised whatever it’s called. Kept on this computer.' })));
-  const shows = I.shows || [];
-  if (!shows.length) root.appendChild(h('p', { className: 'library-reason', text: 'None yet. Each series an import accepts is learned.' }));
-  shows.forEach((show) => {
-    root.appendChild(h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-shows' } },
-      h('span', { text: `${show.name} · ${plural(show.episodes, 'episode')}${show.intro ? ' · its theme' : ''}${show.credits ? ' · its credits music' : ''}` }),
-      Button({
-        label: 'EXPORT',
-        onPress: async () => {
-          const data = await call('exportShow', { id: show.id });
-          await safeApi('Saving the show', () => window.api.exportConfig(data, `${show.id}.rtvshow`));
-        },
-      }),
-      Button({
-        label: 'FORGET', variant: 'danger',
-        onPress: async () => {
-          await call('forgetShow', { id: show.id });
-          I.shows = await call('listShows');
-          renderImporter();
-        },
-      })));
+  renderShowMemory(root, {
+    shows: I.shows || [],
+    redraw: renderImporter,
+    onChange: () => call('listShows').then((shows) => { I.shows = shows; renderImporter(); }).catch(() => renderImporter()),
   });
-  root.appendChild(h('div', { className: 'library-actions' }, Button({
-    label: 'IMPORT A SHOW…',
-    onPress: async () => {
-      const data = await safeApi('Opening the show file', () => window.api.importConfig());
-      if (!data) return;
-      try {
-        await call('importShow', { data });
-        I.shows = await call('listShows');
-      } catch (e) {
-        alertDialog(e.message);
-      }
-      renderImporter();
-    },
-  })));
 }
 
 /**
@@ -305,7 +294,11 @@ async function applyImport() {
   const task = beginTask('APPLYING IMPORT…');
   try {
     const byId = Object.fromEntries(I.items.map((item) => [item.id, item]));
-    const acceptedGroups = I.groups.filter((g) => I.groupPick.has(g.key));
+    // A series name you changed goes in as you wrote it, and show memory remembers the mapping.
+    const acceptedGroups = I.groups.filter((g) => I.groupPick.has(g.key)).map((g) => {
+      const name = I.groupNames.get(g.key);
+      return name && g.fields.series && name !== g.fields.series ? { ...g, fields: { ...g.fields, series: name }, renamedFrom: g.fields.series } : g;
+    });
     const updates = acceptedGroups.flatMap((g) => acceptGroup(g, byId));
     if (updates.length) await call('applyItemUpdates', { updates });
     // The channels are planned again from the accepted details, so series names and order follow them.
@@ -347,7 +340,10 @@ async function applyImport() {
       ads: commands.filter((c) => c.type === 'item.insert').length,
     };
     renderChannelList();
-    if (prefs().showMemory) learnAccepted(acceptedGroups).catch(() => {});
+    if (prefs().showMemory) {
+      learnAccepted(acceptedGroups).then(() => Promise.all(acceptedGroups.filter((g) => g.renamedFrom)
+        .map((g) => call('correctShow', { name: g.fields.series, kind: 'name', from: g.renamedFrom }).catch(() => null)))).catch(() => {});
+    }
   } catch (e) {
     I.error = e.message;
   } finally {
@@ -463,10 +459,59 @@ export function renderImporter() {
   const recognized = I.recognized ? ` ${plural(I.recognized, 'file')} recognised by sound from show memory.` : '';
   root.appendChild(stepHead(3, 'What is it', `${I.groups.length ? 'One decision per series or folder. Untick a group to leave its details as they are.' : 'Every file already has the details its name and length can tell.'}${recognized}`));
   I.groups.forEach((g) => {
-    const fields = Object.entries(g.fields).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' · ');
+    const fields = Object.entries(g.fields).filter(([k]) => k !== 'series').map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' · ');
+    const row = h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-groups' } },
+      tick(I.groupPick.has(g.key), (on) => { if (on) I.groupPick.add(g.key); else I.groupPick.delete(g.key); }, `${g.label} · ${plural(g.itemIds.length, 'file')}`));
+    if (g.fields.series) {
+      // The series name, as you'd have it; show memory remembers a change for next time.
+      const name = h('input', { className: 'title-row-input', attrs: { type: 'text', value: I.groupNames.get(g.key) || g.fields.series, 'aria-label': 'Series name' } });
+      name.addEventListener('change', () => { const v = name.value.trim(); if (v && v !== g.fields.series) I.groupNames.set(g.key, v); else I.groupNames.delete(g.key); });
+      row.appendChild(h('span', { className: 'library-reason', text: ' series ' }));
+      row.appendChild(name);
+      if (prefs().showMemory && !teaching(I.groupNames.get(g.key) || g.fields.series)) {
+        row.appendChild(Button({
+          label: 'TEACH', variant: 'quiet', disabled: I.busy,
+          onPress: () => startTeaching(I.groupNames.get(g.key) || g.fields.series, g.itemIds.map((id) => I.items.find((x) => x.id === id)).filter(Boolean), renderImporter),
+        }));
+      }
+    }
+    if (fields) row.appendChild(h('span', { className: 'library-reason', text: ` ${fields}` }));
+    root.appendChild(row);
+    if (g.fields.series && teaching(I.groupNames.get(g.key) || g.fields.series)) {
+      renderTeach(root, renderImporter, () => call('listShows').then((shows) => { I.shows = shows; }).catch(() => {}));
+    }
+  });
+  // Files show memory recognised by sound, each with NOT THIS SHOW (remembered, so it isn't offered again).
+  I.items.filter((item) => item.memory).forEach((item) => {
+    const hit = item.memory;
+    const what = hit.how === 'episode' ? `${hit.name} ${hit.season}x${hit.episode}` : hit.name;
     root.appendChild(h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-groups' } },
-      tick(I.groupPick.has(g.key), (on) => { if (on) I.groupPick.add(g.key); else I.groupPick.delete(g.key); }, `${g.label} · ${plural(g.itemIds.length, 'file')}`),
-      fields ? h('span', { className: 'library-reason', text: ` ${fields}` }) : null));
+      h('span', { text: `${basename(item.ref)}: ${what}` }),
+      h('span', { className: 'library-reason', text: ` (${{ episode: 'its sound', theme: 'its theme', credits: 'its credits music', picture: 'its titles’ picture', folder: 'its folder' }[hit.how] || hit.how})` }),
+      Button({
+        label: 'NOT THIS SHOW', variant: 'quiet', disabled: I.busy,
+        onPress: async () => {
+          try {
+            await call('correctShow', { id: hit.profileId, kind: 'not', ref: item.ref });
+          } catch (e) {
+            alertDialog(e.message);
+            return;
+          }
+          I.items = I.items.map((x) => {
+            if (x.id !== item.id) return x;
+            const { memory, ...rest } = x;
+            void memory;
+            const fields = { ...((rest.local && rest.local.fields) || {}) };
+            const sources = { ...((rest.local && rest.local.sources) || {}) };
+            ['series', 'season', 'episode', 'title'].forEach((k) => { if (sources[k] && !/\.nfo|tags/.test(sources[k])) { delete fields[k]; delete sources[k]; } });
+            return { ...rest, local: rest.local ? { ...rest.local, fields, sources } : rest.local };
+          });
+          I.recognized = Math.max(0, I.recognized - 1);
+          I.stories.delete(item.ref);
+          plan();
+          renderImporter();
+        },
+      })));
   });
 
   // 4. Clean up

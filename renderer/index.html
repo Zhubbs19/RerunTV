@@ -844,8 +844,13 @@
             </div>
             <div class="setting-row" data-setting="import-split-stories" data-synonyms="import two stories segments split eleven minute cartoons halves">
               <label class="setting-row-label" for="import-split-stories">Split files that hold more than one story</label>
-              <div class="setting-row-control"><select id="import-split-stories"><option value="ask">Ask (look when I say)</option><option value="always">Always look and split</option><option value="never">Never</option></select></div>
-              <p class="setting-row-help">Half-hour files that hold two stories can air each story as its own program. Nothing is re-encoded: each story is the file with an in and an out point.</p>
+              <div class="setting-row-control"><select id="import-split-stories"><option value="ask">Ask</option><option value="always">Always</option><option value="never">Never</option></select></div>
+              <p class="setting-row-help">Half-hour files that hold two stories can air each story as its own program: Ask looks when you press LOOK FOR TWO STORIES, Always looks at every import. Nothing is re-encoded.</p>
+            </div>
+            <div class="setting-row" data-setting="import-story-pairing" data-synonyms="import two stories pairs pairing shuffle segments">
+              <label class="setting-row-label" for="import-story-pairing">Pair stories in a half hour</label>
+              <div class="setting-row-control"><select id="import-story-pairing"><option value="released">As released</option><option value="random">At random</option></select></div>
+              <p class="setting-row-help">As released keeps the two stories that came in one file together; at random pairs any two stories of the show in each half hour, newly each day.</p>
             </div>
             <div class="setting-row" data-setting="import-suggest-channels" data-synonyms="import new channels suggest series movies">
               <label class="setting-row-label" for="import-suggest-channels">Suggest channels after an import</label>
@@ -859,7 +864,7 @@
             </div>
             <div class="setting-row" data-setting="import-auto-analyse" data-synonyms="import analyse analyze fades intros credits overnight">
               <label class="setting-row-label" for="import-auto-analyse">Analyse new files after import</label>
-              <div class="setting-row-control"><select id="import-auto-analyse"><option value="overnight">Overnight</option><option value="now">Right away, in the background</option><option value="never">Never</option></select></div>
+              <div class="setting-row-control"><select id="import-auto-analyse"><option value="overnight">Overnight</option><option value="now">Right away</option><option value="never">Never</option></select></div>
               <p class="setting-row-help">Reads each file’s fades, chapters and credits and compares a series’ episodes, one file at a time. Overnight reads only between 1 and 6 a.m.</p>
             </div>
           </div>

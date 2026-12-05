@@ -8,7 +8,11 @@
 //   sound      fingerprints of its title sequence and its credits music (fingerprint.js codes, packed)
 //   episodes   every episode seen: season, number, title, length, and a 30 s print from 40% in
 //   marks      where its intro and credits usually sit (from the start and from the end)
-//   corrections what somebody changed (kept, and winning over the next guess)
+//   picture    frame hashes of its title sequence, so a copy with other sound (a dub) is still known
+//   corrections what somebody changed (kept, and winning over the next guess): "this file isn't this
+//              show" (by the file's sound, so a renamed copy is still refused) and "call it this" (a name
+//              a folder or file suggested, mapped to the show's own)
+//   taught     the episode somebody confirmed the marks on, when they did (teach)
 // Signatures are packed fingerprints and stay local; nothing here is uploaded. A profile can be
 // exported as a small `.rtvshow` file (signatures, marks, names; never media) and imported elsewhere.
 //
@@ -16,7 +20,7 @@
 // matches a known episode (then which episode is known exactly); the show's theme or credits music is in
 // it (the show is known, the episode isn't). Pure apart from the fingerprint maths; the library service
 // does the decoding and the storing.
-const { matchPair, packCodes, storyCutAt, unpackCodes } = require('../media/fingerprint');
+const { MASK, matchPair, packCodes, pictureShare, storyCutAt, unpackCodes } = require('../media/fingerprint');
 
 const PROFILE_VERSION = 1;
 const STEP_S = 0.1;
@@ -34,6 +38,8 @@ const TAIL_S = 480;
 const EPISODE_MATCH_S = 20;
 const SIGNATURE_SHARE = 0.6;
 const SIGNATURE_MIN_S = 12;
+// The share of a title sequence's frames a file must show to be known by its picture.
+const PICTURE_SHARE = 0.5;
 
 /**
  * A profile id from a show's name.
@@ -110,14 +116,19 @@ function bestSignature(episodes, kind, maxS) {
 function buildProfile({ name, episodes, previous = null, now = Date.now() }) {
   const prev = previous || {};
   const id = prev.id || profileIdOf(name);
-  const known = new Map((prev.episodes || []).map((ep) => [`${ep.season}x${ep.episode}|${ep.title || ''}`, ep]));
+  // One key per episode: its season and number when known, else its file name. Known episodes and new
+  // ones use the same key, so learning a show again replaces an episode rather than adding it twice.
+  const keyOf = (season, episode, file) => (season != null && episode != null ? `${season}x${episode}` : `?|${file}`);
+  const known = new Map((prev.episodes || []).map((ep) => [keyOf(ep.season, ep.episode, ep.file), ep]));
   episodes.forEach((ep) => {
     if (!ep.codes || !(ep.duration > 0)) return;
     const at = ep.duration * EPISODE_PRINT_AT;
     const print = sliceCodes(ep.codes, at, at + EPISODE_PRINT_S);
     if (!print.length) return;
-    const key = ep.season != null && ep.episode != null ? `${ep.season}x${ep.episode}|` : `?|${partsOf(ep.ref).name}`;
-    for (const k of known.keys()) if (k.startsWith(key)) known.delete(k);
+    const file = partsOf(ep.ref).name;
+    // A file learned before its season and number were known is the same episode.
+    known.delete(`?|${file}`);
+    const key = keyOf(ep.season, ep.episode, file);
     known.set(key, {
       season: ep.season ?? null, episode: ep.episode ?? null, title: ep.title || null, file: partsOf(ep.ref).name,
       durationS: Math.round(ep.duration), print: packCodes(print), printAtS: Math.round(at * 10) / 10,
@@ -151,10 +162,16 @@ function buildProfile({ name, episodes, previous = null, now = Date.now() }) {
     name: prev.name || name,
     identity: { names: [...new Set([...(prev.identity && prev.identity.names ? prev.identity.names : []), name])], aliases: [...aliases].slice(0, 20) },
     naming: { folders: [...folders].slice(0, 50), examples },
-    shape: { storiesPerFile, typicalLengthS: Math.round(median(episodes.map((ep) => ep.duration)) || (prev.shape && prev.shape.typicalLengthS) || 0) },
-    sound: { intro, credits, sting },
+    // What somebody confirmed by teaching the show wins over what matching guesses later.
+    shape: {
+      storiesPerFile: prev.taught && prev.shape ? prev.shape.storiesPerFile : storiesPerFile,
+      typicalLengthS: Math.round(median(episodes.map((ep) => ep.duration)) || (prev.shape && prev.shape.typicalLengthS) || 0),
+    },
+    sound: prev.taught && prev.sound ? prev.sound : { intro, credits, sting },
     episodes: [...known.values()].sort((a, b) => (a.season ?? 999) - (b.season ?? 999) || (a.episode ?? 999) - (b.episode ?? 999)),
-    marks: withMarks.length ? marks : (prev.marks || marks),
+    marks: prev.taught && prev.marks ? prev.marks : (withMarks.length ? marks : (prev.marks || marks)),
+    picture: prev.picture || null,
+    taught: prev.taught || null,
     corrections: prev.corrections || [],
     learnedAt: prev.learnedAt || now,
     updatedAt: now,
@@ -215,6 +232,7 @@ function recognizeShow(profiles, file) {
   const offer = (hit) => { if (!best || hit.confidence > best.confidence) best = hit; };
   for (const profile of profiles) {
     const base = { profileId: profile.id, name: profile.name };
+    if (refused(profile, file)) continue;
     if (codes && codes.length) {
       // A known episode: its print is in the file, so which episode it is is known too.
       for (const ep of profile.episodes || []) {
@@ -231,9 +249,124 @@ function recognizeShow(profiles, file) {
       const credits = signatureShare(sliceCodes(codes, Math.max(0, d - TAIL_S), d), profile.sound && profile.sound.credits);
       if (credits != null) { offer({ ...base, how: 'credits', confidence: Math.round((0.6 + 0.2 * credits) * 100) / 100 }); continue; }
     }
+    // Its title sequence in the picture (a copy with other sound, a dub): the frames of the file's
+    // first ten minutes, when the caller read them.
+    const pic = profile.picture && profile.picture.intro;
+    if (pic && pic.length && Array.isArray(file.frames) && file.frames.length) {
+      const share = pictureShare(file.frames, pic);
+      if (share >= PICTURE_SHARE) { offer({ ...base, how: 'picture', confidence: Math.round((0.65 + 0.2 * share) * 100) / 100 }); continue; }
+    }
     if (profile.naming && (profile.naming.folders || []).includes(folder)) offer({ ...base, how: 'folder', confidence: 0.6 });
   }
   return best;
+}
+
+/**
+ * Whether somebody said this file isn't this show: its sound matches a refused file's print (so a
+ * renamed copy is refused too), or, without sound, its name and length do.
+ * @param {object} profile A profile.
+ * @param {object} file `{ ref, codes, duration }`.
+ * @returns {boolean} True when the show must not be offered for it.
+ */
+function refused(profile, file) {
+  const nots = (profile.corrections || []).filter((c) => c && c.kind === 'not');
+  if (!nots.length) return false;
+  const { name } = partsOf(file.ref);
+  return nots.some((c) => {
+    if (c.print && file.codes && file.codes.length) {
+      return matchPair(file.codes, unpackCodes(c.print), { minRunS: 10 }).some((r) => r.bEnd - r.bStart >= EPISODE_MATCH_S);
+    }
+    return c.file === name && Math.abs((Number(c.durationS) || 0) - (Number(file.duration) || 0)) <= 2;
+  });
+}
+
+/**
+ * Keeps a correction on a profile, so it wins over the next guess (C12.1 Corrections). A repeated one
+ * replaces the old.
+ * @param {object} profile A profile.
+ * @param {object} correction `{ kind: 'not', file, durationS, print? }` or `{ kind: 'name', from }`.
+ * @param {number} [now] The time, ms.
+ * @returns {object} The profile with it.
+ */
+function addCorrection(profile, correction, now = Date.now()) {
+  const list = (profile.corrections || []).filter((c) => !(c.kind === correction.kind
+    && (correction.kind === 'name' ? String(c.from).toLowerCase() === String(correction.from).toLowerCase() : c.file === correction.file)));
+  const entry = correction.kind === 'name'
+    ? { kind: 'name', from: String(correction.from).slice(0, 200), at: now }
+    : { kind: 'not', file: String(correction.file || '').slice(0, 200), durationS: Math.round(Number(correction.durationS) || 0), ...(correction.print ? { print: correction.print } : {}), at: now };
+  return { ...profile, corrections: [...list, entry].slice(-200), updatedAt: now };
+}
+
+/**
+ * The names somebody mapped to a show ("call it this"), from every profile, for the importer.
+ * @param {Array<object>} profiles Profiles.
+ * @returns {Array<{from: string, to: string}>} The renames.
+ */
+function renamesOf(profiles) {
+  return (profiles || []).flatMap((p) => (p.corrections || []).filter((c) => c.kind === 'name').map((c) => ({ from: c.from, to: p.name })));
+}
+
+/**
+ * Teaches a show from one episode somebody checked (C12.1 "Teaching it a new show"): its signatures come
+ * from the confirmed stretches of that file, and its usual marks from them.
+ * @param {object} profile The profile so far (buildProfile).
+ * @param {object} sample The episode: `{ ref, codes, duration, marks: { intro?, credits?, story2? }, frames? }`;
+ *   intro and credits as `{ startS, endS }`, story2 as `{ atS }`, frames the intro's frame hashes.
+ * @param {number} [now] The time, ms.
+ * @returns {object} The profile.
+ */
+function teach(profile, sample, now = Date.now()) {
+  const codes = sample.codes;
+  const m = sample.marks || {};
+  const sound = { ...(profile.sound || {}) };
+  const marks = { ...(profile.marks || {}) };
+  const shape = { ...(profile.shape || {}) };
+  const span = (from, to, max) => {
+    const len = Math.min(max, to - from);
+    const slice = len > 0 ? sliceCodes(codes, from, from + len) : null;
+    return slice && slice.length ? { codes: packCodes(slice), lengthS: Math.round(len * 10) / 10 } : null;
+  };
+  if (m.intro && m.intro.endS > m.intro.startS) {
+    sound.intro = span(m.intro.startS, m.intro.endS, INTRO_MAX_S) || sound.intro || null;
+    marks.introStartS = m.intro.startS;
+    marks.introLengthS = Math.round((m.intro.endS - m.intro.startS) * 10) / 10;
+  }
+  if (m.credits && m.credits.endS > m.credits.startS) {
+    sound.credits = span(m.credits.startS, m.credits.endS, CREDITS_MAX_S) || sound.credits || null;
+    marks.creditsFromEndS = Math.round((sample.duration - m.credits.startS) * 10) / 10;
+  }
+  if (m.story2 && m.story2.atS > 0) {
+    // The sting starts after the quiet the split was put in.
+    let at = Math.round(m.story2.atS / STEP_S);
+    while (at < codes.length && (codes[at] & MASK) && at - m.story2.atS / STEP_S < 50) at += 1;
+    sound.sting = span(at * STEP_S, at * STEP_S + 8, STING_MAX_S) || sound.sting || null;
+    shape.storiesPerFile = 2;
+  } else if (m.story2 === null) {
+    shape.storiesPerFile = 1;
+    sound.sting = null;
+  }
+  const picture = Array.isArray(sample.frames) && sample.frames.length ? { intro: sample.frames.slice(0, 120) } : (profile.picture || null);
+  return { ...profile, sound, marks, shape, picture, taught: { file: partsOf(sample.ref).name, at: now }, updatedAt: now };
+}
+
+/**
+ * Everything a profile remembers, in words and numbers for its page (no signatures).
+ * @param {object} profile A profile.
+ * @returns {object} summarize() plus the episodes, marks, sound lengths, corrections and teaching.
+ */
+function details(profile) {
+  const sound = profile.sound || {};
+  return {
+    ...summarize(profile),
+    episodeList: (profile.episodes || []).map((e) => ({ season: e.season, episode: e.episode, title: e.title, file: e.file, durationS: e.durationS })),
+    marks: profile.marks || {},
+    sound: { intro: sound.intro ? sound.intro.lengthS : null, credits: sound.credits ? sound.credits.lengthS : null, sting: sound.sting ? sound.sting.lengthS : null },
+    picture: !!(profile.picture && profile.picture.intro && profile.picture.intro.length),
+    aliases: (profile.identity && profile.identity.aliases) || [],
+    examples: (profile.naming && profile.naming.examples) || [],
+    corrections: (profile.corrections || []).map((c) => (c.kind === 'name' ? { kind: 'name', from: c.from, at: c.at } : { kind: 'not', file: c.file, at: c.at })),
+    taught: profile.taught || null,
+  };
 }
 
 /**
@@ -248,6 +381,9 @@ function summarize(profile) {
     seasons: [...new Set(eps.map((e) => e.season).filter((s) => s != null))].length,
     intro: !!(profile.sound && profile.sound.intro), credits: !!(profile.sound && profile.sound.credits),
     stories: (profile.shape && profile.shape.storiesPerFile) || 1,
+    picture: !!(profile.picture && profile.picture.intro && profile.picture.intro.length),
+    taught: !!profile.taught,
+    corrections: (profile.corrections || []).length,
     introLengthS: profile.sound && profile.sound.intro ? profile.sound.intro.lengthS : null,
     folders: (profile.naming && profile.naming.folders || []).length, learnedAt: profile.learnedAt, updatedAt: profile.updatedAt,
   };
@@ -262,7 +398,7 @@ function summarize(profile) {
 function forgetPart(profile, part) {
   const out = { ...profile };
   if (part === 'episodes') out.episodes = [];
-  else if (part === 'sound') out.sound = { intro: null, credits: null, sting: null };
+  else if (part === 'sound') { out.sound = { intro: null, credits: null, sting: null }; out.picture = null; }
   else if (part === 'marks') out.marks = { introStartS: null, introLengthS: null, creditsFromEndS: null };
   else if (part === 'naming') out.naming = { folders: [], examples: [] };
   else if (part === 'corrections') out.corrections = [];
@@ -298,7 +434,9 @@ function normalizeImportedProfile(raw) {
       introLengthS: Number.isFinite(Number(p.marks && p.marks.introLengthS)) ? Number(p.marks.introLengthS) : null,
       creditsFromEndS: Number.isFinite(Number(p.marks && p.marks.creditsFromEndS)) ? Number(p.marks.creditsFromEndS) : null,
     },
-    corrections: [],
+    picture: p.picture && Array.isArray(p.picture.intro) ? { intro: p.picture.intro.filter((h) => typeof h === 'string' && /^[0-9a-f]{16}$/.test(h)).slice(0, 120) } : null,
+    // A name somebody mapped is about the show; what they refused was a file on their computer.
+    corrections: (Array.isArray(p.corrections) ? p.corrections : []).filter((c) => c && c.kind === 'name' && c.from).slice(0, 50).map((c) => ({ kind: 'name', from: String(c.from).slice(0, 200), at: Date.now() })),
     learnedAt: Date.now(), updatedAt: Date.now(),
   };
 }
@@ -309,9 +447,12 @@ function normalizeImportedProfile(raw) {
  * @returns {object} The file's JSON.
  */
 function exportProfile(profile) {
-  return { kind: 'reruntv-show', version: PROFILE_VERSION, profile: { ...profile, naming: { folders: [], examples: (profile.naming && profile.naming.examples) || [] } } };
+  const corrections = (profile.corrections || []).filter((c) => c.kind === 'name');
+  const { taught, ...rest } = profile;
+  void taught;
+  return { kind: 'reruntv-show', version: PROFILE_VERSION, profile: { ...rest, corrections, naming: { folders: [], examples: (profile.naming && profile.naming.examples) || [] } } };
 }
 
 module.exports = {
-  buildProfile, recognize, summarize, forgetPart, normalizeImportedProfile, exportProfile, profileIdOf, PROFILE_VERSION,
+  buildProfile, recognize, summarize, details, forgetPart, addCorrection, renamesOf, teach, normalizeImportedProfile, exportProfile, profileIdOf, PROFILE_VERSION,
 };
