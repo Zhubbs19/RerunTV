@@ -903,18 +903,29 @@ and station memory, and nothing has to be cut into files unless you want files.
   - the tape's commercials and bumpers go into the pool as parts too;
   - nothing is cut or re-encoded.
 
-  Each piece's type can be changed (program, commercial, bumper, leave out). With "also air the whole
-  tape as recorded", the tape goes on a Recordings channel with no ads of the channel's own (C13.5's
-  "as recorded").
+  Each piece's type can be changed (program, commercial, bumper, leave out).
+- **Airing the whole tape** (C13.5, `tapeChannel`, setting `import-tape-airs`), on a Recordings channel:
+  - **as recorded**: the file itself, with no ads of the channel's own;
+  - **with fresh ads**: its acts as parts, each carrying `recordedBreakS`, the length of the tape's own
+    break after it (or the ads that close the tape). The break plan's `recorded-break` contributor (last in
+    `PLAN_CONTRIBUTORS`) lays in one pod filled to that length, bumpers included, and the ordinary cadence
+    stays out of such a file;
+  - **program only**: its acts with nothing between.
+- **Station memory, light** (C13.3): the tape's bumpers and IDs go to ad memory too, with `kind: 'bumper'`
+  and the station typed on the recording's row. `findPieces` names the station most of a tape's known
+  bumpers belong to (`stationOf`), and the row offers it.
+- **A format from a tape** (`formatFromRecording`, core/formats.js): MAKE A FORMAT measures the first
+  episode with a break after it: the slot, the program length, each break's share, and a cold open (a
+  first act of 5 minutes or less). It is added to BREAKS › FORMATS as the user's own.
+- **Export** (C13.6): EXPORT PIECES writes the kept pieces through the Splicer (`splitRecordingPieces`, one
+  `splitPlan` run shown in its RUNS), into episodes / commercials / bumpers folders beside the tape.
 - **Engine:** a pool entry's file can have `inS` / `outS`. The break player starts at the in point and
   stops at the out point (checked live: a 15 s ad inside the tape played from 633.2 s and stopped at
   648.3 s).
 - **Not yet:**
-  - station memory (C13.3) and formats measured from recordings;
   - the one marks editor (C13.4; teaching and REVIEW have their own panels);
-  - "with fresh ads" and "program only" airing;
-  - a JOBS list shared with the Splicer;
-  - EXPORT of pieces as files (the Splicer still does that);
+  - station memory's logo pictures and promos for which show (bumpers by sound only for now);
+  - a JOBS list shared with the Splicer (export shows in the Splicer's RUNS);
   - moving LIBRARY › SPLICER under IMPORT;
   - traffic fields from the tape's date (needs phase 4).
 

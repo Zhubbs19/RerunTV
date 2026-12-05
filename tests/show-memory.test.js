@@ -331,6 +331,80 @@ test('applying a recording: episodes as parts of the tape, ads and bumpers as pa
   assert.equal(plan.channels.length, 1);
   assert.deepEqual(plan.channels[0].files.map((f) => [f.inS, f.outS, f.title]), [[0, 400, 'Harbor Days 1x2 Two (part 1 of 2)'], [468, 900, 'Harbor Days 1x2 Two (part 2 of 2)']]);
   assert.deepEqual(plan.ads.map((a) => [a.type, a.file.inS, a.file.outS]), [['commercial', 400, 430], ['adBreakIn', 460, 468]]);
-  assert.deepEqual(plan.learn, [{ ref: item.ref, startS: 400, endS: 430 }]);
+  assert.deepEqual(plan.learn, [
+    { ref: item.ref, startS: 400, endS: 430, kind: 'commercial', station: null, adId: 'new-1' },
+    { ref: item.ref, startS: 460, endS: 468, kind: 'bumper', station: null, adId: 'new-2' },
+  ], 'bumpers are remembered too (station memory), each row naming its pool entry');
+  const withStation = imp.recordingSuggestions(item, pieces, config, () => `s-${++n}`, { station: 'Channel 9' });
+  assert.ok(withStation.learn.every((l) => l.station === 'Channel 9'));
+  assert.equal(withStation.ads[1].station, 'Channel 9');
   assert.deepEqual(plan.better.map((b) => [b.id, b.file.path, b.file.inS]), [['p1', item.ref, 430]]);
+});
+
+test('station memory: bumpers are remembered under a station, and a later tape is recognised by them', async () => {
+  const bump = synth(7001, 8);
+  const adA = synth(7002, 30);
+  const tape = (seed, parts) => join(synth(seed, 200), ...parts.map((a, i) => copyOf(a, seed + i)), synth(seed + 50, 200));
+  SAMPLES['/tapes/s1.mkv'] = tape(300, [adA, bump]);
+  SAMPLES['/tapes/s2.mkv'] = tape(400, [bump, synth(7003, 30)]);
+  const black = (cuts, d) => ({ duration: d, black: cuts.map((t) => ({ from: t - 0.2, to: t + 0.2 })), silence: [] });
+  const recordingReader = {
+    pass: async (ref) => (ref.endsWith('s1.mkv') ? black([200, 230, 238], 438) : black([200, 208, 238], 438)),
+    header: async () => '  Stream #0:0: Video: h264, yuv420p, 640x480',
+  };
+  const { svc } = service({ recordingReader });
+  const realStat = fs.statSync;
+  fs.statSync = (p) => (String(p).startsWith('/tapes/') ? { size: 1, mtimeMs: 1, isFile: () => true } : realStat(p));
+  try {
+    const one = await svc.api.findPieces({ ref: '/tapes/s1.mkv' });
+    assert.deepEqual(one.pieces.map((p) => p.kind), ['program', 'commercial', 'bumper', 'program']);
+    assert.equal(one.station, null, 'nothing known yet');
+    const items = one.pieces.filter((p) => p.kind !== 'program').map((p) => ({ ref: '/tapes/s1.mkv', startS: p.startS, endS: p.endS, kind: p.kind, station: '  Channel   9 ' }));
+    await svc.api.learnAds({ items });
+    const kept = svc.api.listAds();
+    assert.deepEqual(kept.map((a) => [a.kind, a.station]).sort(), [['bumper', 'Channel 9'], ['commercial', 'Channel 9']]);
+    const two = await svc.api.findPieces({ ref: '/tapes/s2.mkv' });
+    const bumper = two.pieces.find((p) => p.kind === 'bumper');
+    assert.equal(bumper.ad && bumper.ad.kind, 'bumper');
+    assert.deepEqual(two.station, { name: 'Channel 9', bumpers: 1 }, 'the tape is from the station its bumper belongs to');
+  } finally {
+    fs.statSync = realStat;
+    delete SAMPLES['/tapes/s1.mkv'];
+    delete SAMPLES['/tapes/s2.mkv'];
+  }
+  assert.equal(rec.stationOf([{ ad: { station: 'A' } }, { ad: { station: 'B' } }, { ad: { station: 'B' } }, {}]).name, 'B');
+  assert.equal(rec.stationName('   '), null);
+});
+
+test('a format measured from a tape, and a tape’s pieces as Splicer clips', async () => {
+  const fx = require('./helpers/schedule-fixtures.js');
+  const formats = await fx.load('core/formats.js');
+  const imp = await fx.load('library/importer.js');
+  // A half hour as aired: a 2 min cold open, three more acts, breaks of 2, 2.5 and 1.5 min (the last
+  // after the program, up to the next episode).
+  const p = (startS, endS, kind, extra = {}) => ({ startS, endS, lengthS: endS - startS, kind, use: kind, ...extra });
+  const pieces = [
+    p(0, 120, 'program', { episode: 0, act: 1, show: { name: 'Harbor Days', season: 1, episode: 4 } }),
+    p(120, 180, 'commercial'), p(180, 240, 'commercial'),
+    p(240, 640, 'program', { episode: 0, act: 2 }),
+    p(640, 790, 'commercial'),
+    p(790, 1290, 'program', { episode: 0, act: 3 }),
+    p(1290, 1380, 'commercial'),
+    p(1380, 1800, 'program', { episode: 1, act: 1 }),
+  ];
+  const f = formats.formatFromRecording(pieces, { id: 'f1', label: 'Channel 9 as aired' });
+  assert.equal(f.slotMinutes, 30);
+  assert.equal(f.programMinutes, 17);
+  assert.deepEqual(f.breakShares, [2, 2.5, 1.5]);
+  assert.equal(f.coldOpenMinutes, 2);
+  assert.equal(f.breaksPerHalfHour, 3);
+  assert.ok(!f.builtIn && f.fromRecording);
+  assert.ok(formats.formatFitFields(f).breakShares.length === 3, 'it works as a format');
+  assert.equal(formats.formatFromRecording([p(0, 1300, 'program', { episode: 0 })], { id: 'x' }), null, 'no break to measure');
+  const endsOnAct = formats.formatFromRecording(pieces.slice(0, 6), { id: 'y' });
+  assert.deepEqual(endsOnAct.breakShares, [2, 2.5, 2.5], 'a tape ending on the last act: the last break is the average of the others');
+  const clips = imp.piecesAsClips({ ref: '/tapes/thu: night.mkv' }, [...pieces.slice(0, 3), { ...pieces[3], use: 'skip' }]);
+  assert.deepEqual(clips.map((c) => [c.start, c.category]), [[0, 'episodes'], [120, 'commercials'], [180, 'commercials']]);
+  assert.equal(clips[0].name, 'thu  night - Harbor Days 1x4 act 1');
+  assert.equal(clips[2].name, 'thu  night - commercial 2');
 });

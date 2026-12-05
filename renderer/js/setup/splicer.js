@@ -1358,3 +1358,17 @@ export function renderSplicerPanels() {
 }
 
 if (typeof document !== 'undefined') wire();
+
+/**
+ * Writes a recording's pieces out as files through the Splicer (the IMPORT page's EXPORT PIECES, C13):
+ * one queued run, shown in RUNS like any other, saved beside the recording in an "output" folder.
+ * @param {string} sourcePath The recording.
+ * @param {Array<{start: number, end: number, category: string, name?: string}>} clips The pieces to write.
+ * @param {string} label The run's label.
+ * @returns {Promise<object>} The run's result (`out`, `manifest`).
+ */
+export async function splitRecordingPieces(sourcePath, clips, label) {
+  if (!V.available) throw new Error('The Video Splicer works on the computer RerunTV runs on.');
+  const { result } = await startRun({ kind: 'splitPlan', plan: { files: [{ sourcePath, clips }] }, out: null, opts: V.loaded ? writeOptions() : {} }, label);
+  return result;
+}

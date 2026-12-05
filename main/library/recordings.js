@@ -4,7 +4,8 @@
 // the black-and-silence pass breakdetect.js already runs; this file sorts them, groups an episode's acts,
 // and keeps ad memory (C13.2): every confirmed commercial's fingerprint, so the same ad on a later tape
 // is recognised and not added to the pool again, a 15 s cut of a 30 s ad is linked to it as a version,
-// and a sharper copy is offered.
+// and a sharper copy is offered. Bumpers and station IDs are remembered the same way under the station
+// they belong to (station memory, light), so a later tape from that station is recognised by them.
 //
 // Pure apart from the fingerprint maths; the library service does the reading and the storing.
 const { clipsFromCuts, edgeTrim, mergeBoundaries } = require('../splicer/cuts');
@@ -124,13 +125,14 @@ function spreadShows(pieces) {
 /**
  * An ad as ad memory keeps it.
  * @param {object} ad What is known: `{ id, codes (Uint16Array, the ad's own sound), lengthS, name?, file,
- *   startS, width?, now }`.
+ *   startS, width?, kind? ('commercial' or 'bumper'), station? (whose bumper or ID it is), now }`.
  * @returns {object} The memory row.
  */
-function adRecord({ id, codes, lengthS, name = null, file, startS = 0, width = null, now = Date.now() }) {
+function adRecord({ id, codes, lengthS, name = null, file, startS = 0, width = null, kind = 'commercial', station = null, now = Date.now() }) {
   const print = codes.slice(0, Math.round(AD_PRINT_MAX_S / STEP_S));
   return {
     id, name: name ? String(name).slice(0, 200) : null, lengthS: Math.round(lengthS * 10) / 10,
+    kind: kind === 'bumper' ? 'bumper' : 'commercial', station: stationName(station),
     print: packCodes(print), printS: Math.round(print.length * STEP_S * 10) / 10,
     copies: [{ file: String(file).slice(0, 500), startS, width: Number(width) || null, at: now }],
     versionOf: null, firstSeenAt: now,
@@ -161,6 +163,33 @@ function matchAd(codes, lengthS, ads) {
 }
 
 /**
+ * A station's name as ad memory keeps it (station memory, C13): trimmed, or null.
+ * @param {*} name The name typed or found.
+ * @returns {?string} The name.
+ */
+function stationName(name) {
+  const text = String(name == null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, 80);
+  return text || null;
+}
+
+/**
+ * The station a recording is from, by its bumpers and IDs (station memory): the station most of its
+ * recognised bumpers belong to.
+ * @param {Array<object>} pieces The recording's pieces, a recognised one with `ad.station`.
+ * @returns {?{name: string, bumpers: number}} The station and how many of its bumpers were found, or null.
+ */
+function stationOf(pieces) {
+  const counts = new Map();
+  (pieces || []).forEach((p) => {
+    const name = p && p.ad && p.ad.station;
+    if (name) counts.set(name, (counts.get(name) || 0) + 1);
+  });
+  let best = null;
+  counts.forEach((n, name) => { if (!best || n > best.bumpers) best = { name, bumpers: n }; });
+  return best;
+}
+
+/**
  * Whether a new copy of a known ad is better: a wider picture than every copy kept.
  * @param {object} ad The memory row.
  * @param {?number} width The new copy's picture width.
@@ -183,5 +212,5 @@ function widthFromHeader(header) {
 
 module.exports = {
   piecesFromPass, looksLikeRecording, namedLikeRecording, groupEpisodes, spreadShows, adRecord, matchAd, isBetterCopy, widthFromHeader,
-  kindOfLength, BUMPER_MAX_S, COMMERCIAL_MAX_S,
+  kindOfLength, stationName, stationOf, BUMPER_MAX_S, COMMERCIAL_MAX_S,
 };

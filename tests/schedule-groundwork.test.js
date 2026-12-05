@@ -187,7 +187,7 @@ test('G5: danglingChannelRefs finds a block carrying a removed channel; unused o
 
 test('G6: the plan steps are listed in their airing order', async () => {
   const { ib } = await fx.modules();
-  assert.deepEqual(ib.PLAN_CONTRIBUTORS.map((s) => s.id), ['cadence', 'tag-roll', 'up-next', 'between-station-id', 'between-trivia']);
+  assert.deepEqual(ib.PLAN_CONTRIBUTORS.map((s) => s.id), ['cadence', 'tag-roll', 'up-next', 'between-station-id', 'between-trivia', 'recorded-break']);
   assert.deepEqual(ib.PLAN_POSITION_SHAPERS.map((s) => s.id), ['clamp-to-body', 'first-break', 'edge-snap']);
   assert.deepEqual(ib.PLAN_SHAPERS.map((s) => s.id), ['handpicked-limits', 'ad-cap']);
   // Position shapers: a break in the cold open moves to the first-break minute; one near the end

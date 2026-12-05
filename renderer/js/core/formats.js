@@ -220,3 +220,57 @@ export function formatBar(format) {
   });
   return parts;
 }
+
+// A cold open: a first act this short before the first break.
+const COLD_OPEN_MAX_MIN = 5;
+
+/**
+ * A format measured from a recording (docs/design/20 C13): one episode's acts and the breaks the tape
+ * aired between them, the way that station laid out its slot. Takes the first episode that has a break
+ * after its last act (another act, or the end of the tape after ads), so the shape is whole; failing that,
+ * the first with a break inside it, its last break taken as the average of the others.
+ * @param {Array<object>} pieces The recording's pieces in time order (`startS`, `endS`, `use` or `kind`,
+ *   program ones with `episode`).
+ * @param {object} opts Options.
+ * @param {string} opts.id The new format's id.
+ * @param {string} [opts.label='From a recording'] Its name.
+ * @param {number} [opts.durationS] The tape's length (the last break may run to its end).
+ * @returns {?object} The format (a user format: no `builtIn`), or null when no episode has a break at all.
+ */
+export function formatFromRecording(pieces, { id, label = 'From a recording', durationS = null } = {}) {
+  const list = (pieces || []).filter((p) => (p.use || p.kind) !== 'skip').slice().sort((a, b) => a.startS - b.startS);
+  const isProgram = (p) => (p.use || p.kind) === 'program';
+  const episodes = [...new Set(list.filter(isProgram).map((p) => p.episode ?? 0))];
+  // Every episode, the ones whose last break is on the tape first; a tape that ends on its last act
+  // still measures the breaks inside the episode, and the last one is taken as their average.
+  for (const pass of ['whole', 'inside']) for (const ep of episodes) {
+    const acts = list.filter((p) => isProgram(p) && (p.episode ?? 0) === ep);
+    const last = acts[acts.length - 1];
+    const next = list.find((p) => isProgram(p) && p.startS >= last.endS && (p.episode ?? 0) !== ep);
+    // Where the episode's last break ends: the next episode, or the last ad on the tape.
+    const adsAfter = list.filter((p) => !isProgram(p) && p.startS >= last.endS && (!next || p.endS <= next.startS));
+    const tailEnd = next ? next.startS : (adsAfter.length ? Math.min(Number(durationS) || Infinity, adsAfter[adsAfter.length - 1].endS) : null);
+    const hasTail = tailEnd != null && tailEnd - last.endS >= 10;
+    const breaks = acts.slice(1).map((a, i) => a.startS - acts[i].endS).filter((s) => s >= 10);
+    if (pass === 'whole' && !hasTail) continue;
+    if (pass === 'inside' && !breaks.length) continue;
+    breaks.push(hasTail ? tailEnd - last.endS : breaks.reduce((a, b) => a + b, 0) / breaks.length);
+    const programS = acts.reduce((sum, a) => sum + (a.endS - a.startS), 0);
+    const totalMin = (programS + breaks.reduce((a, b) => a + b, 0)) / 60;
+    const slotMinutes = Math.max(30, Math.round(totalMin / 30) * 30);
+    const programMinutes = Math.min(slotMinutes - 1, Math.round(programS / 30) / 2);
+    const firstMin = (acts[0].endS - acts[0].startS) / 60;
+    const halfHours = slotMinutes / 30;
+    return {
+      id, label, type: 'other', era: null, year: null,
+      slotMinutes, programMinutes, gridMinutes: 30,
+      breaksPerHalfHour: Math.max(1, Math.round(breaks.length / halfHours)),
+      breakShares: breaks.map((s) => Math.max(0.5, Math.round(s / 30) / 2)),
+      coldOpenMinutes: acts.length > 1 && firstMin <= COLD_OPEN_MAX_MIN ? Math.round(firstMin * 2) / 2 : 0,
+      maxSpeedupPct: 3, ...eraLimits(slotMinutes, programMinutes),
+      stationIdBreak: 'last', localSeconds: 60, credits: 'speedUp', kidsBumpers: false, adLimitMinutesPerHour: 0,
+      fromRecording: true,
+    };
+  }
+  return null;
+}

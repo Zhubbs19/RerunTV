@@ -831,11 +831,13 @@ function exactFillToleranceMs(ch, block) {
  * @param {string[]} [opts.commTags] Commercial tag override.
  * @param {string[]} [opts.outTags] Bump-out tag override.
  * @param {string} [opts.targetTiming] The `contentTiming` this pod targets.
+ * @param {number} [opts.fillS] A length to fill exactly, seconds (a tape's own break, refilled with fresh
+ *   ads, docs/design/20 C13.5), in place of the box's "Fill each break to about".
  * @returns {?{segments: Array<object>, windowStart: number, windowEnd: number}} The pod's segments
  *   and overall window, or null when nothing was picked.
  */
 function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podMax, fileTags, opts) {
-  const { inTags: optInTags, commTags: optCommTags, outTags: optOutTags, targetTiming, lookup } = opts || {};
+  const { inTags: optInTags, commTags: optCommTags, outTags: optOutTags, targetTiming, lookup, fillS: optFillS } = opts || {};
   // The planner passes a memoized poolFor; each segment keeps the list its
   // entry was picked from (`alts`) for same-length swaps on later airings.
   const weigher = adWeigher(ch, block);
@@ -883,7 +885,16 @@ function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podM
   const commAlts = eligibleAll('commercial', commTags);
   // "Fill each break to about" (BREAKS › AD BREAKS): ads until the next would pass that length,
   // instead of a count; a preset, flow pod or block ad override keeps its own count.
-  const fillS = podMin || podMax ? 0 : Math.max(0, Number(airingSetting('commercials-break-seconds', ch, block)) || 0);
+  // A tape's own break is its whole length, bumpers included: the ads fill what the bump-in already
+  // took and the bump-out will take leave (the same seeded out pick as below, which ads can't change).
+  let reservedS = 0;
+  if (optFillS > 0) {
+    const outPeek = pickDeterministic(unusedIf(noRepeatBumpers, eligible('adBreakOut', outTags)), `${seedKey}:out`, slotIndex, weigher.weight);
+    const outS = outPeek ? entryDurationS(outPeek, 0) + entryWaitMs(outPeek) / 1000 : (generated && generated.out ? generated.durationS : 0);
+    const inS = inEntry ? (cursor - windowStart) / 1000 : (generated && generated.in ? generated.durationS : 0);
+    reservedS = inS + outS;
+  }
+  const fillS = optFillS > 0 ? Math.max(1, optFillS - reservedS) : (podMin || podMax ? 0 : Math.max(0, Number(airingSetting('commercials-break-seconds', ch, block)) || 0));
   const spots = fillS ? POD_SLOT_STRIDE : podSize;
   let adMs = 0;
   const pushAd = (entry) => {
@@ -895,7 +906,8 @@ function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podM
   };
   // Handpicked ads lead the break (docs/design/19 §14.1); PLAN_SHAPERS keep them to their hourly limits.
   const leads = commList.filter((e) => weigher.lead(e) && !used.has(e));
-  const toleranceMs = fillS ? exactFillToleranceMs(ch, block) : null;
+  // A tape's own break is always filled exactly (to the second, or as near as the pool allows).
+  const toleranceMs = optFillS > 0 ? Math.max(1000, exactFillToleranceMs(ch, block) || 0) : (fillS ? exactFillToleranceMs(ch, block) : null);
   if (toleranceMs != null) {
     // "Pick ads that fill each break exactly": the ads that add up to the break's length (core/ad-fill.js).
     const fill = fillToLength(unusedIf(noRepeatCommercials, commList), fillS * 1000, {
@@ -1642,6 +1654,8 @@ function planFileStartMs(source, pos, atMs) {
 function planCadence(ctx) {
   const { cc, ch, block, pool, seedKey, i, d, startS, tags, bs, file, podOpts, addAt, lookup } = ctx;
   if (!cc || cc.enabled === false) return;
+  // An act from a recording aired with fresh ads keeps the tape's own breaks (planRecordedBreak).
+  if (file.recordedBreakS != null) return;
   const timing = cc.timing || 'interval';
   if (timing === 'interval') {
     const intervalS = Math.max(1, cc.intervalMinutes || (S.config.commercials && S.config.commercials.intervalMinutes) || 10) * 60;
@@ -1728,6 +1742,18 @@ function planBetweenTrivia(ctx) {
   if (win && win.windowEnd > win.windowStart) addAt(0, [planRef('trivia', undefined, win.entry, win.windowEnd - win.windowStart, null)]);
 }
 
+/**
+ * A recording aired "with fresh ads" (docs/design/20 C13.5): after each of its acts, a break the length
+ * of the one that followed it on the tape, filled from the pool to that length.
+ * @param {object} ctx The plan context (planFile).
+ */
+function planRecordedBreak(ctx) {
+  const lengthS = Number(ctx.file.recordedBreakS);
+  if (!(lengthS > 0)) return;
+  const pod = buildPod(ctx.pool, ctx.ch, ctx.block, `${ctx.seedKey}:recorded`, ctx.i, 0, 0, 0, ctx.tags, ctx.podOpts({ fillS: lengthS }));
+  if (pod) ctx.addAt(ctx.d, podRefs(pod));
+}
+
 // What adds pods to a file's plan, in order (each is `run(ctx)`).
 export const PLAN_CONTRIBUTORS = [
   { id: 'cadence', run: planCadence },
@@ -1735,6 +1761,7 @@ export const PLAN_CONTRIBUTORS = [
   { id: 'up-next', run: planUpNext },
   { id: 'between-station-id', run: planBetweenStationId },
   { id: 'between-trivia', run: planBetweenTrivia },
+  { id: 'recorded-break', run: planRecordedBreak },
 ];
 
 // What moves a pod's program position as it is added, in order (each is `at(atS, ctx)` → atS).

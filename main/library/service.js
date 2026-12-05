@@ -702,7 +702,13 @@ function createLibraryService({
           if (p.kind !== 'program') {
             const known = recordings.matchAd(codes, p.lengthS, ads);
             if (!known) return p;
-            return { ...p, ad: { id: known.ad.id, name: known.ad.name, how: known.how, share: known.share, better: known.how === 'same' && recordings.isBetterCopy(known.ad, width) } };
+            return {
+              ...p,
+              ad: {
+                id: known.ad.id, name: known.ad.name, how: known.how, share: known.share, kind: known.ad.kind || 'commercial', station: known.ad.station || null,
+                better: known.how === 'same' && recordings.isBetterCopy(known.ad, width),
+              },
+            };
           }
           const show = profiles.length ? showMemory.recognize(profiles, { ref, codes, duration: p.lengthS }) : null;
           return show && show.how !== 'folder' ? { ...p, show } : p;
@@ -710,11 +716,12 @@ function createLibraryService({
       }
       const typical = profiles.map((pr) => pr.shape && pr.shape.typicalLengthS).find((x) => x > 0);
       pieces = recordings.spreadShows(recordings.groupEpisodes(pieces, { episodeS: typical || 1500 }));
-      return { available: true, duration: pass.duration, width, pieces, recording: recordings.looksLikeRecording(pieces) };
+      return { available: true, duration: pass.duration, width, pieces, recording: recordings.looksLikeRecording(pieces), station: recordings.stationOf(pieces) };
     },
 
-    // Remembers confirmed commercials from recordings (ad memory): `items` are `{ ref, startS, endS, name? }`.
-    // An ad already remembered gains this copy; a version (a 15 s cut of a 30 s ad) is linked to it.
+    // Remembers confirmed commercials, bumpers and IDs from recordings (ad memory, and station memory for
+    // bumpers): `items` are `{ ref, startS, endS, name?, kind?, station? }`. An ad already remembered gains
+    // this copy (and the station, if it had none); a version (a 15 s cut of a 30 s ad) is linked to it.
     async learnAds({ items }) {
       if (!Array.isArray(items)) throw new Error('A list of ads is required.');
       // One result per item, in order (null for one that couldn't be read), so the caller can link each
@@ -739,12 +746,14 @@ function createLibraryService({
         const known = recordings.matchAd(codes, endS - startS, ads);
         if (known && known.how === 'same') {
           const copies = [...(known.ad.copies || []), { file: item.ref, startS, width: widths.get(item.ref) || null, at: now() }].slice(-20);
-          store.upsertAd({ ...known.ad, copies, name: known.ad.name || item.name || null });
+          store.upsertAd({ ...known.ad, copies, name: known.ad.name || item.name || null, station: known.ad.station || recordings.stationName(item.station) });
           learned.push({ id: known.ad.id, how: 'same' });
           continue;
         }
         const id = `ad-${now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-        const record = recordings.adRecord({ id, codes, lengthS: endS - startS, name: item.name, file: item.ref, startS, width: widths.get(item.ref), now: now() });
+        const record = recordings.adRecord({
+          id, codes, lengthS: endS - startS, name: item.name, file: item.ref, startS, width: widths.get(item.ref), kind: item.kind, station: item.station, now: now(),
+        });
         if (known && known.how === 'version') record.versionOf = known.ad.versionOf || known.ad.id;
         store.upsertAd(record);
         learned.push({ id, how: known ? 'version' : 'new' });
@@ -756,7 +765,8 @@ function createLibraryService({
     // What ad memory holds, without fingerprints.
     listAds() {
       return Object.values(store.load().ads || {}).map((ad) => ({
-        id: ad.id, name: ad.name, lengthS: ad.lengthS, copies: (ad.copies || []).length, versionOf: ad.versionOf || null, firstSeenAt: ad.firstSeenAt,
+        id: ad.id, name: ad.name, lengthS: ad.lengthS, kind: ad.kind || 'commercial', station: ad.station || null,
+        copies: (ad.copies || []).length, versionOf: ad.versionOf || null, firstSeenAt: ad.firstSeenAt,
       }));
     },
 

@@ -440,8 +440,10 @@ export function importCommands(plan, { makeChannel, config, atMs, addedAt = null
     channel.files = suggestion.files.map((f) => ({ ...f }));
     channel.anchor = atMs;
     if (suggestion.kind === 'music' || suggestion.kind === 'movie') channel.adsEnabled = suggestion.kind === 'movie';
-    // A tape aired as recorded keeps its own ads; the channel adds none.
-    if (suggestion.kind === 'recording') channel.adsEnabled = false;
+    // A tape aired as recorded keeps its own ads, and program only has none: the channel adds none.
+    if (suggestion.kind === 'recording' || suggestion.kind === 'recording-program') channel.adsEnabled = false;
+    // With fresh ads: its breaks are planned at the tape's own lengths (interstitials.js planRecordedBreak).
+    if (suggestion.kind === 'recording-fresh') channel.pauseForBreaks = 'on';
     // Stories paired at random (import-story-pairing): the channel plays its parts shuffled.
     if (suggestion.playOrder) channel.playOrder = suggestion.playOrder;
     commands.push({ type: 'channel.insert', channel });
@@ -481,9 +483,12 @@ export function recordingCandidate(item) {
  *   'commercial', 'bumper' or 'skip' (defaults to its kind).
  * @param {object} config The box config (a show's existing channel; the pool's entries for better copies).
  * @param {Function} newId Makes a pool entry id.
- * @returns {{channels: Array<object>, ads: Array<object>, learn: Array<object>, better: Array<object>}} The plan.
+ * @param {object} [opts] Options.
+ * @param {?string} [opts.station] The station the tape is from: its bumpers and IDs are remembered under it.
+ * @returns {{channels: Array<object>, ads: Array<object>, learn: Array<object>, better: Array<object>}} The
+ *   plan; each `learn` row names the pool entry it is (`adId`).
  */
-export function recordingSuggestions(item, pieces, config, newId) {
+export function recordingSuggestions(item, pieces, config, newId, { station = null } = {}) {
   const file = { path: item.ref, duration: item.duration, source: 'local', item: item.id };
   const fallbackName = (item.series && item.series.name) || analyzeItem(item).series || fileName(item.ref).replace(/\.[a-z0-9]+$/i, '').replace(/[._]+/g, ' ').trim();
   const out = { channels: [], ads: [], learn: [], better: [] };
@@ -529,7 +534,70 @@ export function recordingSuggestions(item, pieces, config, newId) {
       file: { path: item.ref, source: 'local', duration: p.lengthS, inS: p.startS, outS: p.endS },
       text: null, contentTags: [], item: item.id, fromRecording: true,
     });
-    if (use === 'commercial') out.learn.push({ ref: item.ref, startS: p.startS, endS: p.endS });
+    const ad = out.ads[out.ads.length - 1];
+    // Commercials go to ad memory; bumpers and IDs too, under the tape's station (station memory).
+    out.learn.push({ ref: item.ref, startS: p.startS, endS: p.endS, kind: use, station, adId: ad.id });
+    if (station) ad.station = station;
   });
   return out;
+}
+
+// How a whole tape can air on a Recordings channel (C13.5), and that channel's name for each.
+export const TAPE_AIRING = [
+  ['recorded', 'As recorded', 'Recordings'],
+  ['fresh', 'With fresh ads', 'Recordings, fresh ads'],
+  ['program', 'Program only', 'Recordings, program only'],
+];
+
+/**
+ * A whole tape as a channel suggestion (C13.5): as recorded (the file itself, original ads and all),
+ * with fresh ads (its acts as parts of the file, each followed by a break the length of the tape's own,
+ * refilled from the pool by the break plan), or program only (its acts with nothing between).
+ * @param {object} item The recording's library item.
+ * @param {Array<object>} pieces Its pieces, each with `use`.
+ * @param {string} mode 'recorded', 'fresh' or 'program'.
+ * @returns {?object} The suggestion `{ key, name, kind, files }`, or null for an unknown mode.
+ */
+export function tapeChannel(item, pieces, mode) {
+  const row = TAPE_AIRING.find(([id]) => id === mode);
+  if (!row) return null;
+  const file = { path: item.ref, duration: item.duration, source: 'local', item: item.id };
+  if (mode === 'recorded') return { key: `rec-whole:${mode}`, name: row[2], kind: 'recording', files: [file] };
+  const acts = pieces.filter((p) => (p.use || p.kind) === 'program');
+  const base = fileName(item.ref).replace(/\.[a-z0-9]+$/i, '');
+  const files = acts.map((a, i) => {
+    const entry = { ...segmentEntry(file, a.startS, a.endS), title: `${base} (part ${i + 1} of ${acts.length})` };
+    // The tape's own break after this act: everything up to the next act (its ads, bumpers and gaps), or
+    // after the last act the ads that close the tape. Always set, so the ordinary cadence never adds more.
+    if (mode === 'fresh') {
+      const tail = pieces.filter((p) => (p.use || p.kind) !== 'program' && (p.use || p.kind) !== 'skip' && p.startS >= a.endS);
+      const until = acts[i + 1] ? acts[i + 1].startS : (tail.length ? tail[tail.length - 1].endS : a.endS);
+      entry.recordedBreakS = Math.max(0, Math.round((until - a.endS) * 10) / 10);
+    }
+    return entry;
+  });
+  return { key: `rec-whole:${mode}`, name: row[2], kind: mode === 'fresh' ? 'recording-fresh' : 'recording-program', files };
+}
+
+// Characters a file name can't hold on Windows.
+const UNSAFE_NAME = /[/\\:*?"<>|]+/g;
+
+/**
+ * A recording's pieces as Splicer clips (C13: export them as files): each piece kept, in the folder its
+ * use files it under, named after the tape and what it is.
+ * @param {object} item The recording's library item.
+ * @param {Array<object>} pieces Its pieces, each with `use`.
+ * @returns {Array<{start: number, end: number, category: string, name: string}>} The clips; left-out pieces aren't in it.
+ */
+export function piecesAsClips(item, pieces) {
+  const base = fileName(item.ref).replace(/\.[a-z0-9]+$/i, '').replace(UNSAFE_NAME, ' ').trim() || 'recording';
+  const CATEGORY = { program: 'episodes', commercial: 'commercials', bumper: 'bumpers' };
+  const counts = {};
+  return pieces.filter((p) => CATEGORY[p.use || p.kind]).map((p) => {
+    const use = p.use || p.kind;
+    counts[use] = (counts[use] || 0) + 1;
+    let what = `${use} ${counts[use]}`;
+    if (use === 'program' && p.show) what = `${p.show.name}${p.show.episode != null ? ` ${p.show.season}x${p.show.episode}` : ''}${p.act ? ` act ${p.act}` : ''}`;
+    return { start: p.startS, end: p.endS, category: CATEGORY[use], name: `${base} - ${what}`.replace(UNSAFE_NAME, ' ').slice(0, 180) };
+  });
 }

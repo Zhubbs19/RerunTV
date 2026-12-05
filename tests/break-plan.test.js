@@ -210,3 +210,26 @@ test('timeline edits store plain file entries and place an added break by video 
   const preset = add.commands.find((c) => c.type === 'item.insert');
   assert.deepEqual(preset.item.breakpoints, [40]);
 });
+
+test('a tape aired with fresh ads: each act is followed by a break the length of the tape’s own, and no other', async () => {
+  // The bumpers are part of the tape's break: 4 + 30 + 22 + 4 fills 60 s exactly.
+  const m = await setup({ timing: 'interval', intervalMinutes: 8 }, [ad('in', 4, 'adBreakIn'), ad('a', 30), ad('g', 22), ad('out', 4, 'adBreakOut')]);
+  const imp = await load('library/importer.js');
+  const item = { id: 'tape', ref: '/tapes/thursday as aired.mkv', duration: 1500 };
+  const p = (startS, endS, kind) => ({ startS, endS, lengthS: endS - startS, kind, use: kind });
+  const pieces = [p(0, 600, 'program'), p(600, 630, 'commercial'), p(630, 660, 'commercial'), p(660, 1400, 'program'), p(1400, 1460, 'commercial'), p(1460, 1500, 'skip')];
+  assert.deepEqual(imp.tapeChannel(item, pieces, 'recorded').files.map((f) => f.path), [item.ref], 'as recorded: the file itself');
+  assert.deepEqual(imp.tapeChannel(item, pieces, 'program').files.map((f) => [f.inS, f.outS, f.recordedBreakS]), [[0, 600, undefined], [660, 1400, undefined]]);
+  const fresh = imp.tapeChannel(item, pieces, 'fresh');
+  assert.equal(fresh.kind, 'recording-fresh');
+  assert.deepEqual(fresh.files.map((f) => f.recordedBreakS), [60, 60], 'the break between the acts, and the ads that close the tape');
+  assert.equal(imp.tapeChannel(item, pieces, 'nope'), null);
+  const ch = { number: 70, name: 'Recordings, fresh ads', anchor: D0, adsEnabled: true, blocks: [], files: fresh.files };
+  const src = m.schedule.resolveActiveSource(ch, D0 + MIN);
+  src.files.forEach((f, i) => {
+    const breaks = f.fit.segments.filter((s) => s.kind === 'break');
+    assert.equal(breaks.length, 1, `act ${i + 1}: one break, not the 8-minute cadence`);
+    const len = breaks[0].airEnd - breaks[0].airStart;
+    assert.ok(Math.abs(len - 60) <= 1, `act ${i + 1}: the break, bumpers and all, fills the tape’s 60 s (${len})`);
+  });
+});

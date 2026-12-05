@@ -19,7 +19,12 @@ import { safeApi } from './util.js';
 import { renderShowMemory, renderTeach, startTeaching, teaching } from './show-memory-ui.js';
 import { call, probeDurations, readItemDetails } from './library.js';
 import { acceptGroup, analyzeItem, suggestGroups } from '../library/tagging.js';
-import { adEntriesFromImport, applyRecognitions, findCleanup, importCommands, importKind, needsRecognition, recordingCandidate, recordingSuggestions, suggestChannels } from '../library/importer.js';
+import {
+  TAPE_AIRING, adEntriesFromImport, applyRecognitions, findCleanup, importCommands, importKind, needsRecognition, piecesAsClips, recordingCandidate,
+  recordingSuggestions, suggestChannels, tapeChannel,
+} from '../library/importer.js';
+import { formatFromRecording } from '../core/formats.js';
+import { splitRecordingPieces } from './splicer.js';
 import { kickAnalysisQueue } from '../library/analysis-queue.js';
 import { checkWatchedFolders, setWatchProbe, watchPrefs, watchStatus } from '../library/import-watch.js';
 
@@ -81,6 +86,7 @@ function prefs() {
     storyPairing: p.storyPairing === 'random' ? 'random' : 'released',
     detectRecordings: p.detectRecordings !== false,
     adMemory: p.adMemory !== false,
+    tapeAirs: ['recorded', 'fresh', 'program'].includes(p.tapeAirs) ? p.tapeAirs : 'none',
     ...watchPrefs(S.config),
     minEpisodes: Number.isFinite(Number(p.minEpisodes)) && Number(p.minEpisodes) >= 1 ? Number(p.minEpisodes) : 13,
     autoAnalyse: ['now', 'overnight', 'never'].includes(p.autoAnalyse) ? p.autoAnalyse : 'overnight',
@@ -180,12 +186,62 @@ async function lookAtRecording(item, task, sure) {
     const result = await call('findPieces', { ref: item.ref });
     if (!result || result.available === false) { I.error = 'Recordings can’t be read without ffmpeg (SYSTEM › ffmpeg).'; return; }
     if (!result.recording && !sure) return;
-    I.recordings.set(item.ref, { pieces: result.pieces.map((p) => ({ ...p, use: p.kind })), airWhole: false, open: false, itemId: item.id });
+    I.recordings.set(item.ref, {
+      pieces: result.pieces.map((p) => ({ ...p, use: p.kind })), airAs: prefs().tapeAirs, open: false, itemId: item.id,
+      duration: result.duration, station: result.station ? result.station.name : '', stationFound: result.station || null,
+    });
     I.skip.add(item.id);
     replanChannels();
   } finally {
     if (!task) own.end();
   }
+}
+
+/**
+ * A recording's second row: the station it's from (station memory: its bumpers and IDs are remembered
+ * under it, and a later tape is recognised by them), a format measured from its breaks, and its pieces
+ * written out as files through the Splicer.
+ * @param {string} ref The recording.
+ * @param {object} rec Its entry in `I.recordings`.
+ * @returns {HTMLElement} The row.
+ */
+function recordingTools(ref, rec) {
+  const station = h('input', { attrs: { type: 'text', 'aria-label': 'The station it’s from', placeholder: 'Station (optional)', maxlength: '80' } });
+  station.value = rec.station || '';
+  station.addEventListener('change', () => { rec.station = station.value.trim(); });
+  const found = rec.stationFound
+    ? h('span', { className: 'library-reason', text: ` Recognised by ${plural(rec.stationFound.bumpers, 'bumper')} seen before.` })
+    : null;
+  const item = { id: rec.itemId, ref, duration: rec.duration };
+  return h('div', { className: 'import-row import-recording-tools', attrs: { 'data-nav-zone': 'import-recordings' } },
+    station, found,
+    Button({
+      label: 'MAKE A FORMAT', variant: 'quiet',
+      onPress: () => {
+        const format = formatFromRecording(rec.pieces, { id: `format-${randomInterstitialId()}`, label: `${rec.station || basename(ref).replace(/\.[a-z0-9]+$/i, '')} as aired`, durationS: rec.duration });
+        if (!format) { alertDialog('No episode on this tape has a break after it to measure.'); return; }
+        dispatch({ type: 'item.insert', collection: 'formats', item: format }, { label: `Make format ${format.label}` });
+        rec.formatMade = format.label;
+        renderImporter();
+      },
+    }),
+    Button({
+      label: 'EXPORT PIECES', variant: 'quiet',
+      onPress: () => {
+        const clips = piecesAsClips(item, rec.pieces);
+        if (!clips.length) { alertDialog('Every piece is left out.'); return; }
+        rec.exporting = true;
+        renderImporter();
+        splitRecordingPieces(ref, clips, `Export ${basename(ref)}`)
+          .then((result) => { rec.exported = result && result.out; })
+          .catch((e) => { if (!e.cancelled) alertDialog(e.message); })
+          .finally(() => { rec.exporting = false; renderImporter(); });
+      },
+      disabled: !!rec.exporting,
+    }),
+    rec.formatMade ? h('span', { className: 'library-reason', text: ` Added the format “${rec.formatMade}” (BREAKS › FORMATS).` }) : null,
+    rec.exporting ? h('span', { className: 'library-reason', text: ' Writing the pieces (see LIBRARY › SPLICER › RUNS)…' }) : null,
+    rec.exported ? h('span', { className: 'library-reason', text: ` Pieces written to ${rec.exported}.` }) : null);
 }
 
 /**
@@ -378,17 +434,20 @@ async function applyImport() {
     for (const [ref, rec] of I.recordings) {
       const item = I.items.find((x) => x.ref === ref);
       if (!item) continue;
-      const planned = recordingSuggestions(item, rec.pieces, S.config, randomInterstitialId);
+      const planned = recordingSuggestions(item, rec.pieces, S.config, randomInterstitialId, { station: rec.station });
       if (planned.learn.length && prefs().adMemory) {
         // eslint-disable-next-line no-await-in-loop -- one recording at a time
         const { learned } = await call('learnAds', { items: planned.learn });
-        const commercials = planned.ads.filter((a) => a.type === 'commercial');
-        commercials.forEach((a, i) => { if (learned[i]) a.memoryId = learned[i].id; });
+        planned.learn.forEach((row, i) => {
+          const ad = planned.ads.find((a) => a.id === row.adId);
+          if (ad && learned[i]) ad.memoryId = learned[i].id;
+        });
       }
       recChannels.push(...planned.channels);
       recAds.push(...planned.ads);
       better.push(...planned.better);
-      if (rec.airWhole) recChannels.push({ key: `rec-whole:${ref}`, name: 'Recordings', kind: 'recording', files: [{ path: ref, duration: item.duration, source: 'local', item: item.id }] });
+      const whole = rec.airAs !== 'none' ? tapeChannel(item, rec.pieces, rec.airAs) : null;
+      if (whole) recChannels.push(whole);
     }
     // Several tapes for one Recordings channel make one channel.
     const merged = [];
@@ -600,8 +659,16 @@ export function renderImporter() {
     const row = h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-recordings' } },
       h('span', { text: `${basename(ref)}: ${recordingSummary(rec.pieces)}` }),
       Button({ label: rec.open ? 'HIDE PIECES' : 'PIECES', variant: 'quiet', onPress: () => { rec.open = !rec.open; renderImporter(); } }),
-      tick(rec.airWhole, (on) => { rec.airWhole = on; }, 'also air the whole tape as recorded'));
+      (() => {
+        // Also air the whole tape on a Recordings channel, and how (C13.5).
+        const pick = h('select', { attrs: { 'aria-label': 'Also air the whole tape' } });
+        [['none', 'Don’t air the whole tape'], ...TAPE_AIRING.map(([id, label]) => [id, `Air it whole: ${label.toLowerCase()}`])].forEach(([v, l]) => pick.appendChild(new Option(l, v)));
+        pick.value = rec.airAs;
+        pick.addEventListener('change', () => { rec.airAs = pick.value; });
+        return pick;
+      })());
     root.appendChild(row);
+    root.appendChild(recordingTools(ref, rec));
     if (!rec.open) return;
     const kinds = [['program', 'Program'], ['commercial', 'Commercial'], ['bumper', 'Bumper'], ['skip', 'Leave out']];
     rec.pieces.forEach((p) => {
