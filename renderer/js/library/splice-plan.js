@@ -1,4 +1,4 @@
-// The SPLICER page's cut editor, as data (setup/splicer.js draws it). Pure:
+// The SPLICER page's cut editor, as data (setup/marks-editor.js draws it). Pure:
 // no DOM, no host calls, so tests/splicer.test.js runs it directly.
 //
 // One model per recording: the cuts the detectors found (each a gap

@@ -32,8 +32,9 @@ import { commitOwnerFields, probeDurationForEntry } from './util.js';
 import { basename, plural } from '../core/util.js';
 import { renderChannelList } from './channels.js';
 import {
-  addCut, clipsOf, counts, createModel, episodeNames, keptCuts, mergeWithNext, moveCut, planFor, setClipMeta, setKept,
+  clipsOf, counts, createModel, episodeNames, keptCuts, planFor, setClipMeta, setKept,
 } from '../library/splice-plan.js';
+import { openMarksEditor } from './marks-editor.js';
 
 // ---------- What the detectors can be told ----------
 
@@ -88,14 +89,6 @@ const PRESETS = [
   { key: 'custom', label: 'My own settings', values: {},
     help: 'Leaves the settings as you set them.' },
 ];
-
-// Where a clip can go, with its label and badge tone.
-const CATEGORY = {
-  episodes: { label: 'Episode', tone: 'default' },
-  commercials: { label: 'Commercial', tone: 'warning' },
-  bumpers: { label: 'Bumper', tone: 'success' },
-  skip: { label: 'Don’t save', tone: 'default' },
-};
 
 // Ad pool types a clip can become (the video ones, interstitials.js).
 const POOL_TYPES = [
@@ -624,7 +617,7 @@ async function findCuts(review) {
       return;
     }
     editorVideo()?.pause();
-    V.edit = { models: files.map(createModel), current: 0, selected: null, repeats: {}, reviewed: !!review, failures: result.failures || [], out: request.out };
+    V.edit = { models: files.map(createModel), current: 0, repeats: {}, reviewed: !!review, failures: result.failures || [], out: request.out, editor: null, editorModel: null, pictureUrls: new Map() };
     await renderEditor();
   });
 }
@@ -638,128 +631,12 @@ const currentModel = () => V.edit && V.edit.models[V.edit.current];
  * Finds the editor's video element.
  * @returns {?HTMLVideoElement} The editor's player.
  */
-const editorVideo = () => document.getElementById('splicer-edit-video');
-
+const editorVideo = () => (V.edit && V.edit.editor ? V.edit.editor.video() : null);
 /**
- * Moves the editor's player.
- * @param {number} t The time in seconds; clamped at 0.
+ * Sets the editor's status line.
+ * @param {string} text The note.
  */
-function seek(t) {
-  const video = editorVideo();
-  if (video) video.currentTime = Math.max(0, t);
-}
-
-/**
- * Selects a cut in the editor and re-renders it with that cut focused.
- * @param {string} id The cut id.
- * @param {object} [opts] Options.
- * @param {boolean} [opts.seekTo=true] Move the player to just before the cut.
- */
-function selectCut(id, { seekTo = true } = {}) {
-  V.edit.selected = id;
-  const cut = currentModel().cuts.find((c) => c.id === id);
-  if (cut && seekTo) seek(Math.max(0, cut.from - 1.5));
-  renderEditor({ keepVideo: true, focusCut: id });
-}
-
-/**
- * Gets one frame's length for nudging a cut.
- * @param {object} model A splice model.
- * @returns {number} One frame in seconds (30 fps when unknown).
- */
-const frameStep = (model) => 1 / (model.fps || 30);
-
-/**
- * The recording as a strip: clips coloured by where they go, gaps dark,
- * cuts as focusable markers; the playhead follows the player.
- * @param {object} model The splice model.
- * @param {Array<object>} clips The model's clips from `clipsOf`.
- * @returns {object} `{ strip, head }`: the timeline element and its playhead.
- */
-function timeline(model, clips) {
-  const pct = (t) => `${(t / model.duration) * 100}%`;
-  const strip = h('div', { className: 'splicer-timeline', attrs: { role: 'group', 'aria-label': 'Recording timeline. Click to move the player; a selected cut moves with the arrow keys (Shift for a second), Delete removes it.' } });
-  clips.forEach((clip) => strip.appendChild(h('div', {
-    className: `splicer-tl-clip cat-${clip.category}`,
-    style: { left: pct(clip.start), width: pct(clip.duration) },
-    attrs: { title: `#${clip.index} · ${CATEGORY[clip.category].label} · ${formatDuration(clip.duration)}` },
-  })));
-  model.cuts.forEach((cut) => {
-    const marker = h('button', {
-      type: 'button',
-      className: `splicer-tl-cut${cut.kept ? '' : ' is-dropped'}${V.edit.selected === cut.id ? ' is-selected' : ''}`,
-      style: { left: pct(cut.at) },
-      dataset: { cutId: cut.id },
-      attrs: { 'aria-label': `Cut at ${formatTime(cut.at)}${cut.kept ? '' : ', removed'}`, 'aria-pressed': String(V.edit.selected === cut.id) },
-    });
-    marker.addEventListener('click', (event) => { event.stopPropagation(); selectCut(cut.id); });
-    marker.addEventListener('keydown', (event) => {
-      const step = event.shiftKey ? 1 : frameStep(model);
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-        event.preventDefault();
-        V.edit.selected = cut.id;
-        moveCut(model, cut.id, event.key === 'ArrowLeft' ? -step : step);
-        seek(cut.from - 1);
-        renderEditor({ keepVideo: true, focusCut: cut.id });
-      } else if (event.key === 'Delete' || event.key === 'Backspace') {
-        event.preventDefault();
-        setKept(model, cut.id, !cut.kept);
-        renderEditor({ keepVideo: true });
-      }
-    });
-    strip.appendChild(marker);
-  });
-  const head = h('div', { className: 'splicer-tl-playhead', attrs: { 'aria-hidden': 'true' } });
-  strip.appendChild(head);
-  strip.addEventListener('click', (event) => {
-    if (event.target !== strip && !event.target.classList.contains('splicer-tl-clip')) return;
-    const rect = strip.getBoundingClientRect();
-    seek(((event.clientX - rect.left) / rect.width) * model.duration);
-  });
-  return { strip, head };
-}
-
-/**
- * Builds the toolbar under the timeline: add a cut, use the frame as a logo time, and, for a selected cut, nudge, play across, remove or restore it.
- * @param {object} model The splice model.
- * @returns {HTMLElement} The toolbar.
- */
-function cutToolbar(model) {
-  const bar = h('div', { className: 'library-actions splicer-cut-tools' });
-  bar.append(
-    Button({ label: 'ADD A CUT HERE', id: 'splicer-add-cut-btn', onPress: () => {
-      const cut = addCut(model, editorVideo()?.currentTime || 0);
-      if (cut) { V.edit.selected = cut.id; renderEditor({ keepVideo: true, focusCut: cut.id }); }
-      else $('splicer-edit-note').textContent = 'There is already a cut there.';
-    } }),
-    Button({ label: 'USE THIS FRAME AS THE LOGO', variant: 'quiet', title: 'Adds the player’s time to “Logo appears at”. Preview again to use it.', onPress: () => {
-      const t = Math.round((editorVideo()?.currentTime || 0) * 10) / 10;
-      const times = String(V.values.logoTime || '').split(',').map((x) => x.trim()).filter(Boolean);
-      if (!times.includes(String(t))) times.push(String(t));
-      V.values.logoTime = times.join(', ');
-      saveSettingsSoon({ preset: 'custom', detectOptions: { ...V.values } });
-      $('splicer-preset').value = 'custom';
-      paintPresetHelp();
-      renderOptions();
-      $('splicer-edit-note').textContent = `Added ${t} s as a logo time. PREVIEW CUTS again to find every place it shows up.`;
-    } }),
-  );
-  const cut = model.cuts.find((c) => c.id === V.edit.selected);
-  if (cut) {
-    const nudge = (delta) => () => { moveCut(model, cut.id, delta); seek(cut.from - 1); renderEditor({ keepVideo: true, focusCut: cut.id }); };
-    const f = frameStep(model);
-    bar.append(
-      h('span', { className: 'splicer-cut-label', text: `Cut at ${formatTime(cut.at)}${cut.moved ? ' (moved)' : ''}` }),
-      IconButton({ icon: '⏪', label: 'Move the cut 1 second earlier', onPress: nudge(-1) }),
-      IconButton({ icon: '◀', label: 'Move the cut 1 frame earlier', onPress: nudge(-f) }),
-      IconButton({ icon: '▶', label: 'Move the cut 1 frame later', onPress: nudge(f) }),
-      IconButton({ icon: '⏩', label: 'Move the cut 1 second later', onPress: nudge(1) }),
-      Button({ label: 'PLAY ACROSS IT', onPress: () => { seek(cut.from - 2); editorVideo()?.play().catch(() => {}); } }),
-      Button({ label: cut.kept ? 'REMOVE CUT' : 'RESTORE CUT', variant: cut.kept ? 'danger' : 'default', id: 'splicer-cut-toggle-btn', onPress: () => { setKept(model, cut.id, !cut.kept); renderEditor({ keepVideo: true }); } }),
-    );
-  }
-  return bar;
-}
+const editNote = (text) => { if (V.edit && V.edit.editor) V.edit.editor.setNote(text); };
 
 /**
  * Turns a local path into a loadable URL.
@@ -773,23 +650,27 @@ async function thumbUrl(path) {
 /**
  * Builds the grid of before/after cut pictures, each with a keep checkbox and a larger view that can keep or remove the cut.
  * @param {object} model The splice model.
- * @returns {Promise<?HTMLElement>} The grid, or null when no cut has a picture.
+ * @returns {?HTMLElement} The grid, or null when no cut has a picture (or their URLs aren't ready yet).
  */
-async function pictureGrid(model) {
+function pictureGrid(model) {
+  const urls = V.edit.pictureUrls.get(model) || null;
   const withPictures = model.cuts.filter((c) => c.thumbPath);
-  if (!withPictures.length) return null;
+  if (!withPictures.length || !urls) return null;
+  // Read at click time: the first draw happens inside openMarksEditor, before V.edit.editor is set.
+  const editor = { render: () => V.edit?.editor?.render(), select: (what) => V.edit?.editor?.select(what) };
+  const selected = V.edit.editor ? V.edit.editor.state.selected : null;
   const grid = h('div', { className: 'splicer-thumbs' });
-  const urls = await Promise.all(withPictures.map((c) => thumbUrl(c.thumbPath)));
-  withPictures.forEach((cut, i) => {
+  withPictures.forEach((cut) => {
+    const url = urls.get(cut.thumbPath) || '';
     const title = `Cut at ${formatTime(cut.at)}`;
     const checkbox = h('input', { type: 'checkbox', checked: cut.kept });
-    checkbox.addEventListener('change', () => { setKept(model, cut.id, checkbox.checked); renderEditor({ keepVideo: true }); });
-    const img = h('img', { src: urls[i], alt: `Before and after the ${title.toLowerCase()}`, loading: 'lazy' });
+    checkbox.addEventListener('change', () => { setKept(model, cut.id, checkbox.checked); editor.render(); });
+    const img = h('img', { src: url, alt: `Before and after the ${title.toLowerCase()}`, decoding: 'async' });
     const zoom = h('button', { type: 'button', className: 'splicer-thumb-zoom', attrs: { 'aria-label': `See the ${title.toLowerCase()} larger` } }, img);
     zoom.addEventListener('click', async () => {
       const keep = await Dialog({
         title: title.toUpperCase(),
-        body: h('img', { className: 'splicer-thumb-large', src: urls[i], alt: `Before and after the ${title.toLowerCase()}` }),
+        body: h('img', { className: 'splicer-thumb-large', src: url, alt: `Before and after the ${title.toLowerCase()}` }),
         kind: 'alert',
         dismissValue: null,
         actions: [
@@ -797,48 +678,17 @@ async function pictureGrid(model) {
           { label: 'KEEP THIS CUT', variant: 'primary', value: true, isDefault: cut.kept },
         ],
       }).result;
-      if (keep !== null && keep !== undefined) { setKept(model, cut.id, keep); renderEditor({ keepVideo: true }); }
+      if (keep !== null && keep !== undefined) { setKept(model, cut.id, keep); editor.render(); }
     });
-    grid.appendChild(h('div', { className: `splicer-thumb${cut.kept ? '' : ' is-dropped'}${V.edit.selected === cut.id ? ' is-selected' : ''}` },
+    const on = selected && selected.kind === 'cut' && selected.id === cut.id;
+    grid.appendChild(h('div', { className: `splicer-thumb${cut.kept ? '' : ' is-dropped'}${on ? ' is-selected' : ''}` },
       zoom,
       h('div', { className: 'splicer-thumb-meta' },
         h('label', {}, checkbox, h('span', { text: title })),
         cut.moved ? Chip({ text: 'MOVED', tone: 'accent', title: 'The picture is from before the cut was moved.' }) : null,
-        Button({ label: 'SHOW', variant: 'quiet', onPress: () => selectCut(cut.id) }))));
+        Button({ label: 'SHOW', variant: 'quiet', onPress: () => editor.select({ kind: 'cut', id: cut.id }) }))));
   });
   return grid;
-}
-
-/**
- * Builds the clips table: start, length, name, where it goes, repeat marks, play and merge.
- * @param {object} model The splice model.
- * @param {Array<object>} clips The model's clips from `clipsOf`.
- * @param {number} fileIndex The recording's index in the editor, for repeat lookups.
- * @returns {HTMLElement} The table.
- */
-function clipsTable(model, clips, fileIndex) {
-  const repeatOf = (clip) => V.edit.repeats[`${fileIndex}:${clip.index - 1}`];
-  const rows = clips.map((clip) => {
-    const name = h('input', { type: 'text', className: 'title-row-input splicer-clip-name', value: clip.name, placeholder: 'Automatic name', spellcheck: false, attrs: { 'aria-label': `Name for clip ${clip.index}` } });
-    name.addEventListener('change', () => { setClipMeta(model, clip.key, { name: name.value.trim() }); });
-    const category = h('select', { attrs: { 'aria-label': `Where clip ${clip.index} goes` } },
-      Object.entries(CATEGORY).map(([id, c]) => h('option', { value: id, text: c.label, selected: id === clip.category })));
-    category.addEventListener('change', () => { setClipMeta(model, clip.key, { category: category.value }); renderEditor({ keepVideo: true }); });
-    const repeat = repeatOf(clip);
-    return h('tr', { className: clip.category === 'skip' ? 'is-skipped' : '' },
-      h('td', { className: 'num', text: String(clip.index) }),
-      h('td', { className: 'num', text: formatTime(clip.start) }),
-      h('td', { className: 'num', text: formatDuration(clip.duration) }),
-      h('td', {}, name),
-      h('td', {}, h('span', { className: 'splicer-clip-where' }, category,
-        repeat ? Chip({ text: `REPEAT OF #${Number(repeat.split(':')[1]) + 1}`, tone: 'warning', title: 'The same thing aired earlier on this tape.' }) : null)),
-      h('td', {}, h('span', { className: 'library-row-actions' },
-        IconButton({ icon: '▶', label: `Play clip ${clip.index}`, onPress: () => { seek(clip.start); editorVideo()?.play().catch(() => {}); } }),
-        clip.nextId !== 'end' ? Button({ label: 'MERGE WITH NEXT', variant: 'quiet', onPress: () => { mergeWithNext(model, clip); renderEditor({ keepVideo: true }); } }) : null)));
-  });
-  return h('table', { className: 'library-table splicer-table' },
-    h('thead', {}, h('tr', {}, ['#', 'Starts', 'Length', 'Name', 'Goes to', ''].map((label) => h('th', { text: label, attrs: { scope: 'col' } })))),
-    h('tbody', {}, rows));
 }
 
 /**
@@ -856,68 +706,97 @@ function namingRow(model) {
     Button({ label: 'NUMBER THEM', id: 'splicer-number-btn', onPress: () => {
       const names = episodeNames(clipsOf(model, editOpts()), series.value.trim(), { season: Number(season.value) || 1, episode: Number(episode.value) || 1 });
       Object.entries(names).forEach(([key, value]) => setClipMeta(model, key, { name: value }));
-      renderEditor({ keepVideo: true });
+      V.edit.editor.render();
     } }));
 }
 
-let editorRender = 0;
 /**
- * Renders the cut editor for the current recording. A newer render started while this one awaits wins.
- * @param {object} [opts] Options.
- * @param {boolean} [opts.keepVideo=false] Reuse the existing player so playback is not interrupted.
- * @param {?string} [opts.focusCut=null] A cut id to focus afterwards.
- * @returns {Promise<void>} Resolves once rendered.
+ * Loads the cut pictures' URLs for a model once, so the editor opens with its pictures in place.
+ * @param {object} model The splice model.
+ * @returns {Promise<void>} Resolves once they are known.
  */
-async function renderEditor({ keepVideo = false, focusCut = null } = {}) {
+async function loadPictureUrls(model) {
+  if (V.edit.pictureUrls.has(model)) return;
+  const paths = model.cuts.map((c) => c.thumbPath).filter(Boolean);
+  const pairs = await Promise.all(paths.map(async (p) => [p, await thumbUrl(p)]));
+  if (V.edit) V.edit.pictureUrls.set(model, new Map(pairs));
+}
+
+/**
+ * Opens the one marks editor (setup/marks-editor.js, docs/design/20 C13.4) on the current recording's cuts,
+ * with the Splicer's own parts in its slots: the recording picker, USE THIS FRAME AS THE LOGO, the cut
+ * pictures, the naming row, repeat chips and the FIND REPEATS / SPLIT THESE CLIPS row. With `keepVideo` the
+ * open editor is just redrawn, so playback isn't interrupted.
+ * @param {object} [opts] Options.
+ * @param {boolean} [opts.keepVideo=false] Redraw the open editor instead of opening a new one.
+ * @returns {Promise<void>} Resolves once it is drawn.
+ */
+async function renderEditor({ keepVideo = false } = {}) {
   const results = $('splicer-split-results');
-  if (!V.edit) return;
-  const renderId = ++editorRender;
+  if (!V.edit || !results) return;
   const model = currentModel();
-  const clips = clipsOf(model, editOpts());
-  const c = counts(clips);
-  const kept = keptCuts(model).length;
-
-  // The player survives re-renders, so editing never interrupts playback.
-  let video = keepVideo ? editorVideo() : null;
-  if (!video || video.dataset.source !== model.sourcePath) {
-    video = h('video', { id: 'splicer-edit-video', className: 'splicer-edit-video', controls: true, preload: 'metadata', dataset: { source: model.sourcePath } });
-    video.src = await thumbUrl(model.sourcePath);
-  }
-  const { strip, head } = timeline(model, clips);
-  const moveHead = () => { head.style.left = `${(video.currentTime / model.duration) * 100}%`; };
-  video.ontimeupdate = moveHead;
-  moveHead();
-
-  const fileSelect = V.edit.models.length > 1 ? h('select', { attrs: { 'aria-label': 'Recording to edit' } },
-    V.edit.models.map((m, i) => h('option', { value: String(i), text: m.sourceFile, selected: i === V.edit.current }))) : null;
-  if (fileSelect) fileSelect.addEventListener('change', () => { V.edit.current = Number(fileSelect.value); V.edit.selected = null; renderEditor(); });
-
-  const pictures = await pictureGrid(model);
-  if (renderId !== editorRender) return;
-  const total = V.edit.models.reduce((n, m) => n + clipsOf(m, editOpts()).filter((x) => x.category !== 'skip').length, 0);
-  const noteText = document.getElementById('splicer-edit-note')?.textContent || '';
-
-  results.replaceChildren(...[
-    h('div', { className: 'splicer-editor-head' },
-      fileSelect,
-      note(`${model.sourceFile}: ${plural(clips.length, 'clip')} — ${categorySummary(c) || 'nothing'}${c.skip ? `, ${c.skip} not saved` : ''}. ${plural(kept, 'cut')}${model.cuts.length > kept ? ` (${model.cuts.length - kept} removed)` : ''}. Nothing is written until you split.`, 'success')),
-    h('div', { className: 'splicer-player' }, video, strip),
-    cutToolbar(model),
-    h('p', { id: 'splicer-edit-note', className: 'panel-status', text: noteText, attrs: { role: 'status', 'aria-live': 'polite' } }),
-    pictures ? h('details', { className: 'splicer-disclosure', open: true }, h('summary', { text: `CUT PICTURES (${model.cuts.filter((x) => x.thumbPath).length})` }), pictures) : null,
-    namingRow(model),
-    clipsTable(model, clips, V.edit.current),
-    failuresBlock(V.edit.failures),
-    h('div', { className: 'library-actions splicer-edit-actions' },
-      Badge({ text: `${total} TO SAVE`, tone: 'success' }),
-      Button({ label: 'FIND REPEATS', id: 'splicer-find-repeats-btn', title: 'Look for commercials and bumpers that aired more than once', onPress: findRepeatsNow }),
-      Object.keys(V.edit.repeats).length ? Button({ label: 'DON’T SAVE REPEATS', variant: 'quiet', id: 'splicer-skip-repeats-btn', onPress: skipRepeats }) : null,
-      Button({ label: 'DISCARD EDITS', variant: 'quiet', onPress: async () => {
-        if (await confirmDialog({ message: 'Close the editor? The cuts you changed are lost; nothing has been written.', confirmText: 'DISCARD' })) { editorVideo()?.pause(); V.edit = null; results.replaceChildren(); }
+  if (keepVideo && V.edit.editor && V.edit.editorModel === model) { V.edit.editor.render(); return; }
+  editorVideo()?.pause();
+  await loadPictureUrls(model);
+  if (!V.edit || currentModel() !== model) return;
+  const fileIndex = V.edit.current;
+  const repeatOf = (clip) => V.edit.repeats[`${fileIndex}:${clip.index - 1}`];
+  V.edit.editorModel = model;
+  V.edit.editor = openMarksEditor(results, model, {
+    idPrefix: 'splicer',
+    marks: false,
+    toUrl: thumbUrl,
+    clipOptions: editOpts(),
+    summary: (clips) => {
+      const c = counts(clips);
+      const kept = keptCuts(model).length;
+      return `${model.sourceFile}: ${plural(clips.length, 'clip')} — ${categorySummary(c) || 'nothing'}${c.skip ? `, ${c.skip} not saved` : ''}. ${plural(kept, 'cut')}${model.cuts.length > kept ? ` (${model.cuts.length - kept} removed)` : ''}. Nothing is written until you split.`;
+    },
+    header: () => {
+      if (V.edit.models.length < 2) return null;
+      const fileSelect = h('select', { attrs: { 'aria-label': 'Recording to edit' } },
+        V.edit.models.map((m, i) => h('option', { value: String(i), text: m.sourceFile, selected: i === V.edit.current })));
+      fileSelect.addEventListener('change', () => { V.edit.current = Number(fileSelect.value); renderEditor(); });
+      return h('div', { className: 'splicer-editor-head' }, fileSelect);
+    },
+    toolExtras: () => [
+      Button({ label: 'USE THIS FRAME AS THE LOGO', variant: 'quiet', title: 'Adds the player’s time to “Logo appears at”. Preview again to use it.', onPress: () => {
+        const t = Math.round((editorVideo()?.currentTime || 0) * 10) / 10;
+        const times = String(V.values.logoTime || '').split(',').map((x) => x.trim()).filter(Boolean);
+        if (!times.includes(String(t))) times.push(String(t));
+        V.values.logoTime = times.join(', ');
+        saveSettingsSoon({ preset: 'custom', detectOptions: { ...V.values } });
+        $('splicer-preset').value = 'custom';
+        paintPresetHelp();
+        renderOptions();
+        editNote(`Added ${t} s as a logo time. PREVIEW CUTS again to find every place it shows up.`);
       } }),
-      Button({ label: `SPLIT THESE CLIPS (${total})`, variant: 'primary', id: 'splicer-plan-split-btn', disabled: !V.ffmpeg || !total, onPress: splitEdited })),
-  ].filter(Boolean));
-  if (focusCut) results.querySelector(`.splicer-tl-cut[data-cut-id="${focusCut}"]`)?.focus();
+    ],
+    middle: () => {
+      const pictures = pictureGrid(model);
+      return [
+        pictures ? h('details', { className: 'splicer-disclosure', open: true }, h('summary', { text: `CUT PICTURES (${model.cuts.filter((x) => x.thumbPath).length})` }), pictures) : null,
+        namingRow(model),
+      ];
+    },
+    pieceExtra: (clip) => {
+      const repeat = repeatOf(clip);
+      return repeat ? Chip({ text: `REPEAT OF #${Number(repeat.split(':')[1]) + 1}`, tone: 'warning', title: 'The same thing aired earlier on this tape.' }) : null;
+    },
+    actions: () => {
+      const total = V.edit.models.reduce((n, m) => n + clipsOf(m, editOpts()).filter((x) => x.category !== 'skip').length, 0);
+      return [
+        failuresBlock(V.edit.failures),
+        Badge({ text: `${total} TO SAVE`, tone: 'success' }),
+        Button({ label: 'FIND REPEATS', id: 'splicer-find-repeats-btn', title: 'Look for commercials and bumpers that aired more than once', onPress: findRepeatsNow }),
+        Object.keys(V.edit.repeats).length ? Button({ label: 'DON’T SAVE REPEATS', variant: 'quiet', id: 'splicer-skip-repeats-btn', onPress: skipRepeats }) : null,
+        Button({ label: 'DISCARD EDITS', variant: 'quiet', onPress: async () => {
+          if (await confirmDialog({ message: 'Close the editor? The cuts you changed are lost; nothing has been written.', confirmText: 'DISCARD' })) { editorVideo()?.pause(); V.edit = null; results.replaceChildren(); }
+        } }),
+        Button({ label: `SPLIT THESE CLIPS (${total})`, variant: 'primary', id: 'splicer-plan-split-btn', disabled: !V.ffmpeg || !total, onPress: splitEdited }),
+      ];
+    },
+  });
 }
 
 /**
@@ -942,7 +821,7 @@ async function findRepeatsNow() {
     V.edit.repeats = (result && result.repeats) || {};
     const n = Object.keys(V.edit.repeats).length;
     await renderEditor({ keepVideo: true });
-    $('splicer-edit-note').textContent = n ? `${plural(n, 'clip')} aired earlier on the same tape. DON’T SAVE REPEATS skips them.` : 'No repeats found.';
+    editNote(n ? `${plural(n, 'clip')} aired earlier on the same tape. DON’T SAVE REPEATS skips them.` : 'No repeats found.');
   });
 }
 
@@ -985,7 +864,7 @@ async function splitNow() {
   await runAction('split', async () => {
     const { result } = await startRun({ kind: 'split', ...sourceRequest() }, `Split ${sourceLabel()}`);
     if (!V.edit) splitDone(result);
-    else $('splicer-edit-note').textContent = `Split ${sourceLabel()}: ${plural((result.manifest || []).length, 'clip')} written to ${result.out}.`;
+    else editNote(`Split ${sourceLabel()}: ${plural((result.manifest || []).length, 'clip')} written to ${result.out}.`);
   });
 }
 

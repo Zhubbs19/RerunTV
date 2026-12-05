@@ -933,14 +933,21 @@ and station memory, and nothing has to be cut into files unless you want files.
   HERE, PLAY ACROSS IT, DROP / RESTORE; arrow keys and Delete do the same), and the pieces list (what each
   is, its name, play, MERGE WITH NEXT). IMPORT opens it with EDIT PIECES on a recording; saving goes through
   `piecesAfterEdit`, which keeps a piece's recognition when its range didn't change and gives a split act
-  its episode and show. The Splicer's own page, teaching and REVIEW don't use it yet.
+  its episode and show.
+
+  **The Splicer page uses it too** (LIBRARY › SPLICER's PREVIEW CUTS / REVIEW CUTS): the editor's slot options
+  (`header`, `toolExtras`, `middle`, `pieceExtra`, `actions`, `idPrefix`, `clipOptions`, `marks: false`) carry the
+  Splicer's own parts: the recording picker, USE THIS FRAME AS THE LOGO, the cut pictures, the naming row, the
+  REPEAT OF chips and the FIND REPEATS / DON'T SAVE REPEATS / SPLIT THESE CLIPS row. A clip's "Goes to" folder is
+  now the editor's finer type (a station ID or promo still splits into its folder). Teaching and REVIEW don't
+  use it yet.
 - **Export** (C13.6): EXPORT PIECES writes the kept pieces through the Splicer (`splitRecordingPieces`, one
   `splitPlan` run shown in its RUNS), into episodes / commercials / bumpers folders beside the tape.
 - **Engine:** a pool entry's file can have `inS` / `outS`. The break player starts at the in point and
   stops at the out point (checked live: a 15 s ad inside the tape played from 633.2 s and stopped at
   648.3 s).
 - **Not yet:**
-  - the Splicer page, teaching and REVIEW moving onto the marks editor (C13.4; IMPORT uses it);
+  - teaching and REVIEW moving onto the marks editor (C13.4; IMPORT and the Splicer page use it);
   - station memory's logo pictures and promos for which show (bumpers by sound only for now);
   - a JOBS list shared with the Splicer (export shows in the Splicer's RUNS);
   - moving LIBRARY › SPLICER under IMPORT;

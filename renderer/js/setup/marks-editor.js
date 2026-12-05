@@ -1,8 +1,9 @@
 // The one marks editor (docs/design/20 C13.4): a recording's player over a timeline with three lanes
 // (the pieces by type, the cuts between them, and the marks found in it), a toolbar for the selected cut
 // or mark, and the pieces list. The data is library/splice-plan.js's model; this file only draws it and
-// turns clicks and keys into that model's calls. The IMPORT page opens it on a recording's pieces; it is
-// built to take the Splicer's cuts, teaching and mark review the same way.
+// turns clicks and keys into that model's calls. The IMPORT page opens it on a recording's pieces and the
+// Splicer page on its found cuts; a caller adds its own parts through the slot options (a header, toolbar
+// buttons, panels above the pieces list, a note per piece, its own action row).
 import { Button, Chip, IconButton } from '../ui/button.js';
 import { h } from '../ui/kit-core.js';
 import { formatDuration, plural } from '../core/util.js';
@@ -33,13 +34,27 @@ function timeText(t) {
  * @param {HTMLElement} container Where it is drawn (its children are replaced).
  * @param {object} model A splice-plan.js model (changed in place as you edit).
  * @param {object} opts Options.
- * @param {Function} opts.onSave Called with the model when you save.
- * @param {Function} opts.onCancel Called when you close it without saving.
+ * @param {Function} [opts.onSave] Called with the model when you save (with no `actions` slot).
+ * @param {Function} [opts.onCancel] Called when you close it without saving (with no `actions` slot).
  * @param {Function} [opts.toUrl] Turns the recording's path into a playable URL (window.api.toFileUrl).
  * @param {string} [opts.saveLabel='SAVE PIECES'] The save button's label.
- * @returns {{render: Function, state: object}} Redraws it; its state (selection) for tests.
+ * @param {string} [opts.idPrefix='marks'] Prefix of the player's, note's and buttons' ids (`<prefix>-edit-video`…).
+ * @param {object} [opts.clipOptions] splice-plan.js `clipsOf` options (gap trimming, folder lengths).
+ * @param {boolean} [opts.marks=true] Show the marks lane and ADD A MARK HERE.
+ * @param {Function} [opts.summary] `(clips) => string`, the line above the player.
+ * @param {Function} [opts.header] `() => ?Node`, drawn first.
+ * @param {Function} [opts.toolExtras] `() => Array<Node>`, buttons after SPLIT HERE.
+ * @param {Function} [opts.middle] `(clips) => Array<?Node>`, panels between the toolbar and the pieces list.
+ * @param {Function} [opts.pieceExtra] `(clip) => ?Node`, drawn beside a piece's type.
+ * @param {Function} [opts.actions] `(clips) => Array<?Node>`, the action row in place of CANCEL and save.
+ * @returns {{render: Function, state: object, select: Function, setNote: Function, video: Function}} Redraws it
+ *   (`{ focus }` to focus the selection); its state; selects a cut or mark; sets the status line; the player.
  */
-export function openMarksEditor(container, model, { onSave, onCancel, toUrl = null, saveLabel = 'SAVE PIECES' }) {
+export function openMarksEditor(container, model, opts) {
+  const {
+    onSave = () => {}, onCancel = () => {}, toUrl = null, saveLabel = 'SAVE PIECES', idPrefix = 'marks', clipOptions = {},
+    marks: withMarks = true, summary = null, header = null, toolExtras = null, middle = null, pieceExtra = null, actions = null,
+  } = opts;
   const state = { selected: null, note: '', addKind: 'intro' };
   let video = null;
   const seek = (t) => { if (video) video.currentTime = Math.max(0, t); };
@@ -58,7 +73,20 @@ export function openMarksEditor(container, model, { onSave, onCancel, toUrl = nu
     const mark = selectedMark();
     if (cut) { moveCut(model, cut.id, delta); seek(cut.from - 1); }
     if (mark) { moveMark(model, mark.id, delta); seek(mark.startS - 1); }
-    render();
+    render({ focus: true });
+  }
+
+  /**
+   * Selects a cut or mark, moves the player just before it and focuses it.
+   * @param {?object} what `{ kind, id }`, or null for nothing.
+   */
+  function select(what) {
+    state.selected = what;
+    const cut = selectedCut();
+    const mark = selectedMark();
+    if (cut) seek(cut.from - 1.5);
+    if (mark) seek(mark.startS - 1);
+    render({ focus: true });
   }
 
   /**
@@ -90,7 +118,7 @@ export function openMarksEditor(container, model, { onSave, onCancel, toUrl = nu
       if (mark) setMarkDropped(model, mark.id, !mark.dropped);
     }
     if (!model.cuts.some((c) => c.id === what.id) && !(model.marks || []).some((m) => m.id === what.id)) state.selected = null;
-    render();
+    render({ focus: true });
   }
 
   /**
@@ -112,12 +140,12 @@ export function openMarksEditor(container, model, { onSave, onCancel, toUrl = nu
         style: { left: pct(cut.at) }, dataset: { cutId: cut.id },
         attrs: { 'aria-label': `Cut at ${timeText(cut.at)}${cut.kept ? '' : ', removed'}`, 'aria-pressed': String(!!on) },
       });
-      marker.addEventListener('click', (event) => { event.stopPropagation(); state.selected = { kind: 'cut', id: cut.id }; seek(cut.from - 1.5); render(); });
+      marker.addEventListener('click', (event) => { event.stopPropagation(); select({ kind: 'cut', id: cut.id }); });
       marker.addEventListener('keydown', (event) => onItemKey(event, { kind: 'cut', id: cut.id }));
       pieces.appendChild(marker);
     });
-    const marks = h('div', { className: 'marks-lane marks-lane-marks', attrs: { role: 'group', 'aria-label': 'Marks found in the recording' } });
-    marksOf(model, { withDropped: true }).forEach((mark) => {
+    const marks = withMarks ? h('div', { className: 'marks-lane marks-lane-marks', attrs: { role: 'group', 'aria-label': 'Marks found in the recording' } }) : null;
+    (withMarks ? marksOf(model, { withDropped: true }) : []).forEach((mark) => {
       const on = state.selected && state.selected.id === mark.id;
       const width = mark.endS == null ? null : pct(mark.endS - mark.startS);
       const el = h('button', {
@@ -130,11 +158,11 @@ export function openMarksEditor(container, model, { onSave, onCancel, toUrl = nu
           title: `${MARK_NAMES[mark.kind]} (${SOURCE_NAMES[mark.source] || mark.source}, ${Math.round(mark.confidence * 100)}% sure)`,
         },
       });
-      el.addEventListener('click', () => { state.selected = { kind: 'mark', id: mark.id }; seek(mark.startS - 1); render(); });
+      el.addEventListener('click', () => select({ kind: 'mark', id: mark.id }));
       el.addEventListener('keydown', (event) => onItemKey(event, { kind: 'mark', id: mark.id }));
       marks.appendChild(el);
     });
-    const wrap = h('div', { className: 'marks-lanes' }, pieces, marks);
+    const wrap = h('div', { className: 'marks-lanes' }, pieces, marks || '');
     const head = h('div', { className: 'splicer-tl-playhead', attrs: { 'aria-hidden': 'true' } });
     wrap.appendChild(head);
     pieces.addEventListener('click', (event) => {
@@ -150,41 +178,46 @@ export function openMarksEditor(container, model, { onSave, onCancel, toUrl = nu
    * @returns {HTMLElement} The toolbar.
    */
   function toolbar() {
-    const kind = h('select', { attrs: { 'aria-label': 'Kind of mark to add' } });
-    MARK_KINDS.forEach((k) => kind.appendChild(new Option(MARK_NAMES[k], k)));
-    kind.value = state.addKind;
-    kind.addEventListener('change', () => { state.addKind = kind.value; });
+    const kind = withMarks ? h('select', { attrs: { 'aria-label': 'Kind of mark to add' } }) : null;
+    if (kind) {
+      MARK_KINDS.forEach((k) => kind.appendChild(new Option(MARK_NAMES[k], k)));
+      kind.value = state.addKind;
+      kind.addEventListener('change', () => { state.addKind = kind.value; });
+    }
     const bar = h('div', { className: 'library-actions splicer-cut-tools marks-tools', attrs: { 'data-nav-zone': 'marks-tools' } },
-      Button({ label: 'SPLIT HERE', onPress: () => {
+      Button({ label: 'SPLIT HERE', id: `${idPrefix}-add-cut-btn`, title: 'Adds a cut at the player’s time', onPress: () => {
         const cut = splitAt(model, now());
         state.note = cut ? `Split at ${timeText(cut.at)}.` : 'There is already a cut there.';
         if (cut) state.selected = { kind: 'cut', id: cut.id };
-        render();
+        render({ focus: true });
       } }),
-      kind,
-      Button({ label: 'ADD A MARK HERE', variant: 'quiet', onPress: () => {
+      ...(toolExtras ? toolExtras().filter(Boolean) : []));
+    if (withMarks) {
+      bar.append(kind, Button({ label: 'ADD A MARK HERE', variant: 'quiet', onPress: () => {
         const stretch = state.addKind !== 'actBreak' && state.addKind !== 'tag';
         const start = now();
         const mark = addMark(model, { kind: state.addKind, startS: start, endS: stretch ? Math.min(model.duration, start + 30) : null });
         state.note = mark ? `Added ${MARK_NAMES[mark.kind].toLowerCase()} at ${timeText(mark.startS)}${mark.endS != null ? '; move its end with the toolbar' : ''}.` : 'A mark can’t go there.';
         if (mark) state.selected = { kind: 'mark', id: mark.id };
-        render();
+        render({ focus: true });
       } }));
+    }
     const cut = selectedCut();
     const mark = selectedMark();
     const item = cut || mark;
     if (item) {
       const label = cut ? `Cut at ${timeText(cut.at)}${cut.moved ? ' (moved)' : ''}` : `${MARK_NAMES[mark.kind]} ${timeText(mark.startS)}${mark.endS != null ? `–${timeText(mark.endS)}` : ''}`;
       const dropped = cut ? !cut.kept : mark.dropped;
+      const what = cut ? 'the cut' : 'the mark';
       bar.append(...[
         h('span', { className: 'splicer-cut-label', text: label }),
-        IconButton({ icon: '⏪', label: 'Move it 1 second earlier', onPress: () => nudge(-1) }),
-        IconButton({ icon: '◀', label: 'Move it 1 frame earlier', onPress: () => nudge(-frame) }),
-        IconButton({ icon: '▶', label: 'Move it 1 frame later', onPress: () => nudge(frame) }),
-        IconButton({ icon: '⏩', label: 'Move it 1 second later', onPress: () => nudge(1) }),
-        mark && mark.endS != null ? Button({ label: 'END HERE', variant: 'quiet', onPress: () => { moveMark(model, mark.id, now() - mark.endS, 'end'); render(); } }) : null,
+        IconButton({ icon: '⏪', label: `Move ${what} 1 second earlier`, onPress: () => nudge(-1) }),
+        IconButton({ icon: '◀', label: `Move ${what} 1 frame earlier`, onPress: () => nudge(-frame) }),
+        IconButton({ icon: '▶', label: `Move ${what} 1 frame later`, onPress: () => nudge(frame) }),
+        IconButton({ icon: '⏩', label: `Move ${what} 1 second later`, onPress: () => nudge(1) }),
+        mark && mark.endS != null ? Button({ label: 'END HERE', variant: 'quiet', onPress: () => { moveMark(model, mark.id, now() - mark.endS, 'end'); render({ focus: true }); } }) : null,
         Button({ label: 'PLAY ACROSS IT', variant: 'quiet', onPress: () => { seek((cut ? cut.from : mark.startS) - 2); video?.play().catch(() => {}); } }),
-        Button({ label: dropped ? 'RESTORE' : 'DROP', variant: dropped ? 'default' : 'danger', onPress: () => toggleDropped(state.selected) }),
+        Button({ label: dropped ? 'RESTORE' : 'DROP', variant: dropped ? 'default' : 'danger', id: `${idPrefix}-cut-toggle-btn`, onPress: () => toggleDropped(state.selected) }),
       ].filter(Boolean));
     }
     return bar;
@@ -201,13 +234,13 @@ export function openMarksEditor(container, model, { onSave, onCancel, toUrl = nu
       PIECE_TYPES.forEach(([id, label]) => type.appendChild(new Option(label, id)));
       type.value = clip.type;
       type.addEventListener('change', () => { setPieceType(model, clip.key, type.value); render(); });
-      const name = h('input', { type: 'text', className: 'title-row-input', value: clip.name, placeholder: 'Automatic name', spellcheck: false, attrs: { 'aria-label': `Name for piece ${clip.index}` } });
+      const name = h('input', { type: 'text', className: 'title-row-input marks-piece-name splicer-clip-name', value: clip.name, placeholder: 'Automatic name', spellcheck: false, attrs: { 'aria-label': `Name for piece ${clip.index}` } });
       name.addEventListener('change', () => setClipMeta(model, clip.key, { name: name.value.trim() }));
       return h('tr', { className: clip.category === 'skip' ? 'is-skipped' : '' },
         h('td', { className: 'num', text: String(clip.index) }),
         h('td', { className: 'num', text: timeText(clip.start) }),
         h('td', { className: 'num', text: formatDuration(clip.duration) }),
-        h('td', {}, type),
+        h('td', {}, pieceExtra ? h('span', { className: 'splicer-clip-where' }, type, pieceExtra(clip) || '') : type),
         h('td', {}, name),
         h('td', {}, h('span', { className: 'library-row-actions' },
           IconButton({ icon: '▶', label: `Play piece ${clip.index}`, onPress: () => { seek(clip.start); video?.play().catch(() => {}); } }),
@@ -220,11 +253,13 @@ export function openMarksEditor(container, model, { onSave, onCancel, toUrl = nu
 
   /**
    * Draws the editor again from the model; the player survives, so editing never stops playback.
+   * @param {object} [how] Options.
+   * @param {boolean} [how.focus=false] Focus the selected cut or mark afterwards (after a gesture on it).
    */
-  function render() {
-    const clips = clipsOf(model);
+  function render({ focus = false } = {}) {
+    const clips = clipsOf(model, clipOptions);
     if (!video) {
-      video = h('video', { className: 'splicer-edit-video', controls: true, preload: 'metadata' });
+      video = h('video', { id: `${idPrefix}-edit-video`, className: 'splicer-edit-video', controls: true, preload: 'metadata', dataset: { source: model.sourcePath } });
       if (toUrl) Promise.resolve(toUrl(model.sourcePath)).then((url) => { if (url) video.src = url; }).catch(() => {});
     }
     const { lanes: laneEl, head } = lanes(clips);
@@ -233,21 +268,37 @@ export function openMarksEditor(container, model, { onSave, onCancel, toUrl = nu
     moveHead();
     const kept = keptCuts(model).length;
     const live = marksOf(model).length;
+    const line = summary ? summary(clips)
+      : `${model.sourceFile}: ${plural(clips.length, 'piece')}, ${plural(kept, 'cut')}, ${plural(live, 'mark')}. Arrow keys move a selected cut or mark (Shift for a second); Delete drops or restores it.`;
+    const actionRow = actions ? actions(clips) : [
+      live ? Chip({ text: plural(live, 'MARK'), tone: 'accent' }) : null,
+      Button({ label: 'CANCEL', variant: 'quiet', onPress: () => { video?.pause(); onCancel(); } }),
+      Button({ label: saveLabel, variant: 'primary', onPress: () => { video?.pause(); onSave(model); } })];
     container.replaceChildren(
-      h('div', { className: 'marks-editor', attrs: { 'data-nav-zone': 'marks-editor' } },
-        h('p', { className: 'library-reason', text: `${model.sourceFile}: ${plural(clips.length, 'piece')}, ${plural(kept, 'cut')}, ${plural(live, 'mark')}. Arrow keys move a selected cut or mark (Shift for a second); Delete drops or restores it.` }),
+      h('div', { className: 'marks-editor', attrs: { 'data-nav-zone': 'marks-editor' } }, ...[
+        header ? header() : null,
+        h('p', { className: 'library-reason marks-summary', text: line }),
         h('div', { className: 'splicer-player' }, video, laneEl),
         toolbar(),
-        h('p', { className: 'panel-status', text: state.note, attrs: { role: 'status', 'aria-live': 'polite' } }),
+        h('p', { id: `${idPrefix}-edit-note`, className: 'panel-status', text: state.note, attrs: { role: 'status', 'aria-live': 'polite' } }),
+        ...(middle ? middle(clips) : []),
         piecesTable(clips),
-        h('div', { className: 'library-actions' },
-          live ? Chip({ text: plural(live, 'MARK'), tone: 'accent' }) : null,
-          Button({ label: 'CANCEL', variant: 'quiet', onPress: () => { video?.pause(); onCancel(); } }),
-          Button({ label: saveLabel, variant: 'primary', onPress: () => { video?.pause(); onSave(model); } }))));
+        h('div', { className: 'library-actions marks-actions' }, ...actionRow.filter(Boolean)),
+      ].filter(Boolean)));
     const sel = state.selected;
-    if (sel) container.querySelector(sel.kind === 'cut' ? `[data-cut-id="${sel.id}"]` : `[data-mark-id="${sel.id}"]`)?.focus();
+    if (sel && focus) container.querySelector(sel.kind === 'cut' ? `[data-cut-id="${sel.id}"]` : `[data-mark-id="${sel.id}"]`)?.focus();
+  }
+
+  /**
+   * Sets the status line under the toolbar.
+   * @param {string} text The note.
+   */
+  function setNote(text) {
+    state.note = text;
+    const el = container.querySelector(`#${idPrefix}-edit-note`);
+    if (el) el.textContent = text;
   }
 
   render();
-  return { render, state };
+  return { render, state, select, setNote, video: () => video };
 }

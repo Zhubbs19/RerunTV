@@ -177,7 +177,7 @@ await step('PREVIEW CUTS opens the editor with a bumper, a commercial and an epi
   await until('the editor', () => js(() => document.querySelectorAll('.splicer-table tbody tr').length), 60000);
   const rows = await clipRows();
   const state = await js(() => ({ markers: document.querySelectorAll('.splicer-tl-cut').length, video: !!document.getElementById('splicer-edit-video') }));
-  record('PREVIEW CUTS opens the editor with a bumper, a commercial and an episode', rows.map((r) => r.where).join() === 'bumpers,commercials,episodes' && state.markers === 2 && state.video && !fs.existsSync(CLIPS), `${JSON.stringify(state)} ${rows.map((r) => r.where)}`);
+  record('PREVIEW CUTS opens the editor with a bumper, a commercial and an episode', rows.map((r) => r.where).join() === 'bumper,commercial,episode' && state.markers === 2 && state.video && !fs.existsSync(CLIPS), `${JSON.stringify(state)} ${rows.map((r) => r.where)}`);
   record('the run is listed in RUNS as done', /Done/.test((await lastRunDone('Preview')).status));
   await scrollTo('#splicer-split-results');
   await shot('02-editor');
@@ -244,7 +244,7 @@ await step('FIND REPEATS marks the second bumper and commercial, and they can be
   await page.click('#splicer-skip-repeats-btn');
   const where = (await clipRows()).map((r) => r.where);
   record('FIND REPEATS marks the second bumper and commercial, and they can be left out',
-    JSON.stringify(repeats) === '[false,false,true,true,false]' && JSON.stringify(where) === '["bumpers","commercials","skip","skip","episodes"]', `${repeats} / ${where}`);
+    JSON.stringify(repeats) === '[false,false,true,true,false]' && JSON.stringify(where) === '["bumper","commercial","skip","skip","episode"]', `${repeats} / ${where}`);
   await shot('05-repeats');
 });
 
