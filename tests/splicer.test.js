@@ -335,3 +335,54 @@ test('episodes are numbered in order, and the plan is what splice.js --plan take
   ]);
   assert.deepEqual(validatePlan(built), built, 'the service accepts the plan unchanged');
 });
+
+test('the marks editor model: piece types with their folders, split, and marks nudged, dropped and restored', async () => {
+  const plan = await loadPlanModule();
+  const model = plan.createModel({ sourcePath: '/t/tape.mp4', sourceFile: 'tape.mp4', duration: 600, cuts: [{ at: 300.5, from: 300, to: 301 }] });
+  let clips = plain(plan.clipsOf(model));
+  assert.deepEqual(clips.map((c) => [c.category, c.type]), [['episodes', 'episode'], ['episodes', 'episode']]);
+  assert.ok(plan.setPieceType(model, clips[1].key, 'promo'));
+  assert.equal(plan.setPieceType(model, clips[1].key, 'nonsense'), false);
+  clips = plain(plan.clipsOf(model));
+  assert.deepEqual([clips[1].type, clips[1].category], ['promo', 'commercials'], 'a promo exports with the commercials');
+  plan.setClipMeta(model, clips[0].key, { name: 'Act one' });
+  assert.ok(plan.splitAt(model, 120));
+  clips = plain(plan.clipsOf(model));
+  assert.deepEqual(clips.map((c) => [Math.round(c.start), c.name]), [[0, 'Act one'], [120, ''], [301, '']], 'the half before keeps the name');
+  assert.equal(plan.splitAt(model, 300.4), null, 'not on a cut');
+
+  const intro = plan.addMark(model, { kind: 'intro', startS: 30, endS: 60, source: 'series', confidence: 0.6 });
+  const brk = plan.addMark(model, { kind: 'actBreak', startS: 300.5, source: 'black', confidence: 0.4 });
+  assert.equal(plan.addMark(model, { kind: 'laugh', startS: 1 }), null);
+  assert.equal(plan.addMark(model, { kind: 'intro', startS: 50, endS: 40 }), null);
+  plan.moveMark(model, intro.id, 2, 'end');
+  assert.deepEqual([intro.startS, intro.endS, intro.source, intro.confidence], [30, 62, 'hand', 1], 'moving a mark makes it yours');
+  plan.moveMark(model, intro.id, -100);
+  assert.deepEqual([intro.startS, intro.endS], [0, 32], 'kept inside the recording');
+  plan.setMarkDropped(model, brk.id, true);
+  assert.deepEqual(plain(plan.marksOf(model)).map((m) => m.kind), ['intro']);
+  assert.equal(plain(plan.marksOf(model, { withDropped: true })).length, 2);
+  plan.setMarkDropped(model, brk.id, false);
+  assert.equal(plain(plan.marksOf(model)).length, 2, 'restored');
+  const mine = plan.addMark(model, { kind: 'tag', startS: 500 });
+  plan.setMarkDropped(model, mine.id, true);
+  assert.equal(plain(plan.marksOf(model, { withDropped: true })).length, 2, 'a hand mark dropped is gone');
+});
+
+test('the importer’s recording pieces open in the marks editor and come back the same', async () => {
+  const plan = await loadPlanModule();
+  const pieces = [
+    { startS: 0.2, endS: 570.2, kind: 'program', use: 'program' },
+    { startS: 571.1, endS: 601.2, kind: 'commercial', use: 'commercial' },
+    { startS: 602.1, endS: 632.3, kind: 'commercial', use: 'skip' },
+    { startS: 649.3, endS: 656.4, kind: 'bumper', use: 'bumper' },
+    { startS: 657.3, endS: 1167.6, kind: 'program', use: 'program' },
+  ];
+  const model = plan.modelFromPieces({ sourcePath: 'D:/Tapes/thursday.mkv', duration: 1167.6, pieces, marks: [{ kind: 'intro', startS: 20, endS: 50 }] });
+  assert.equal(model.sourceFile, 'thursday.mkv');
+  const back = plain(plan.piecesFromModel(model));
+  assert.deepEqual(back.map((p) => [p.startS, p.endS, p.use]), pieces.map((p) => [p.startS, p.endS, p.use]));
+  assert.deepEqual(back.map((p) => p.type), ['episode', 'commercial', 'skip', 'bumper', 'episode']);
+  assert.equal(plain(plan.marksOf(model)).length, 1);
+  assert.deepEqual(plain(plan.planFor([model])).files[0].clips.map((c) => c.category), ['episodes', 'commercials', 'skip', 'bumpers', 'episodes']);
+});

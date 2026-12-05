@@ -86,6 +86,8 @@ function prefs() {
     storyPairing: p.storyPairing === 'random' ? 'random' : 'released',
     detectRecordings: p.detectRecordings !== false,
     adMemory: p.adMemory !== false,
+    stationMemory: p.stationMemory !== false,
+    betterCopy: ['use', 'keep'].includes(p.betterCopy) ? p.betterCopy : 'ask',
     tapeAirs: ['recorded', 'fresh', 'program'].includes(p.tapeAirs) ? p.tapeAirs : 'none',
     ...watchPrefs(S.config),
     minEpisodes: Number.isFinite(Number(p.minEpisodes)) && Number(p.minEpisodes) >= 1 ? Number(p.minEpisodes) : 13,
@@ -213,8 +215,9 @@ function recordingTools(ref, rec) {
     ? h('span', { className: 'library-reason', text: ` Recognised by ${plural(rec.stationFound.bumpers, 'bumper')} seen before.` })
     : null;
   const item = { id: rec.itemId, ref, duration: rec.duration };
+  const remember = prefs().adMemory && prefs().stationMemory;
   return h('div', { className: 'import-row import-recording-tools', attrs: { 'data-nav-zone': 'import-recordings' } },
-    station, found,
+    remember ? station : null, remember ? found : null,
     Button({
       label: 'MAKE A FORMAT', variant: 'quiet',
       onPress: () => {
@@ -434,7 +437,9 @@ async function applyImport() {
     for (const [ref, rec] of I.recordings) {
       const item = I.items.find((x) => x.ref === ref);
       if (!item) continue;
-      const planned = recordingSuggestions(item, rec.pieces, S.config, randomInterstitialId, { station: rec.station });
+      const planned = recordingSuggestions(item, rec.pieces, S.config, randomInterstitialId, {
+        station: rec.station, stationMemory: prefs().stationMemory, betterCopy: prefs().betterCopy,
+      });
       if (planned.learn.length && prefs().adMemory) {
         // eslint-disable-next-line no-await-in-loop -- one recording at a time
         const { learned } = await call('learnAds', { items: planned.learn });
@@ -680,9 +685,13 @@ export function renderImporter() {
       if (p.show) what = p.show.episode != null ? `${p.show.name} ${p.show.season}x${p.show.episode}` : p.show.name;
       else if (p.ad) what = p.ad.how === 'same' ? `seen before${p.ad.better ? ', this copy is sharper' : ''}` : 'a version of an ad seen before';
       if (p.use === 'program' && p.act) what = `${what ? `${what} · ` : ''}act ${p.act}`;
+      // "Ask" (import-better-copy): a sharper copy of a known ad gets a tick, ticked, to swap it in.
+      const better = p.ad && p.ad.better && prefs().betterCopy === 'ask'
+        ? tick(p.useBetter !== false, (on) => { p.useBetter = on; }, 'use this sharper copy')
+        : null;
       root.appendChild(h('div', { className: 'import-row import-piece' },
         h('span', { className: 'library-reason', text: `${formatDuration(p.startS)}–${formatDuration(p.endS)} (${formatDuration(p.lengthS)})` }),
-        pick, what ? h('span', { className: 'library-reason', text: ` ${what}` }) : null));
+        pick, what ? h('span', { className: 'library-reason', text: ` ${what}` }) : null, better));
     });
   });
   candidates.forEach((item) => {

@@ -485,10 +485,13 @@ export function recordingCandidate(item) {
  * @param {Function} newId Makes a pool entry id.
  * @param {object} [opts] Options.
  * @param {?string} [opts.station] The station the tape is from: its bumpers and IDs are remembered under it.
+ * @param {boolean} [opts.stationMemory=true] Whether bumpers and IDs are remembered at all (station memory).
+ * @param {string} [opts.betterCopy='use'] A sharper copy of a known ad: 'use' swaps it in, 'ask' only where
+ *   its piece's tick (`useBetter`) wasn't cleared, 'keep' never.
  * @returns {{channels: Array<object>, ads: Array<object>, learn: Array<object>, better: Array<object>}} The
  *   plan; each `learn` row names the pool entry it is (`adId`).
  */
-export function recordingSuggestions(item, pieces, config, newId, { station = null } = {}) {
+export function recordingSuggestions(item, pieces, config, newId, { station = null, stationMemory = true, betterCopy = 'use' } = {}) {
   const file = { path: item.ref, duration: item.duration, source: 'local', item: item.id };
   const fallbackName = (item.series && item.series.name) || analyzeItem(item).series || fileName(item.ref).replace(/\.[a-z0-9]+$/i, '').replace(/[._]+/g, ' ').trim();
   const out = { channels: [], ads: [], learn: [], better: [] };
@@ -522,7 +525,7 @@ export function recordingSuggestions(item, pieces, config, newId, { station = nu
     const use = p.use || p.kind;
     if (use !== 'commercial' && use !== 'bumper') return;
     if (p.ad && p.ad.how === 'same') {
-      if (p.ad.better) {
+      if (p.ad.better && betterCopy !== 'keep' && !(betterCopy === 'ask' && p.useBetter === false)) {
         const old = pool.find((e) => e && e.memoryId === p.ad.id);
         if (old) out.better.push({ id: old.id, file: { ...old.file, path: item.ref, inS: p.startS, outS: p.endS, duration: p.lengthS } });
       }
@@ -536,8 +539,9 @@ export function recordingSuggestions(item, pieces, config, newId, { station = nu
     });
     const ad = out.ads[out.ads.length - 1];
     // Commercials go to ad memory; bumpers and IDs too, under the tape's station (station memory).
-    out.learn.push({ ref: item.ref, startS: p.startS, endS: p.endS, kind: use, station, adId: ad.id });
-    if (station) ad.station = station;
+    if (use === 'bumper' && !stationMemory) return;
+    out.learn.push({ ref: item.ref, startS: p.startS, endS: p.endS, kind: use, station: stationMemory ? station : null, adId: ad.id });
+    if (station && stationMemory) ad.station = station;
   });
   return out;
 }

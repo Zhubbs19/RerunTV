@@ -338,6 +338,13 @@ test('applying a recording: episodes as parts of the tape, ads and bumpers as pa
   const withStation = imp.recordingSuggestions(item, pieces, config, () => `s-${++n}`, { station: 'Channel 9' });
   assert.ok(withStation.learn.every((l) => l.station === 'Channel 9'));
   assert.equal(withStation.ads[1].station, 'Channel 9');
+  const noStations = imp.recordingSuggestions(item, pieces, config, () => `n-${++n}`, { station: 'Channel 9', stationMemory: false });
+  assert.deepEqual(noStations.learn.map((l) => [l.kind, l.station]), [['commercial', null]], 'station memory off: bumpers aren’t remembered');
+  assert.equal(noStations.ads[1].station, undefined);
+  assert.equal(imp.recordingSuggestions(item, pieces, config, () => 'k', { betterCopy: 'keep' }).better.length, 0, 'keep the old copy');
+  assert.equal(imp.recordingSuggestions(item, pieces, config, () => 'a', { betterCopy: 'ask' }).better.length, 1, 'ask: ticked by default');
+  const unticked = pieces.map((x) => (x.ad && x.ad.better ? { ...x, useBetter: false } : x));
+  assert.equal(imp.recordingSuggestions(item, unticked, config, () => 'u', { betterCopy: 'ask' }).better.length, 0, 'ask: the tick cleared');
   assert.deepEqual(plan.better.map((b) => [b.id, b.file.path, b.file.inS]), [['p1', item.ref, 430]]);
 });
 

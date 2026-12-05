@@ -917,13 +917,24 @@ and station memory, and nothing has to be cut into files unless you want files.
 - **A format from a tape** (`formatFromRecording`, core/formats.js): MAKE A FORMAT measures the first
   episode with a break after it: the slot, the program length, each break's share, and a cold open (a
   first act of 5 minutes or less). It is added to BREAKS › FORMATS as the user's own.
+- **Settings** (C13.8): `import-station-memory` (bumpers aren't remembered when off, and the row asks for no
+  station) and `import-better-copy` (ask: a tick on the piece, ticked; use it; keep the old one).
+- **Marks editor model** (C13.4, `library/splice-plan.js`, still importing nothing):
+  - piece types (`PIECE_TYPES`: episode, story, commercial, bumper, station ID, promo, PSA, trailer, leave
+    out), each exporting to one Splicer folder (`setPieceType`);
+  - `splitAt` (the half before keeps its name and type);
+  - marks (`addMark` / `moveMark` / `setMarkDropped` / `marksOf`): a point or a stretch with its source and
+    confidence; moving one makes it the user's own;
+  - `modelFromPieces` / `piecesFromModel` take the importer's pieces in and back out unchanged.
+
+  The editor's lanes and drawing are not built yet.
 - **Export** (C13.6): EXPORT PIECES writes the kept pieces through the Splicer (`splitRecordingPieces`, one
   `splitPlan` run shown in its RUNS), into episodes / commercials / bumpers folders beside the tape.
 - **Engine:** a pool entry's file can have `inS` / `outS`. The break player starts at the in point and
   stops at the out point (checked live: a 15 s ad inside the tape played from 633.2 s and stopped at
   648.3 s).
 - **Not yet:**
-  - the one marks editor (C13.4; teaching and REVIEW have their own panels);
+  - the one marks editor's screen (C13.4; its model is built; teaching and REVIEW have their own panels);
   - station memory's logo pictures and promos for which show (bumpers by sound only for now);
   - a JOBS list shared with the Splicer (export shows in the Splicer's RUNS);
   - moving LIBRARY › SPLICER under IMPORT;

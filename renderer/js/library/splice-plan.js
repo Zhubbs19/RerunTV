@@ -11,8 +11,33 @@
 // change (a merge makes a different clip).
 //
 // clipsFromCuts mirrors main/splicer/cuts.js; the test checks they agree.
+//
+// The one marks editor (docs/design/20 C13.4) uses the same model, with two additions:
+//   - a piece's type, finer than the Splicer's folders (episode, story, commercial, bumper, station ID,
+//     promo, PSA, trailer, leave out), kept beside its name; each type exports to one folder;
+//   - marks: a file's found parts (the title sequence, act breaks, the credits…), each a point or a
+//     stretch with where it came from and how sure that was, which can be nudged, dropped and restored.
+// modelFromPieces / piecesFromModel bridge the importer's recording pieces to it.
 
 export const CATEGORIES = ['episodes', 'commercials', 'bumpers', 'skip'];
+
+// What a piece can be, its label, and the folder it exports to.
+export const PIECE_TYPES = Object.freeze([
+  ['episode', 'Episode', 'episodes'],
+  ['story', 'Story', 'episodes'],
+  ['commercial', 'Commercial', 'commercials'],
+  ['bumper', 'Bumper', 'bumpers'],
+  ['id', 'Station ID', 'bumpers'],
+  ['promo', 'Promo', 'commercials'],
+  ['psa', 'PSA', 'commercials'],
+  ['trailer', 'Trailer', 'commercials'],
+  ['skip', 'Leave out', 'skip'],
+]);
+// A folder's type when a piece has none of its own.
+const TYPE_OF_CATEGORY = { episodes: 'episode', commercials: 'commercial', bumpers: 'bumper', skip: 'skip' };
+
+// The kinds of mark: core/content-marks.js MARK_KINDS (this file imports nothing) plus act breaks.
+export const MARK_KINDS = Object.freeze(['recap', 'intro', 'credits', 'postCredits', 'cards', 'tag', 'actBreak']);
 
 const MIN_CUT_SPACING = 0.2;
 
@@ -122,7 +147,9 @@ export function clipsOf(model, { trimGaps = true, bumperMax, commercialMax } = {
     const key = clipKey(clip);
     const meta = model.meta[key] || {};
     const autoCategory = classify(clip.duration, { bumperMax, commercialMax });
-    return { ...clip, key, index: i + 1, autoCategory, category: meta.category || autoCategory, name: meta.name || '' };
+    const typeRow = PIECE_TYPES.find(([id]) => id === meta.type);
+    const category = typeRow ? typeRow[2] : (meta.category || autoCategory);
+    return { ...clip, key, index: i + 1, autoCategory, category, type: typeRow ? typeRow[0] : TYPE_OF_CATEGORY[category], name: meta.name || '' };
   });
 }
 
@@ -134,6 +161,149 @@ export function clipsOf(model, { trimGaps = true, bumperMax, commercialMax } = {
  */
 export function setClipMeta(model, key, fields) {
   model.meta[key] = { ...(model.meta[key] || {}), ...fields };
+}
+
+/**
+ * Says what a piece is (the marks editor's types): its folder follows the type.
+ * @param {object} model The cut editor model, changed in place.
+ * @param {string} key The clip key.
+ * @param {string} type A PIECE_TYPES id.
+ * @returns {boolean} False for an unknown type (nothing changes).
+ */
+export function setPieceType(model, key, type) {
+  const row = PIECE_TYPES.find(([id]) => id === type);
+  if (!row) return false;
+  model.meta[key] = { ...(model.meta[key] || {}), type: row[0], category: row[2] };
+  return true;
+}
+
+/**
+ * Splits the piece at t in two: a new cut there (addCut), the half before keeping the piece's name and
+ * type, since its key still starts at the same cut.
+ * @param {object} model The cut editor model, changed in place.
+ * @param {number} t The time in seconds.
+ * @returns {?object} The new cut, or null when t is on or next to a cut.
+ */
+export function splitAt(model, t) {
+  const before = clipsOf(model).find((c) => t > c.start && t < c.end);
+  const cut = addCut(model, t);
+  if (cut && before && model.meta[before.key]) model.meta[`${before.prevId}|${cut.id}`] = { ...model.meta[before.key] };
+  return cut;
+}
+
+let nextMarkId = 1;
+
+/**
+ * Adds a mark: a point (`endS` null) or a stretch, with where it came from and how sure that was.
+ * @param {object} model The cut editor model, changed in place (`marks` is made when missing).
+ * @param {object} mark `{ kind, startS, endS?, source?, confidence? }`.
+ * @returns {?object} The mark, or null for an unknown kind or a time outside the recording.
+ */
+export function addMark(model, { kind, startS, endS = null, source = 'hand', confidence = 1 }) {
+  const start = Number(startS);
+  const end = endS == null ? null : Number(endS);
+  if (!MARK_KINDS.includes(kind) || !Number.isFinite(start) || start < 0 || start > model.duration) return null;
+  if (end != null && !(end > start && end <= model.duration)) return null;
+  if (!model.marks) model.marks = [];
+  const mark = { id: `m${nextMarkId++}`, kind, startS: start, endS: end, source, confidence: Math.max(0, Math.min(1, Number(confidence) || 0)), dropped: false, moved: false };
+  model.marks.push(mark);
+  return mark;
+}
+
+/**
+ * Nudges a mark by delta seconds, kept inside the recording. Moving a mark makes it yours: its source
+ * becomes 'hand' and it is sure.
+ * @param {object} model The cut editor model, changed in place.
+ * @param {string} id The mark id.
+ * @param {number} delta Seconds; negative moves earlier.
+ * @param {'start'|'end'|'both'} [edge='both'] Which edge of a stretch moves (a point always moves whole).
+ * @returns {?object} The mark, or null when there is no such mark.
+ */
+export function moveMark(model, id, delta, edge = 'both') {
+  const mark = (model.marks || []).find((m) => m.id === id);
+  if (!mark) return null;
+  const d = Number(delta) || 0;
+  if (mark.endS == null || edge === 'both') {
+    const span = mark.endS == null ? 0 : mark.endS - mark.startS;
+    const start = Math.min(model.duration - span, Math.max(0, mark.startS + d));
+    mark.startS = start;
+    if (mark.endS != null) mark.endS = start + span;
+  } else if (edge === 'start') {
+    mark.startS = Math.min(mark.endS - MIN_CUT_SPACING, Math.max(0, mark.startS + d));
+  } else {
+    mark.endS = Math.max(mark.startS + MIN_CUT_SPACING, Math.min(model.duration, mark.endS + d));
+  }
+  Object.assign(mark, { moved: true, source: 'hand', confidence: 1 });
+  return mark;
+}
+
+/**
+ * Drops or restores a mark. A mark added by hand and dropped is simply gone.
+ * @param {object} model The cut editor model, changed in place.
+ * @param {string} id The mark id.
+ * @param {boolean} dropped Whether it is dropped.
+ */
+export function setMarkDropped(model, id, dropped) {
+  const mark = (model.marks || []).find((m) => m.id === id);
+  if (!mark) return;
+  if (dropped && mark.source === 'hand' && !mark.moved) model.marks = model.marks.filter((m) => m.id !== id);
+  else mark.dropped = !!dropped;
+}
+
+/**
+ * The marks in time order.
+ * @param {object} model The cut editor model.
+ * @param {object} [opts] Options.
+ * @param {boolean} [opts.withDropped=false] Include dropped marks (to restore them).
+ * @returns {Array<object>} The marks.
+ */
+export function marksOf(model, { withDropped = false } = {}) {
+  return (model.marks || []).filter((m) => withDropped || !m.dropped).slice().sort((a, b) => a.startS - b.startS);
+}
+
+/**
+ * A model from a recording's pieces (the importer's findPieces): a cut in each gap between pieces, and
+ * each piece's type from its use, so the marks editor opens on what the importer found.
+ * @param {object} rec `{ sourcePath, duration, pieces, marks? }`; pieces `{ startS, endS, kind, use? }` in
+ *   time order, marks as addMark takes them.
+ * @returns {object} The model.
+ */
+export function modelFromPieces({ sourcePath, duration, pieces, marks = [] }) {
+  const list = (pieces || []).slice().sort((a, b) => a.startS - b.startS);
+  const first = list[0];
+  const last = list[list.length - 1];
+  const cuts = list.slice(1).map((p, i) => {
+    const prevEnd = list[i].endS;
+    return { at: (prevEnd + p.startS) / 2, from: Math.min(prevEnd, p.startS), to: Math.max(prevEnd, p.startS), kind: 'found' };
+  });
+  const model = createModel({
+    sourcePath, sourceFile: String(sourcePath || '').split(/[\\/]/).pop(), duration,
+    edges: first ? { start: first.startS, end: last.endS } : null, cuts,
+  });
+  const USE_TYPE = { program: 'episode', commercial: 'commercial', bumper: 'bumper', skip: 'skip' };
+  clipsOf(model).forEach((clip, i) => {
+    const piece = list[i];
+    const type = piece && (piece.type || USE_TYPE[piece.use || piece.kind]);
+    if (type) setPieceType(model, clip.key, type);
+    if (piece && piece.name) setClipMeta(model, clip.key, { name: piece.name });
+  });
+  marks.forEach((m) => addMark(model, m));
+  return model;
+}
+
+/**
+ * A model's pieces as the importer keeps them (the way back from the marks editor).
+ * @param {object} model The cut editor model.
+ * @returns {Array<object>} `{ startS, endS, lengthS, kind, use, type, name }` in time order; `use` is the
+ *   importer's ('program', 'commercial', 'bumper' or 'skip').
+ */
+export function piecesFromModel(model) {
+  const USE = { episodes: 'program', commercials: 'commercial', bumpers: 'bumper', skip: 'skip' };
+  const round = (x) => Math.round(x * 10) / 10;
+  return clipsOf(model).map((clip) => ({
+    startS: round(clip.start), endS: round(clip.end), lengthS: round(clip.duration),
+    kind: USE[clip.category], use: USE[clip.category], type: clip.type, name: clip.name,
+  }));
 }
 
 /**

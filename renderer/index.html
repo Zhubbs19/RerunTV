@@ -862,6 +862,16 @@
               <div class="setting-row-control"><input type="checkbox" id="import-ad-memory"></div>
               <p class="setting-row-help">Each commercial from a recording is remembered by its sound, so the same ad on another tape isn’t added again, a shorter cut of it is linked, and a sharper copy can replace it.</p>
             </div>
+            <div class="setting-row" data-setting="import-station-memory" data-depends-on="import-ad-memory" data-synonyms="import station memory network bumpers idents station id recognise">
+              <label class="setting-row-label" for="import-station-memory">Remember stations’ bumpers and IDs</label>
+              <div class="setting-row-control"><input type="checkbox" id="import-station-memory"></div>
+              <p class="setting-row-help">A recording’s bumpers and station IDs are remembered under the station you name, so a later tape from that station is recognised by them.</p>
+            </div>
+            <div class="setting-row" data-setting="import-better-copy" data-depends-on="import-ad-memory" data-synonyms="import better copy sharper higher resolution ad replace">
+              <label class="setting-row-label" for="import-better-copy">When a sharper copy of a known ad turns up</label>
+              <div class="setting-row-control"><select id="import-better-copy"><option value="ask">Ask</option><option value="use">Use it</option><option value="keep">Keep the old one</option></select></div>
+              <p class="setting-row-help">A copy at least a quarter wider than the one in the pool. Ask shows a tick on the piece, ticked; Use it swaps it in; Keep the old one leaves the pool alone.</p>
+            </div>
             <div class="setting-row" data-setting="import-tape-airs" data-synonyms="import recording tape as recorded as broadcast fresh ads program only">
               <label class="setting-row-label" for="import-tape-airs">Air each imported tape whole</label>
               <div class="setting-row-control"><select id="import-tape-airs"><option value="none">No</option><option value="recorded">As recorded</option><option value="fresh">With fresh ads</option><option value="program">Program only</option></select></div>
