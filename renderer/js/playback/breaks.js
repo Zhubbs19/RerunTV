@@ -28,7 +28,7 @@ import { runCoreHooks } from '../plugin/host.js';
 import {
   computeSourcePosition, fillDayCounters, nextBlockStartMs, nextSourceBoundary, resolveActiveSource,
 } from '../core/schedule.js';
-import { S, viewNow, canPlay } from '../core/state.js';
+import { S, viewNow, canPlay, breakHasPlayer } from '../core/state.js';
 import { autoHideAfter, formatClock, getDisplayTitle } from '../core/util.js';
 import { getChannel } from '../core/channels.js';
 import { overrideValue, settingById } from '../core/settings-registry.js';
@@ -653,6 +653,15 @@ function startBreak(ch, resolved, key) {
           // A planned spot swapped for a shorter one (PROGRAMMING › Ad variety)
           // ends before its slot does: hold black for the rest, not its last frame.
           if (plannedEndMs != null && plannedEndMs - viewNow() > 250) fadeOutPlayer(entryFadeOutMs);
+          // A forced preview has no key, so checkBreakState would never end it: with nothing
+          // scheduled due, take it off and go back to the show at its live position (a preview
+          // credits no lost time back, so the show is where it would have been without it).
+          if (!key && !S.activeBreakKey && S.activeBreakKind === type && !resolveBreakAt(ch, viewNow())) {
+            S.breakEnteredAtMs = 0;
+            endBreak(ch);
+            scheduleNextBreak(ch);
+            return;
+          }
           // Re-resolve instead of unconditionally calling endBreak: a
           // multi-segment pod (bumpIn -> commercial -> bumpOut) has this
           // same entry-ended event fire at every segment boundary, not just
@@ -827,7 +836,7 @@ function endBreak(ch) {
     const seq = S.playbackSeq;
     (async () => {
       await fadeOutPlayer(breakFadeMs(DEFAULT_FADE_OUT_MS, ch));
-      if (seq !== S.playbackSeq || S.currentNumber !== ch.number || !canPlay() || S.activeBreakKey) return;
+      if (seq !== S.playbackSeq || S.currentNumber !== ch.number || !canPlay() || breakHasPlayer()) return;
       // fadeInOnReady: reveal only once the resumed show has actually
       // decoded a frame, instead of unfading immediately after src is set
       // (which exposed whatever stale/black frame was sitting in the

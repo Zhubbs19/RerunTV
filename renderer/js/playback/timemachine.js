@@ -11,7 +11,7 @@ import { cancelUpNextBar, checkBreakState, renderDynamicText, resetActiveBreakSt
 import { applyTvBezel, flashMessage, pushRemoteState } from './power.js';
 import { resetCreditsSpeedup } from './broadcast-fx.js';
 import { computeLivePosition } from '../core/schedule.js';
-import { MONTHS, S, SHUTTLE_SPEEDS, WEEKDAYS, viewNow } from '../core/state.js';
+import { MONTHS, S, SHUTTLE_SPEEDS, WEEKDAYS, viewNow, breakHasPlayer } from '../core/state.js';
 import { querySchedule } from '../core/schedule-query.js';
 import {
   boundaryAfter, boundaryBefore, isFarJump, programAt, scrubStepMs, scrubWindow, timeMachineOptions,
@@ -964,7 +964,7 @@ export async function exitTimeMachine(opts) {
   // Nothing was being scrubbed or previewed: the player is already on the right content at
   // the right moment, and reloading it would only make the picture hitch.
   const alreadyPlaying = !opts.toLive && !opts.reload && S.shuttleDir === 0 && !S.scrubPending
-    && S.shuttlePreviewPath == null && !player.paused && !S.activeBreakKey;
+    && S.shuttlePreviewPath == null && !player.paused && !breakHasPlayer();
   S.timeMachineOn = false;
   stopShuttle();
   S.shuttlePreviewPath = null;

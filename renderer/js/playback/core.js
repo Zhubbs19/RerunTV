@@ -35,7 +35,7 @@ import {
   resolveActiveSource,
 } from '../core/schedule.js';
 import { settingFor } from '../core/settings-registry.js';
-import { S, viewNow, commitInPlace, onSchedulingConfigChange, canPlay } from '../core/state.js';
+import { S, viewNow, commitInPlace, onSchedulingConfigChange, canPlay, breakHasPlayer } from '../core/state.js';
 import { isFavorite, isHiddenForProfile, syncSharedTune } from '../personal/state.js';
 import { exitTimeMachine, stopShuttle, updateTimeShiftBadge, updateVcrOsd } from './timemachine.js';
 import { getDisplayTitle, isEnabledByDefault, settingNumber } from '../core/util.js';
@@ -104,7 +104,7 @@ function scheduleFitCuts(ch, pos) {
   if (!jump) return;
   const path = pos.file.path;
   S.fitCutTimer = setTimeout(() => {
-    if (S.currentNumber !== ch.number || !S.isPoweredOn || S.activeBreakKey || S.scrubPending || S.shuttleDir) return;
+    if (S.currentNumber !== ch.number || !S.isPoweredOn || breakHasPlayer() || S.scrubPending || S.shuttleDir) return;
     const fresh = computeLiveContentPosition(ch);
     if (!fresh || !fresh.file || fresh.file.path !== path) return;
     player.currentTime = seekOffsetOf(fresh);
@@ -200,7 +200,7 @@ let driftStallTicks = 0;
  */
 export function checkScheduleDrift() {
   if (!canPlay()) { driftStallTicks = 0; return; }
-  if (S.activeBreakKey || S.creditsSpeedupActive) { driftStallTicks = 0; return; }
+  if (breakHasPlayer() || S.creditsSpeedupActive) { driftStallTicks = 0; return; }
   // A shuttle, a parked scrub (the viewed clock is frozen) and an emergency alert all pause or
   // move the picture on purpose.
   if (S.shuttleDir !== 0 || S.scrubPending || S.frozenViewMs != null || S.easActive) { driftStallTicks = 0; return; }
@@ -247,7 +247,7 @@ export function checkScheduleDrift() {
     player.play().catch((err) => {
       console.warn(`[drift] CH${ch.number} resume rejected:`, err && err.name ? err.name : err);
       setTimeout(() => {
-        if (canPlay() && player.paused && !S.activeBreakKey && S.currentNumber === ch.number) player.play().catch(() => {});
+        if (canPlay() && player.paused && !breakHasPlayer() && S.currentNumber === ch.number) player.play().catch(() => {});
       }, 500);
     });
     return;
@@ -389,7 +389,7 @@ export async function playChannelLive(ch, opts) {
     clearTimeout(S.fitRateTimer);
     if (resolveBreakAt(ch, viewNow())) { checkBreakState(ch); return; }
     S.fitRateTimer = setTimeout(() => {
-      if (!isStale()) playChannelLive(ch, opts);
+      if (!isStale() && !breakHasPlayer()) playChannelLive(ch, opts);
     }, Math.max(50, (pos.fitAt.segAirEnd - pos.offset) * 1000 + 20));
     return;
   }
@@ -667,7 +667,7 @@ export async function playChannelLive(ch, opts) {
       corrected = true;
       if (isStale()) return false;
       // A bumper owns the player during a break; this is content's own catch-up.
-      if (S.activeBreakKey) return false;
+      if (breakHasPlayer()) return false;
       if (!Number.isFinite(player.duration) || player.duration <= 0) return false;
       const fresh = computeLiveContentPosition(ch);
       // A boundary crossed while this file was loading — the normal
@@ -758,7 +758,7 @@ export async function playChannelLive(ch, opts) {
   // file's claim standing and get "corrected" against the wrong schedule
   // entry; every path that puts something else on the player (a bumper, a
   // virtual channel, a no-signal card) either runs through tuneToChannel's
-  // reset or sets S.activeBreakKey, both of which the watchdog checks.
+  // reset or is a break (breakHasPlayer), both of which the watchdog checks.
   S.liveContentPath = file.path;
   S.liveContentChannel = ch.number;
   updateMediaSession(ch, file);
@@ -778,7 +778,7 @@ export async function playChannelLive(ch, opts) {
     player.play().catch((err) => {
       console.warn(`[play] CH${ch.number} play() rejected:`, err && err.name ? err.name : err);
       setTimeout(() => {
-        if (isStale() || S.activeBreakKey || !player.paused) return;
+        if (isStale() || breakHasPlayer() || !player.paused) return;
         player.play().catch((err2) => console.warn(`[play] CH${ch.number} retry rejected:`, err2 && err2.name ? err2.name : err2));
       }, 400);
     });
@@ -810,7 +810,7 @@ export async function playChannelLive(ch, opts) {
         player.currentTime = Math.max(0, player.duration - 0.1);
         clearTimeout(S.fitRateTimer);
         S.fitRateTimer = setTimeout(() => {
-          if (!isStale()) checkBreakState(ch, { contentJustEnded: true });
+          if (!isStale() && !breakHasPlayer()) checkBreakState(ch, { contentJustEnded: true });
         }, Math.max(50, (freshPos.fitAt.segAirEnd - freshPos.offset) * 1000 + 60));
         hideNoSignal();
         markStaticReady();
@@ -1065,7 +1065,7 @@ async function syncSlideshowMusic(ch, pos, isStale) {
   }
   let url;
   try { url = await window.api.toFileUrl(at.track.path); } catch (e) { url = null; }
-  if (isStale() || S.activeBreakKey || S.liveContentPath !== file.path) return;
+  if (isStale() || breakHasPlayer() || S.liveContentPath !== file.path) return;
   if (S.endedHandler) { player.removeEventListener('ended', S.endedHandler); S.endedHandler = null; }
   if (S.errorHandler) { player.removeEventListener('error', S.errorHandler); S.errorHandler = null; }
   if (S.metaHandler) { player.removeEventListener('loadedmetadata', S.metaHandler); S.metaHandler = null; }
@@ -1082,7 +1082,7 @@ async function syncSlideshowMusic(ch, pos, isStale) {
   const onMeta = () => {
     player.removeEventListener('loadedmetadata', onMeta);
     if (S.metaHandler === onMeta) S.metaHandler = null;
-    if (isStale() || S.activeBreakKey) return;
+    if (isStale() || breakHasPlayer()) return;
     // Re-read the position: the load took real time the schedule kept counting.
     const fresh = computeLiveContentPosition(ch);
     const now = fresh && isSlideshowFile(fresh.file) ? slideshowMusicAt(fresh.file, seekOffsetOf(fresh)) : null;
@@ -1108,7 +1108,7 @@ async function syncSlideshowMusic(ch, pos, isStale) {
  * @param {Function} isStale Returns true once this tune attempt is superseded.
  */
 function resyncSlideshowMusic(ch, isStale) {
-  if (isStale() || S.activeBreakKey) return;
+  if (isStale() || breakHasPlayer()) return;
   const live = getChannel(ch.number) || ch;
   const pos = computeLiveContentPosition(live);
   if (!pos || !isSlideshowFile(pos.file) || pos.file.path !== S.liveContentPath) return;
@@ -1143,7 +1143,7 @@ function resyncSlideshowMusic(ch, isStale) {
  * @returns {Promise<void>}
  */
 async function showSlideshowFrame(ch, isStale, opts = {}) {
-  if (isStale() || S.activeBreakKey) return;
+  if (isStale() || breakHasPlayer()) return;
   const pos = computeLiveContentPosition(ch);
   const file = pos && pos.file;
   if (!isSlideshowFile(file) || file.path !== S.liveContentPath || (pos.fitAt && pos.fitAt.kind === 'break')) {
@@ -1159,7 +1159,7 @@ async function showSlideshowFrame(ch, isStale, opts = {}) {
   let url;
   try { url = await window.api.toFileUrl(frame.photo); } catch (e) { url = null; }
   const decoded = !!url && await preloadPhoto(url);
-  if (isStale() || S.activeBreakKey) return;
+  if (isStale() || breakHasPlayer()) return;
   // A missing or unreadable photo is skipped: the previous one stays up for its turn.
   if (decoded) showSlideshowPhoto(url);
   else console.warn(`[slideshow] CH${ch.number} could not show ${frame.photo}`);

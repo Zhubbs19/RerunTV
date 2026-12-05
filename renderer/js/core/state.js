@@ -1159,6 +1159,16 @@ export function canPlay() {
 }
 
 /**
+ * Whether a break owns the player, so the program's own seeks, retunes and resumes must stand
+ * aside: any scheduled break (it has a key), or a keyless one that took the picture, such as a
+ * forced AIR CHECK preview (`forceInterstitialPreview`), which never gets a key.
+ * @returns {boolean} True while a break has the player.
+ */
+export function breakHasPlayer() {
+  return !!(S.activeBreakKey || (S.activeBreakKind && S.activeBreakInterruptsContent));
+}
+
+/**
  * Moves the viewing clock so viewNow() reads `ms`, absolutely. Use this instead of
  * `S.timeOffsetMs += target - viewNow()`: while a scrub is parked viewNow() is the frozen
  * moment and the wall clock has run on since it was taken, so the relative form lands

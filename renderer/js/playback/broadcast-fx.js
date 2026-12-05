@@ -27,7 +27,7 @@ import { getThemePack, registerCoreHook } from '../plugin/host.js';
 import { bugInPictureBox } from '../cable-guide/model.js';
 import { pictureBox } from '../cable-guide/picture-box.js';
 import { pickDeterministic, poolFor } from '../core/interstitials.js';
-import { S, viewNow } from '../core/state.js';
+import { S, viewNow, breakHasPlayer } from '../core/state.js';
 import { autoHideAfter, formatClock, formatHourLabel, getDisplayTitle } from '../core/util.js';
 import { creditsAudioFor, creditsSpeedupFor } from '../core/fit.js';
 
@@ -451,7 +451,7 @@ export function scheduleCreditsSpeedup(ch, pos) {
   if (remainingMs <= leadS * 1000) return;
   S.creditsSpeedupTimer = setTimeout(() => {
     if (S.currentNumber !== ch.number || !S.isPoweredOn) return;
-    if (S.activeBreakKey || S.scrubPending || S.shuttleDir) return; // a break/scrub owns the player now
+    if (breakHasPlayer() || S.scrubPending || S.shuttleDir) return; // a break/scrub owns the player now
     startCreditsSpeedup(ch, file, rate, leadS);
   }, remainingMs - leadS * 1000);
 }
@@ -472,7 +472,7 @@ export function scheduleFitCredits(ch, pos) {
   if (delayMs < 0) return;
   S.creditsSpeedupTimer = setTimeout(() => {
     if (S.currentNumber !== ch.number || !S.isPoweredOn) return;
-    if (S.activeBreakKey || S.scrubPending || S.shuttleDir) return;
+    if (breakHasPlayer() || S.scrubPending || S.shuttleDir) return;
     startCreditsSpeedup(ch, pos.file, seg.rate, plan.contentS - plan.creditsAtS, { fit: true });
   }, delayMs);
 }
