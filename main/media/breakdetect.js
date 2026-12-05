@@ -622,4 +622,5 @@ function createBreakDetectService({ dir, getFfmpegPath = () => null, run = runDe
 
 module.exports = {
   createBreakDetectService, findBreakMarks, findCreditsStart, findContentEnd, findRollingCredits, findStillTextCredits, parseChapters, creditsTailStart, parseBlackLines, parseSilenceLines, parseDuration,
+  runDetect, runProbe,
 };

@@ -20,6 +20,8 @@ const { createLocalMetadataReader } = require('./local-metadata');
 const { createBreakDetectService } = require('../media/breakdetect');
 const { createFingerprintService, packCodes, runFrameHashes } = require('../media/fingerprint');
 const showMemory = require('./show-memory');
+const recordings = require('./recordings');
+const { runDetect, runProbe } = require('../media/breakdetect');
 const { cacheTable } = require('../util/db');
 
 // One readLocalMetadata call reads at most this many files. The caller sends a
@@ -119,6 +121,8 @@ async function walkLocalAsync(root, extensions, maxFiles) {
  * @param {?object} [opts.fingerprinter=null] Fingerprint service override (tests).
  * @param {?Function} [opts.fork=null] Electron's `utilityProcess.fork`, for matching a series in its own process.
  * @param {?Function} [opts.frameHasher=null] Frame hashes of a stretch of a file (tests); default runFrameHashes.
+ * @param {?object} [opts.recordingReader=null] `{ pass(ref), header(ref) }` for recordings (tests); default
+ *   breakdetect's black-and-silence pass and header read.
  * @returns {object} `{ call, api, store, REMOTE_METHODS }`.
  */
 function createLibraryService({
@@ -134,6 +138,7 @@ function createLibraryService({
   fingerprinter = null,
   fork = null,
   frameHasher = null,
+  recordingReader = null,
 }) {
   const store = createLibraryStore({ dir, dbDir, now });
   const localMetadata = metadataReader || createLocalMetadataReader({ dir, getFfmpegPath, now });
@@ -141,6 +146,12 @@ function createLibraryService({
   // Audio fingerprints for matching a series' episodes (docs/design/20 C11), cached in rerun.db.
   const prints = fingerprinter || createFingerprintService({ cache: cacheTable(dbDir, 'fingerprint', { maxEntries: 20000 }), getFfmpegPath, fork });
   // Frame hashes for show memory's picture signature (main/media/fingerprint.js runFrameHashes).
+  // A recording's black-and-silence pass and its header (picture width), cached by path, size and time.
+  const readRecording = recordingReader || {
+    pass: (ref) => { const ff = getFfmpegPath(); return ff ? runDetect(ff, ref) : Promise.resolve(null); },
+    header: (ref) => { const ff = getFfmpegPath(); return ff ? runProbe(ff, ref) : Promise.resolve(null); },
+  };
+  const recordingCache = recordingReader ? null : cacheTable(dbDir, 'recording-pass', { maxEntries: 2000 });
   const hashFrames = frameHasher || ((ref, startS, durS, fps = 1) => {
     const ffmpegPath = getFfmpegPath();
     return ffmpegPath ? runFrameHashes(ffmpegPath, ref, startS, durS, fps) : Promise.resolve(null);
@@ -658,6 +669,102 @@ function createLibraryService({
       if (matching.length) await api.learnShows({ shows: [{ name: showName, entries: [{ ref }, ...matching] }] });
       const final = (store.load().shows || {})[id] || taught;
       return { available: true, show: showMemory.summarize(final), mismatches };
+    },
+
+    // ---------- Recordings and ad memory (docs/design/20 C13, main/library/recordings.js) ----------
+
+    // A recording's pieces, each recognised as far as it can be: ads and bumpers by ad memory (`ad`, with
+    // `how` same/version and `better` when this copy is sharper), program pieces by show memory (`show`),
+    // and the acts of one episode grouped (`episode`, `act`). Host-only: it reads the whole file once.
+    async findPieces({ ref }) {
+      if (!isLocalVideo(ref)) throw new Error('A local video file is required.');
+      if (!prints.available()) return { available: false };
+      const st = fs.statSync(ref);
+      const key = `${ref}|${st.size}|${st.mtimeMs}`;
+      let pass;
+      let width;
+      const hit = recordingCache && recordingCache.get(ref);
+      if (hit && hit.value && hit.value.key === key) ({ pass, width } = hit.value);
+      else {
+        pass = await readRecording.pass(ref);
+        if (!pass) return { available: true, pieces: [], recording: false };
+        width = recordings.widthFromHeader(await readRecording.header(ref));
+        if (recordingCache) recordingCache.set(ref, { key, pass, width });
+      }
+      let pieces = recordings.piecesFromPass(pass);
+      await prints.fingerprint(ref);
+      const fp = await prints.codesOf(ref);
+      const ads = Object.values(store.load().ads || {});
+      const profiles = Object.values(store.load().shows || {});
+      if (fp) {
+        pieces = pieces.map((p) => {
+          const codes = fp.codes.slice(Math.round(p.startS * 10), Math.round(p.endS * 10));
+          if (p.kind !== 'program') {
+            const known = recordings.matchAd(codes, p.lengthS, ads);
+            if (!known) return p;
+            return { ...p, ad: { id: known.ad.id, name: known.ad.name, how: known.how, share: known.share, better: known.how === 'same' && recordings.isBetterCopy(known.ad, width) } };
+          }
+          const show = profiles.length ? showMemory.recognize(profiles, { ref, codes, duration: p.lengthS }) : null;
+          return show && show.how !== 'folder' ? { ...p, show } : p;
+        });
+      }
+      const typical = profiles.map((pr) => pr.shape && pr.shape.typicalLengthS).find((x) => x > 0);
+      pieces = recordings.spreadShows(recordings.groupEpisodes(pieces, { episodeS: typical || 1500 }));
+      return { available: true, duration: pass.duration, width, pieces, recording: recordings.looksLikeRecording(pieces) };
+    },
+
+    // Remembers confirmed commercials from recordings (ad memory): `items` are `{ ref, startS, endS, name? }`.
+    // An ad already remembered gains this copy; a version (a 15 s cut of a 30 s ad) is linked to it.
+    async learnAds({ items }) {
+      if (!Array.isArray(items)) throw new Error('A list of ads is required.');
+      // One result per item, in order (null for one that couldn't be read), so the caller can link each
+      // pool entry to its memory.
+      const learned = [];
+      const widths = new Map();
+      for (const item of items.slice(0, 2000)) {
+        if (!item || !isLocalVideo(item.ref)) { learned.push(null); continue; }
+        // eslint-disable-next-line no-await-in-loop -- one decode at a time
+        await prints.fingerprint(item.ref);
+        // eslint-disable-next-line no-await-in-loop -- read from the cache, in order
+        const fp = await prints.codesOf(item.ref);
+        if (!fp) { learned.push(null); continue; }
+        if (!widths.has(item.ref)) {
+          // eslint-disable-next-line no-await-in-loop -- once per recording
+          widths.set(item.ref, recordings.widthFromHeader(await readRecording.header(item.ref)));
+        }
+        const startS = Number(item.startS) || 0;
+        const endS = Number(item.endS) > startS ? Number(item.endS) : fp.duration;
+        const codes = fp.codes.slice(Math.round(startS * 10), Math.round(endS * 10));
+        const ads = Object.values(store.load().ads || {});
+        const known = recordings.matchAd(codes, endS - startS, ads);
+        if (known && known.how === 'same') {
+          const copies = [...(known.ad.copies || []), { file: item.ref, startS, width: widths.get(item.ref) || null, at: now() }].slice(-20);
+          store.upsertAd({ ...known.ad, copies, name: known.ad.name || item.name || null });
+          learned.push({ id: known.ad.id, how: 'same' });
+          continue;
+        }
+        const id = `ad-${now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+        const record = recordings.adRecord({ id, codes, lengthS: endS - startS, name: item.name, file: item.ref, startS, width: widths.get(item.ref), now: now() });
+        if (known && known.how === 'version') record.versionOf = known.ad.versionOf || known.ad.id;
+        store.upsertAd(record);
+        learned.push({ id, how: known ? 'version' : 'new' });
+      }
+      if (learned.some(Boolean)) store.save();
+      return { learned };
+    },
+
+    // What ad memory holds, without fingerprints.
+    listAds() {
+      return Object.values(store.load().ads || {}).map((ad) => ({
+        id: ad.id, name: ad.name, lengthS: ad.lengthS, copies: (ad.copies || []).length, versionOf: ad.versionOf || null, firstSeenAt: ad.firstSeenAt,
+      }));
+    },
+
+    // Forgets one remembered ad.
+    forgetAd({ id }) {
+      const removed = store.removeAd(id);
+      if (removed) store.save();
+      return { removed };
     },
 
     // Forgets a whole show, or one part of what it remembers.

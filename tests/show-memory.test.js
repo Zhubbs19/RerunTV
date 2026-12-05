@@ -254,3 +254,83 @@ test('stories paired at random: a new channel of split files plays its parts shu
     { makeChannel: () => ({ number: 40, files: [] }), config: { channels: [] }, atMs: 0 });
   assert.equal(commands[0].channel.playOrder, 'shuffle');
 });
+
+// ---------- Recordings and ad memory (C13) ----------
+
+const rec = require('../main/library/recordings.js');
+
+test('a recording’s pieces from its black-and-silence pass, sorted by length, acts grouped into episodes', () => {
+  const pass = { duration: 1000, black: [{ from: 0, to: 0.2 }, { from: 300, to: 300.5 }, { from: 330, to: 330.5 }, { from: 345, to: 345.5 }, { from: 352, to: 352.5 }, { from: 700, to: 700.5 }, { from: 999.8, to: 1000 }], silence: [] };
+  const pieces = rec.piecesFromPass(pass);
+  assert.deepEqual(pieces.map((p) => p.kind), ['program', 'commercial', 'commercial', 'bumper', 'program', 'program'], 'a 15 s spot is an ad, 7 s a bumper');
+  assert.equal(pieces[0].startS, 0.2, 'lead-in black trimmed');
+  assert.ok(rec.looksLikeRecording(pieces));
+  assert.equal(rec.looksLikeRecording([{ kind: 'program' }]), false);
+  assert.ok(rec.namedLikeRecording('D:/Tapes/1993 Thursday night as aired.mkv'));
+  assert.equal(rec.namedLikeRecording('D:/TV/Show/S01E01.mkv'), false);
+  const grouped = rec.spreadShows(rec.groupEpisodes(pieces.map((p, i) => (i === 5 ? { ...p, show: { name: 'Harbor Days', how: 'theme' } } : p)), { episodeS: 650 }));
+  assert.deepEqual(grouped.filter((p) => p.kind === 'program').map((p) => [p.episode, p.act, p.show ? p.show.name : null]), [[0, 1, null], [0, 2, null], [1, 1, 'Harbor Days']]);
+  assert.equal(rec.widthFromHeader('  Stream #0:0[0x1](und): Video: h264 (High), yuv420p, 1280x720 [SAR 1:1], 30 fps'), 1280);
+});
+
+test('ad memory: the same ad on another tape is known, a shorter cut is a version, a sharper copy is offered', async () => {
+  const adA = synth(6001, 30);
+  const adB = synth(6002, 30);
+  const tape = (seed, ads) => join(synth(seed, 200), ...ads.map((a, i) => copyOf(a, seed + i)), synth(seed + 50, 200));
+  const adC = synth(6004, 30);
+  const t1 = tape(100, [adA, adB, adC]);
+  const t2 = tape(200, [adB, adA.slice(0, Math.round(15 * fp.RATE)), synth(6003, 30)]);
+  SAMPLES['/tapes/one.mkv'] = t1;
+  SAMPLES['/tapes/two.mkv'] = t2;
+  const black = (cuts, d) => ({ duration: d, black: cuts.map((t) => ({ from: t - 0.2, to: t + 0.2 })), silence: [] });
+  const widths = { '/tapes/one.mkv': 640, '/tapes/two.mkv': 1280 };
+  const recordingReader = {
+    pass: async (ref) => (ref.endsWith('one.mkv') ? black([200, 230, 260, 290], 490) : black([200, 230, 245, 275], 475)),
+    header: async (ref) => `  Stream #0:0: Video: h264, yuv420p, ${widths[ref]}x480`,
+  };
+  const { svc } = service({ recordingReader });
+  const realStat = fs.statSync;
+  fs.statSync = (p) => (String(p).startsWith('/tapes/') ? { size: 1, mtimeMs: 1, isFile: () => true } : realStat(p));
+  try {
+    const one = await svc.api.findPieces({ ref: '/tapes/one.mkv' });
+    assert.deepEqual(one.pieces.map((p) => p.kind), ['program', 'commercial', 'commercial', 'commercial', 'program']);
+    assert.ok(one.recording);
+    const ads = one.pieces.filter((p) => p.kind === 'commercial');
+    const { learned } = await svc.api.learnAds({ items: ads.map((p) => ({ ref: '/tapes/one.mkv', startS: p.startS, endS: p.endS })) });
+    assert.deepEqual(learned.map((l) => l.how), ['new', 'new', 'new']);
+    const two = await svc.api.findPieces({ ref: '/tapes/two.mkv' });
+    const seen = two.pieces.filter((p) => p.kind === 'commercial').map((p) => (p.ad ? `${p.ad.how}${p.ad.better ? '+better' : ''}` : 'new'));
+    assert.deepEqual(seen, ['same+better', 'version', 'new'], 'B again (sharper here), a 15 s cut of A, and a new ad');
+    assert.equal(svc.api.listAds().length, 3);
+  } finally {
+    fs.statSync = realStat;
+    delete SAMPLES['/tapes/one.mkv'];
+    delete SAMPLES['/tapes/two.mkv'];
+  }
+});
+
+test('applying a recording: episodes as parts of the tape, ads and bumpers as parts in the pool, known ads not twice', async () => {
+  const fx = require('./helpers/schedule-fixtures.js');
+  const imp = await fx.load('library/importer.js');
+  let n = 0;
+  const item = { id: 'tape', ref: '/tapes/thursday 1993 as aired.mkv', duration: 2400 };
+  assert.equal(imp.recordingCandidate(item), 'named');
+  assert.equal(imp.recordingCandidate({ ...item, ref: '/TV/x/S01E01.mkv' }), null);
+  assert.equal(imp.recordingCandidate({ ...item, ref: '/Movies/Lost River (1994).mkv', duration: 6000 }), null, 'a film by its name');
+  assert.equal(imp.recordingCandidate({ ...item, ref: '/Misc/capture 7.mkv', duration: 6000 }), 'maybe');
+  const pieces = [
+    { startS: 0, endS: 400, lengthS: 400, kind: 'program', episode: 0, act: 1, show: { name: 'Harbor Days', how: 'episode', season: 1, episode: 2, title: 'Two' } },
+    { startS: 400, endS: 430, lengthS: 30, kind: 'commercial' },
+    { startS: 430, endS: 460, lengthS: 30, kind: 'commercial', ad: { id: 'ad-1', how: 'same', better: true } },
+    { startS: 460, endS: 468, lengthS: 8, kind: 'bumper' },
+    { startS: 468, endS: 900, lengthS: 432, kind: 'program', episode: 0, act: 2 },
+    { startS: 900, endS: 930, lengthS: 30, kind: 'commercial', use: 'skip' },
+  ];
+  const config = { channels: [], interstitials: { pool: [{ id: 'p1', memoryId: 'ad-1', file: { path: '/tapes/old.mkv', inS: 5, outS: 35, duration: 30 } }] } };
+  const plan = imp.recordingSuggestions(item, pieces, config, () => `new-${++n}`);
+  assert.equal(plan.channels.length, 1);
+  assert.deepEqual(plan.channels[0].files.map((f) => [f.inS, f.outS, f.title]), [[0, 400, 'Harbor Days 1x2 Two (part 1 of 2)'], [468, 900, 'Harbor Days 1x2 Two (part 2 of 2)']]);
+  assert.deepEqual(plan.ads.map((a) => [a.type, a.file.inS, a.file.outS]), [['commercial', 400, 430], ['adBreakIn', 460, 468]]);
+  assert.deepEqual(plan.learn, [{ ref: item.ref, startS: 400, endS: 430 }]);
+  assert.deepEqual(plan.better.map((b) => [b.id, b.file.path, b.file.inS]), [['p1', item.ref, 430]]);
+});

@@ -14,7 +14,7 @@ function tempStore() {
 
 test('a missing index starts empty rather than failing', () => {
   const { store } = tempStore();
-  assert.deepEqual(store.stats(), { roots: 0, items: 0, series: 0, queries: 0, presets: 0, shows: 0 });
+  assert.deepEqual(store.stats(), { roots: 0, items: 0, series: 0, queries: 0, presets: 0, shows: 0, ads: 0 });
   assert.equal(store.lastLoadError(), null);
   assert.equal(store.load().schemaVersion, SCHEMA_VERSION);
 });
@@ -84,7 +84,7 @@ test('an existing index.json is imported once and kept beside the database', () 
     presets: { mine: { id: 'mine', name: 'Mine' } },
   }));
   const store = createLibraryStore({ dir });
-  assert.deepEqual(store.stats(), { roots: 1, items: 1, series: 0, queries: 0, presets: 1, shows: 0 });
+  assert.deepEqual(store.stats(), { roots: 1, items: 1, series: 0, queries: 0, presets: 1, shows: 0, ads: 0 });
   assert.ok(!fs.existsSync(path.join(dir, 'index.json')));
   assert.ok(fs.existsSync(path.join(dir, 'index.json.pre-sqlite')), 'the old file is kept as a safety copy');
   assert.deepEqual(libraryRows(dir), ['items/itm_a', 'presets/mine']);

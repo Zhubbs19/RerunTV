@@ -52,7 +52,7 @@ function idMap(source) {
  * @returns {object} The empty index.
  */
 function emptyIndex() {
-  return { schemaVersion: SCHEMA_VERSION, roots: [], items: idMap(), series: idMap(), queries: idMap(), presets: idMap(), shows: idMap() };
+  return { schemaVersion: SCHEMA_VERSION, roots: [], items: idMap(), series: idMap(), queries: idMap(), presets: idMap(), shows: idMap(), ads: idMap() };
 }
 
 /**
@@ -98,6 +98,8 @@ function normalize(raw) {
     // Show memory (docs/design/20 C12.1): what the importer learned about each series, keyed by the
     // profile's id. A row kind of its own, so no schema step was needed.
     shows: idMap(raw.shows && typeof raw.shows === 'object' && !Array.isArray(raw.shows) ? raw.shows : null),
+    // Ad memory (docs/design/20 C13.2): every confirmed commercial's fingerprint, keyed by its id.
+    ads: idMap(raw.ads && typeof raw.ads === 'object' && !Array.isArray(raw.ads) ? raw.ads : null),
   };
 }
 
@@ -121,7 +123,7 @@ function migrate(index) {
 }
 
 // The id-keyed sections, each stored as one row per entry.
-const KINDS = ['items', 'series', 'queries', 'presets', 'shows'];
+const KINDS = ['items', 'series', 'queries', 'presets', 'shows', 'ads'];
 /**
  * Row key for the `saved` snapshot: kind and id, NUL-separated.
  * @param {string} kind Section name, or `meta`.
@@ -477,6 +479,23 @@ function createLibraryStore({ dir, dbDir = dir, now = () => Date.now() }) {
     return true;
   }
 
+  // ---------- Ad memory ----------
+  function upsertAd(ad) {
+    const current = load();
+    const id = String(ad.id);
+    Object.defineProperty(current.ads, id, { value: { ...ad, id }, enumerable: true, configurable: true, writable: true });
+    touch();
+    return current.ads[id];
+  }
+
+  function removeAd(adId) {
+    const current = load();
+    if (!has(current.ads, adId)) return false;
+    delete current.ads[adId];
+    touch();
+    return true;
+  }
+
   return {
     SCHEMA_VERSION,
     indexPath,
@@ -498,11 +517,12 @@ function createLibraryStore({ dir, dbDir = dir, now = () => Date.now() }) {
         queries: Object.keys(current.queries).length,
         presets: Object.keys(current.presets).length,
         shows: Object.keys(current.shows || {}).length,
+        ads: Object.keys(current.ads || {}).length,
       };
     },
     addRoot, removeRoot, getRoot, orphanedItems,
     getItem, findByRef, itemsInRoot, allItems, addItem, updateItem, removeItem,
-    upsertSeries, upsertQuery, removeQuery, upsertPreset, removePreset, upsertShow, removeShow,
+    upsertSeries, upsertQuery, removeQuery, upsertPreset, removePreset, upsertShow, removeShow, upsertAd, removeAd,
   };
 }
 

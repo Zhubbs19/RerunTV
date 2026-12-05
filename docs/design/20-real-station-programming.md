@@ -873,6 +873,51 @@ recognise again, and what it learns from one tape is forgotten by the next.
 become segment items (C12.1) that point into the recording, recognised with show memory and a new ad
 and station memory, and nothing has to be cut into files unless you want files.
 
+**Built so far (2026-12-05, phase 2c first slice):**
+- **Spotting.** IMPORT's step 3 spots recordings: a file named like one ("tape", "as aired", "with
+  commercials", from 5 minutes) is read at once (`import-detect-recordings`). Any other file of half an
+  hour or more that isn't named like an episode or a film gets IS IT A RECORDING?.
+- **Pieces** (`main/library/recordings.js`, the host's `findPieces`):
+  - breakdetect's black-and-silence pass (cached in `rerun.db`), cut by the Splicer's own pure
+    `mergeBoundaries` / `edgeTrim` / `clipsFromCuts`;
+  - sorted by length: bumpers up to 12 s, commercials up to 125 s, program;
+  - a program's acts grouped into episodes (a new one at a show's title sequence, or past about an
+    episode's length).
+
+  On the fixture tape: two acts, ads of 30, 30 and 15 s, and a 7 s bumper, read in 2.5 s.
+- **Recognising.** Each act goes to show memory, and the episode's recognition spreads to all its acts.
+  Each ad goes to ad memory.
+- **Ad memory** (C13.2, row kind `ads`):
+  - every commercial a recording import confirms keeps its first 60 s of fingerprint, its length and its
+    copies (file, in point, picture width);
+  - the same ad on another tape is known (80% of the shorter matches and the lengths agree) and isn't
+    added again;
+  - a cut of it (15 s of a 30 s ad) is linked as a version (`versionOf`);
+  - a copy at least 25% wider is offered as the better copy and swapped into its pool entry (linked by
+    `memoryId`).
+
+  `import-ad-memory` switches it.
+- **Applying** (`recordingSuggestions`):
+  - the episode's acts join the show's channel (or a new one) as parts of the tape, titled
+    "Show 1x2 Title (part 1 of 2)";
+  - the tape's commercials and bumpers go into the pool as parts too;
+  - nothing is cut or re-encoded.
+
+  Each piece's type can be changed (program, commercial, bumper, leave out). With "also air the whole
+  tape as recorded", the tape goes on a Recordings channel with no ads of the channel's own (C13.5's
+  "as recorded").
+- **Engine:** a pool entry's file can have `inS` / `outS`. The break player starts at the in point and
+  stops at the out point (checked live: a 15 s ad inside the tape played from 633.2 s and stopped at
+  648.3 s).
+- **Not yet:**
+  - station memory (C13.3) and formats measured from recordings;
+  - the one marks editor (C13.4; teaching and REVIEW have their own panels);
+  - "with fresh ads" and "program only" airing;
+  - a JOBS list shared with the Splicer;
+  - EXPORT of pieces as files (the Splicer still does that);
+  - moving LIBRARY › SPLICER under IMPORT;
+  - traffic fields from the tape's date (needs phase 4).
+
 ### C13.1 How a recording comes in
 
 1. **Detected at import.** Step 3 ("What is it") spots a recording: a long file with many short

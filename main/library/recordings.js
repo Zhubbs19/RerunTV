@@ -1,0 +1,187 @@
+// Recordings in the importer (docs/design/20 C13): a tape or a rip with shows, commercials and bumpers
+// back to back is imported as one file whose pieces are parts of it (an in and an out point each), so
+// nothing has to be cut into files. The Splicer's cut logic (main/splicer/cuts.js) finds the pieces from
+// the black-and-silence pass breakdetect.js already runs; this file sorts them, groups an episode's acts,
+// and keeps ad memory (C13.2): every confirmed commercial's fingerprint, so the same ad on a later tape
+// is recognised and not added to the pool again, a 15 s cut of a 30 s ad is linked to it as a version,
+// and a sharper copy is offered.
+//
+// Pure apart from the fingerprint maths; the library service does the reading and the storing.
+const { clipsFromCuts, edgeTrim, mergeBoundaries } = require('../splicer/cuts');
+const { matchPair, packCodes, unpackCodes } = require('../media/fingerprint');
+
+const STEP_S = 0.1;
+// What a piece is, by its length: a bumper or ID, a commercial or promo, or part of a program. Bumpers
+// stop short of 15 s, the shortest common ad length.
+const BUMPER_MAX_S = 12;
+const COMMERCIAL_MAX_S = 125;
+// Pieces shorter than this between two cuts are dropped (a flash between fades).
+const MIN_PIECE_S = 2;
+// An ad's memory keeps at most this much of its sound.
+const AD_PRINT_MAX_S = 60;
+// How much of the shorter of two ads must match for them to be the same ad (or versions of it).
+const SAME_AD_SHARE = 0.8;
+const VERSION_SHARE = 0.5;
+// The name of a file that is a recording, not a show.
+const RECORDING_NAME = /\b(tape|vhs|betamax|recording|recorded|broadcast|aired|off[ ._-]?air|as[ ._-]?aired|with[ ._-]?commercials|w[ ._-]?commercials)\b/i;
+
+/**
+ * What a piece is from its length.
+ * @param {number} lengthS Seconds.
+ * @returns {string} 'bumper', 'commercial' or 'program'.
+ */
+function kindOfLength(lengthS) {
+  if (lengthS <= BUMPER_MAX_S) return 'bumper';
+  if (lengthS <= COMMERCIAL_MAX_S) return 'commercial';
+  return 'program';
+}
+
+/**
+ * A recording's pieces from the black-and-silence pass: the Splicer's cuts, minus lead-in and run-out.
+ * @param {object} pass `{ duration, black, silence }` (breakdetect.js), stretches as `{ start, end }` or `{ from, to }`.
+ * @param {object} [opts] Options.
+ * @param {number} [opts.minPieceS=MIN_PIECE_S] Shortest piece kept, seconds.
+ * @returns {Array<object>} `{ startS, endS, lengthS, kind }` in time order.
+ */
+function piecesFromPass(pass, { minPieceS = MIN_PIECE_S } = {}) {
+  const duration = Number(pass && pass.duration) || 0;
+  if (!(duration > 0)) return [];
+  // breakdetect.js reports stretches as { start, end }; the Splicer's cuts read { from, to }.
+  const runs = (list) => (list || []).map((r) => ({ from: Number(r.from ?? r.start), to: Number(r.to ?? r.end) })).filter((r) => r.to > r.from);
+  const signals = { black: runs(pass.black), silence: runs(pass.silence) };
+  const cuts = mergeBoundaries(signals, duration, minPieceS);
+  const edges = edgeTrim(signals.black, duration);
+  const round = (x) => Math.round(x * 10) / 10;
+  return clipsFromCuts(cuts, duration, { edges })
+    .filter((c) => c.duration >= minPieceS)
+    .map((c) => ({ startS: round(c.start), endS: round(c.end), lengthS: round(c.duration), kind: kindOfLength(c.duration) }));
+}
+
+/**
+ * Whether a file's pieces look like a recording with ads: several ad-length pieces around program.
+ * @param {Array<object>} pieces piecesFromPass.
+ * @returns {boolean} True when it does.
+ */
+function looksLikeRecording(pieces) {
+  const ads = pieces.filter((p) => p.kind !== 'program').length;
+  const program = pieces.filter((p) => p.kind === 'program').length;
+  return ads >= 3 && program >= 1;
+}
+
+/**
+ * Whether a file's name says it is a recording.
+ * @param {string} ref The file's path.
+ * @returns {boolean} True when it does.
+ */
+function namedLikeRecording(ref) {
+  return RECORDING_NAME.test(String(ref || '').replace(/[._]+/g, ' '));
+}
+
+/**
+ * Groups a recording's program pieces into episodes: the acts between ad breaks belong together until
+ * one starts with a show's title sequence, or the episode has run about as long as one does.
+ * @param {Array<object>} pieces Pieces in time order; a program piece may carry `show` (a recognition,
+ *   `how: 'theme'` when its title sequence is in it).
+ * @param {object} [opts] Options.
+ * @param {number} [opts.episodeS=1500] About how long an episode runs, seconds (its show's own when known).
+ * @returns {Array<object>} The pieces, program ones with `episode` (0, 1, …) and `act` (1, 2, …).
+ */
+function groupEpisodes(pieces, { episodeS = 1500 } = {}) {
+  let episode = -1;
+  let act = 0;
+  let run = 0;
+  let show = null;
+  return pieces.map((p) => {
+    if (p.kind !== 'program') return p;
+    const startsOne = (p.show && p.show.how === 'theme') || (p.show && p.show.how === 'episode' && show && p.show.name !== show)
+      || episode < 0 || run + p.lengthS > episodeS * 1.25;
+    if (startsOne) { episode += 1; act = 0; run = 0; }
+    act += 1;
+    run += p.lengthS;
+    if (p.show) show = p.show.name;
+    return { ...p, episode, act };
+  });
+}
+
+/**
+ * Lays each episode's recognition over all its acts (a show is usually recognised from one act: the one
+ * with its title sequence, or the one its episode print falls in).
+ * @param {Array<object>} pieces groupEpisodes output.
+ * @returns {Array<object>} The pieces, every act of a recognised episode with its `show`.
+ */
+function spreadShows(pieces) {
+  const byEpisode = new Map();
+  pieces.forEach((p) => {
+    if (p.kind !== 'program' || !p.show) return;
+    const have = byEpisode.get(p.episode);
+    // The most specific recognition wins: an exact episode over a theme over a folder.
+    const rank = (s) => ({ episode: 3, theme: 2, credits: 2, picture: 2 }[s.how] || 1);
+    if (!have || rank(p.show) > rank(have)) byEpisode.set(p.episode, p.show);
+  });
+  return pieces.map((p) => (p.kind === 'program' && !p.show && byEpisode.has(p.episode) ? { ...p, show: byEpisode.get(p.episode) } : p));
+}
+
+/**
+ * An ad as ad memory keeps it.
+ * @param {object} ad What is known: `{ id, codes (Uint16Array, the ad's own sound), lengthS, name?, file,
+ *   startS, width?, now }`.
+ * @returns {object} The memory row.
+ */
+function adRecord({ id, codes, lengthS, name = null, file, startS = 0, width = null, now = Date.now() }) {
+  const print = codes.slice(0, Math.round(AD_PRINT_MAX_S / STEP_S));
+  return {
+    id, name: name ? String(name).slice(0, 200) : null, lengthS: Math.round(lengthS * 10) / 10,
+    print: packCodes(print), printS: Math.round(print.length * STEP_S * 10) / 10,
+    copies: [{ file: String(file).slice(0, 500), startS, width: Number(width) || null, at: now }],
+    versionOf: null, firstSeenAt: now,
+  };
+}
+
+/**
+ * The ad memory row a piece of sound is, if any: the same ad (nearly all of the shorter matches and
+ * the lengths agree) or a version of it (half or more matches, the lengths differ).
+ * @param {Uint16Array} codes The piece's sound.
+ * @param {number} lengthS The piece's length.
+ * @param {Array<object>} ads Ad memory rows.
+ * @returns {?{ad: object, how: 'same'|'version', share: number}} The match, or null.
+ */
+function matchAd(codes, lengthS, ads) {
+  let best = null;
+  for (const ad of ads || []) {
+    const runs = matchPair(codes, unpackCodes(ad.print), { minRunS: 3 });
+    const matched = runs.reduce((sum, r) => sum + (r.bEnd - r.bStart), 0);
+    const shorter = Math.max(1, Math.min(lengthS, ad.printS || ad.lengthS));
+    const share = Math.min(1, matched / shorter);
+    let how = null;
+    if (share >= SAME_AD_SHARE && Math.abs(lengthS - ad.lengthS) <= 1.5) how = 'same';
+    else if (share >= VERSION_SHARE) how = 'version';
+    if (how && (!best || share > best.share || (how === 'same' && best.how !== 'same'))) best = { ad, how, share: Math.round(share * 100) / 100 };
+  }
+  return best;
+}
+
+/**
+ * Whether a new copy of a known ad is better: a wider picture than every copy kept.
+ * @param {object} ad The memory row.
+ * @param {?number} width The new copy's picture width.
+ * @returns {boolean} True when it is sharper.
+ */
+function isBetterCopy(ad, width) {
+  const best = Math.max(0, ...(ad.copies || []).map((c) => Number(c.width) || 0));
+  return Number(width) > 0 && best > 0 && Number(width) >= best * 1.25;
+}
+
+/**
+ * A picture width from the header ffmpeg prints ("Stream #0:0: Video: h264 …, 1280x720").
+ * @param {?string} header ffmpeg's header lines.
+ * @returns {?number} The width, or null.
+ */
+function widthFromHeader(header) {
+  const m = /Stream #\d+:\d+[^\n]*Video:[^\n]*?\b(\d{2,5})x(\d{2,5})\b/.exec(String(header || ''));
+  return m ? Number(m[1]) : null;
+}
+
+module.exports = {
+  piecesFromPass, looksLikeRecording, namedLikeRecording, groupEpisodes, spreadShows, adRecord, matchAd, isBetterCopy, widthFromHeader,
+  kindOfLength, BUMPER_MAX_S, COMMERCIAL_MAX_S,
+};

@@ -5874,6 +5874,7 @@ html[data-theme][data-theme] #setup-screen .channel-row .btn.fix-btn:hover { col
 .show-memory-details { padding: var(--space-1) 0 var(--space-2) var(--space-4); }
 .show-teach { margin: var(--space-2) 0 var(--space-3) var(--space-4); padding: var(--space-2); border-left: 2px solid var(--border, rgba(255, 255, 255, 0.2)); }
 .show-teach-label { min-width: 11em; }
+.import-piece { padding-left: var(--space-5); }
 .import-tick { display: inline-flex; align-items: center; gap: var(--space-1); }
 .format-cut-order { margin: var(--space-1) 0 var(--space-2) var(--space-4); padding: 0; }
 .format-cut-order li { display: flex; align-items: center; gap: var(--space-2); margin: 2px 0; }

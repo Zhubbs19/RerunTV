@@ -852,6 +852,16 @@
               <div class="setting-row-control"><select id="import-story-pairing"><option value="released">As released</option><option value="random">At random</option></select></div>
               <p class="setting-row-help">As released keeps the two stories that came in one file together; at random pairs any two stories of the show in each half hour, newly each day.</p>
             </div>
+            <div class="setting-row" data-setting="import-detect-recordings" data-synonyms="import recording tape vhs as aired commercials split splicer">
+              <label class="setting-row-label" for="import-detect-recordings">Spot recordings with ads in them</label>
+              <div class="setting-row-control"><input type="checkbox" id="import-detect-recordings"></div>
+              <p class="setting-row-help">A file named like a tape or a recording is split into its episodes, commercials and bumpers at import; any long file can be checked with IS IT A RECORDING?</p>
+            </div>
+            <div class="setting-row" data-setting="import-ad-memory" data-synonyms="import ad memory commercials recognise duplicates versions better copy">
+              <label class="setting-row-label" for="import-ad-memory">Remember commercials to recognise them on other recordings</label>
+              <div class="setting-row-control"><input type="checkbox" id="import-ad-memory"></div>
+              <p class="setting-row-help">Each commercial from a recording is remembered by its sound, so the same ad on another tape isn’t added again, a shorter cut of it is linked, and a sharper copy can replace it.</p>
+            </div>
             <div class="setting-row" data-setting="import-suggest-channels" data-synonyms="import new channels suggest series movies">
               <label class="setting-row-label" for="import-suggest-channels">Suggest channels after an import</label>
               <div class="setting-row-control"><input type="checkbox" id="import-suggest-channels"></div>

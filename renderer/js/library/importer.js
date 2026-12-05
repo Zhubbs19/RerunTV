@@ -440,6 +440,8 @@ export function importCommands(plan, { makeChannel, config, atMs, addedAt = null
     channel.files = suggestion.files.map((f) => ({ ...f }));
     channel.anchor = atMs;
     if (suggestion.kind === 'music' || suggestion.kind === 'movie') channel.adsEnabled = suggestion.kind === 'movie';
+    // A tape aired as recorded keeps its own ads; the channel adds none.
+    if (suggestion.kind === 'recording') channel.adsEnabled = false;
     // Stories paired at random (import-story-pairing): the channel plays its parts shuffled.
     if (suggestion.playOrder) channel.playOrder = suggestion.playOrder;
     commands.push({ type: 'channel.insert', channel });
@@ -449,3 +451,85 @@ export function importCommands(plan, { makeChannel, config, atMs, addedAt = null
 }
 
 export const __test = { fileName, folderOf, median };
+
+// ---------- Recordings (docs/design/20 C13) ----------
+
+// The name of a file that is a recording, not a show (main/library/recordings.js keeps the same words).
+const RECORDING_NAME = /\b(tape|vhs|betamax|recording|recorded|broadcast|aired|off[ ._-]?air|as[ ._-]?aired|with[ ._-]?commercials|w[ ._-]?commercials)\b/i;
+
+/**
+ * Whether an imported file may be a recording with ads in it: named like one (five minutes or more), or
+ * half an hour or more and not named like an episode.
+ * @param {object} item A library item.
+ * @returns {'named'|'maybe'|null} 'named' when its name says so, 'maybe' when it is only long, else null.
+ */
+export function recordingCandidate(item) {
+  const name = fileName(item.ref).replace(/[._]+/g, ' ');
+  if (item.duration >= 5 * 60 && RECORDING_NAME.test(`${dirText(item.ref)} ${name}`)) return 'named';
+  if (!(item.duration >= 30 * 60)) return null;
+  // Named like an episode, or like a film ("Title (1994)"): not a recording unless its name says so.
+  return EPISODE_CODE.test(name) || /\((19|20)\d\d\)/.test(name) ? null : 'maybe';
+}
+
+/**
+ * What applying a recording's pieces makes (C13.1 step 5): its episodes as parts of the recording on
+ * their show's channel (a new one, or the show's own), its commercials and bumpers as parts in the ad
+ * pool, the ads to remember (ad memory), and better copies of known ads to swap in. Known ads (seen on
+ * another tape) aren't added again.
+ * @param {object} item The recording's library item.
+ * @param {Array<object>} pieces Its pieces (the host's findPieces), each with `use`: 'program',
+ *   'commercial', 'bumper' or 'skip' (defaults to its kind).
+ * @param {object} config The box config (a show's existing channel; the pool's entries for better copies).
+ * @param {Function} newId Makes a pool entry id.
+ * @returns {{channels: Array<object>, ads: Array<object>, learn: Array<object>, better: Array<object>}} The plan.
+ */
+export function recordingSuggestions(item, pieces, config, newId) {
+  const file = { path: item.ref, duration: item.duration, source: 'local', item: item.id };
+  const fallbackName = (item.series && item.series.name) || analyzeItem(item).series || fileName(item.ref).replace(/\.[a-z0-9]+$/i, '').replace(/[._]+/g, ' ').trim();
+  const out = { channels: [], ads: [], learn: [], better: [] };
+  const byShow = new Map();
+  const episodes = new Map();
+  pieces.forEach((p) => {
+    const use = p.use || p.kind;
+    if (use !== 'program') return;
+    const key = p.episode ?? 0;
+    if (!episodes.has(key)) episodes.set(key, []);
+    episodes.get(key).push(p);
+  });
+  episodes.forEach((acts) => {
+    const show = acts.find((a) => a.show) && acts.find((a) => a.show).show;
+    const name = show ? show.name : fallbackName;
+    const label = show && show.episode != null ? `${name} ${show.season}x${show.episode}${show.title ? ` ${show.title}` : ''}` : name;
+    if (!byShow.has(name)) byShow.set(name, []);
+    acts.forEach((a, i) => byShow.get(name).push({
+      ...segmentEntry(file, a.startS, a.endS),
+      title: acts.length > 1 ? `${label} (part ${i + 1} of ${acts.length})` : label,
+    }));
+  });
+  const channels = (config && config.channels) || [];
+  byShow.forEach((files, name) => {
+    const lower = name.toLowerCase();
+    const home = channels.find((ch) => String(ch.name || '').trim().toLowerCase() === lower);
+    out.channels.push(home ? { key: `rec-add:${home.number}:${name}`, name, kind: 'series', addTo: home.number, files } : { key: `rec:${name}`, name, kind: 'series', files });
+  });
+  const pool = (config && config.interstitials && config.interstitials.pool) || [];
+  pieces.forEach((p) => {
+    const use = p.use || p.kind;
+    if (use !== 'commercial' && use !== 'bumper') return;
+    if (p.ad && p.ad.how === 'same') {
+      if (p.ad.better) {
+        const old = pool.find((e) => e && e.memoryId === p.ad.id);
+        if (old) out.better.push({ id: old.id, file: { ...old.file, path: item.ref, inS: p.startS, outS: p.endS, duration: p.lengthS } });
+      }
+      return;
+    }
+    const type = use === 'bumper' ? 'adBreakIn' : 'commercial';
+    out.ads.push({
+      id: newId(), type, channelAffinity: 'any', blockAffinity: null, weight: 1,
+      file: { path: item.ref, source: 'local', duration: p.lengthS, inS: p.startS, outS: p.endS },
+      text: null, contentTags: [], item: item.id, fromRecording: true,
+    });
+    if (use === 'commercial') out.learn.push({ ref: item.ref, startS: p.startS, endS: p.endS });
+  });
+  return out;
+}

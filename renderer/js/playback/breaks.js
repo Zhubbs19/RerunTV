@@ -607,11 +607,15 @@ function startBreak(ch, resolved, key) {
       clearSlideshow(); // a slideshow photo on the poster would show through the ad's load
       player.src = url;
       S.awaitingBumperEnd = true;
+      // An ad that is part of a recording (docs/design/20 C13): it starts at its in point and ends at its
+      // out point instead of the file's own end.
+      const partIn = Number(entry.file && entry.file.inS) > 0 ? Number(entry.file.inS) : 0;
+      const partOut = Number(entry.file && entry.file.outS) > partIn ? Number(entry.file.outS) : null;
 
       if (S.metaHandler) player.removeEventListener('loadedmetadata', S.metaHandler);
       const onMeta = () => {
         if (superseded()) return;
-        player.currentTime = windowElapsedS;
+        player.currentTime = partIn + windowElapsedS;
         player.play().catch(() => {});
         player.removeEventListener('loadedmetadata', onMeta);
         if (S.metaHandler === onMeta) S.metaHandler = null;
@@ -639,6 +643,7 @@ function startBreak(ch, resolved, key) {
       const resume = () => {
         player.removeEventListener('ended', resume);
         player.removeEventListener('error', resume);
+        player.removeEventListener('timeupdate', atOut);
         const finish = () => {
           // A WAIT AFTER timer that outlived its tune/power-off/Setup must not touch the new
           // state (it used to clear S.awaitingBumperEnd for the NEXT bumper).
@@ -663,6 +668,15 @@ function startBreak(ch, resolved, key) {
         if (entryWaitAfterMs > 0) setTimeout(finish, entryWaitAfterMs);
         else finish();
       };
+      // A part's end is its out point: pause there and carry on as if the file had ended.
+      function atOut() {
+        // The break moved on (a tune, another segment): this listener must not touch the player again.
+        if (superseded() || S.activeBreakKey !== key) { player.removeEventListener('timeupdate', atOut); return; }
+        if (partOut == null || player.currentTime < partOut - 0.05) return;
+        player.pause();
+        resume();
+      }
+      if (partOut != null) player.addEventListener('timeupdate', atOut);
       S.endedHandler = resume;
       S.errorHandler = resume;
       player.addEventListener('ended', S.endedHandler);

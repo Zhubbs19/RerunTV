@@ -19,7 +19,7 @@ import { safeApi } from './util.js';
 import { renderShowMemory, renderTeach, startTeaching, teaching } from './show-memory-ui.js';
 import { call, probeDurations, readItemDetails } from './library.js';
 import { acceptGroup, analyzeItem, suggestGroups } from '../library/tagging.js';
-import { adEntriesFromImport, applyRecognitions, findCleanup, importCommands, importKind, needsRecognition, suggestChannels } from '../library/importer.js';
+import { adEntriesFromImport, applyRecognitions, findCleanup, importCommands, importKind, needsRecognition, recordingCandidate, recordingSuggestions, suggestChannels } from '../library/importer.js';
 import { kickAnalysisQueue } from '../library/analysis-queue.js';
 import { checkWatchedFolders, setWatchProbe, watchPrefs, watchStatus } from '../library/import-watch.js';
 
@@ -64,6 +64,8 @@ const I = {
   // A group's series name as you changed it (remembered as "call it this" in show memory).
   groupNames: new Map(),
   renamed: 0,
+  // Recordings found in the folder (C13): ref -> { pieces (each with `use`), airWhole, open }.
+  recordings: new Map(),
 };
 
 /**
@@ -77,6 +79,8 @@ function prefs() {
     showMemory: p.showMemory !== false,
     splitStories: ['ask', 'always', 'never'].includes(p.splitStories) ? p.splitStories : 'ask',
     storyPairing: p.storyPairing === 'random' ? 'random' : 'released',
+    detectRecordings: p.detectRecordings !== false,
+    adMemory: p.adMemory !== false,
     ...watchPrefs(S.config),
     minEpisodes: Number.isFinite(Number(p.minEpisodes)) && Number(p.minEpisodes) >= 1 ? Number(p.minEpisodes) : 13,
     autoAnalyse: ['now', 'overnight', 'never'].includes(p.autoAnalyse) ? p.autoAnalyse : 'overnight',
@@ -90,7 +94,7 @@ function reset() {
   Object.assign(I, {
     root: null, items: [], groups: [], groupPick: new Set(), findings: [], skip: new Set(), ads: [], adPick: new Set(),
     channels: [], channelPick: new Set(), names: new Map(), analyse: null, details: { read: 0, found: 0 }, applied: null, error: '',
-    recognized: 0, learning: '', stories: new Map(), storiesLooked: false, splitOn: prefs().splitStories !== 'never', groupNames: new Map(), renamed: 0,
+    recognized: 0, learning: '', stories: new Map(), storiesLooked: false, splitOn: prefs().splitStories !== 'never', groupNames: new Map(), renamed: 0, recordings: new Map(),
   });
 }
 
@@ -159,6 +163,43 @@ async function recognizeByMemory(task) {
   I.recognized = applied.recognized;
   // A known two-story show says where each file's second story starts.
   I.items.forEach((item) => { if (item.memory && item.memory.storyAtS > 0) I.stories.set(item.ref, { atS: item.memory.storyAtS, confidence: item.memory.confidence }); });
+}
+
+/**
+ * Finds a recording's pieces (the host's findPieces: cuts, ad memory, show memory) and, when it looks
+ * like a recording with ads, keeps it out of the ordinary groups and channels so its pieces take its place.
+ * @param {object} item The file's library item.
+ * @param {?object} task A progress task to reuse.
+ * @param {boolean} sure Whether you asked (keep it even if it doesn't look like a recording).
+ * @returns {Promise<void>}
+ */
+async function lookAtRecording(item, task, sure) {
+  const own = task || beginTask('READING THE RECORDING…');
+  try {
+    own.update(`READING ${basename(item.ref).toUpperCase()} FOR ITS PIECES…`);
+    const result = await call('findPieces', { ref: item.ref });
+    if (!result || result.available === false) { I.error = 'Recordings can’t be read without ffmpeg (SYSTEM › ffmpeg).'; return; }
+    if (!result.recording && !sure) return;
+    I.recordings.set(item.ref, { pieces: result.pieces.map((p) => ({ ...p, use: p.kind })), airWhole: false, open: false, itemId: item.id });
+    I.skip.add(item.id);
+    replanChannels();
+  } finally {
+    if (!task) own.end();
+  }
+}
+
+/**
+ * A recording's pieces in words: how many episodes, ads (and how many seen before) and bumpers.
+ * @param {Array<object>} pieces Its pieces.
+ * @returns {string} The summary.
+ */
+function recordingSummary(pieces) {
+  const episodes = new Set(pieces.filter((p) => p.use === 'program').map((p) => p.episode)).size;
+  const ads = pieces.filter((p) => p.use === 'commercial');
+  const known = ads.filter((p) => p.ad && p.ad.how === 'same').length;
+  const bumpers = pieces.filter((p) => p.use === 'bumper').length;
+  const shows = [...new Set(pieces.filter((p) => p.use === 'program' && p.show).map((p) => (p.show.episode != null ? `${p.show.name} ${p.show.season}x${p.show.episode}` : p.show.name)))];
+  return `${plural(episodes, 'episode')}${shows.length ? ` (${shows.join(', ')})` : ''}, ${plural(ads.length, 'commercial')}${known ? ` (${known} seen before)` : ''}, ${plural(bumpers, 'bumper')}`;
 }
 
 /**
@@ -274,6 +315,13 @@ async function importFolder(folder) {
     if (prefs().showMemory) await recognizeByMemory(task);
     plan();
     if (prefs().splitStories === 'always') await lookForStories(task);
+    // A file named like a recording ("tape", "as aired", "with commercials") is split into its pieces.
+    if (prefs().detectRecordings) {
+      for (const item of I.items.filter((x) => recordingCandidate(x) === 'named')) {
+        // eslint-disable-next-line no-await-in-loop -- one recording at a time
+        await lookAtRecording(item, task, false);
+      }
+    }
   } catch (e) {
     I.error = e.message;
   } finally {
@@ -321,9 +369,37 @@ async function applyImport() {
       ch.number = number;
       return ch;
     };
-    const commands = importCommands({ channels: chosen, ads: I.ads.filter((a) => I.adPick.has(a.id)) }, {
+    // Recordings: their episodes as parts of the tape, their ads and bumpers as parts in the pool (each
+    // new commercial remembered by ad memory), better copies of known ads swapped in, and the whole tape
+    // on a Recordings channel when asked.
+    const recChannels = [];
+    const recAds = [];
+    const better = [];
+    for (const [ref, rec] of I.recordings) {
+      const item = I.items.find((x) => x.ref === ref);
+      if (!item) continue;
+      const planned = recordingSuggestions(item, rec.pieces, S.config, randomInterstitialId);
+      if (planned.learn.length && prefs().adMemory) {
+        // eslint-disable-next-line no-await-in-loop -- one recording at a time
+        const { learned } = await call('learnAds', { items: planned.learn });
+        const commercials = planned.ads.filter((a) => a.type === 'commercial');
+        commercials.forEach((a, i) => { if (learned[i]) a.memoryId = learned[i].id; });
+      }
+      recChannels.push(...planned.channels);
+      recAds.push(...planned.ads);
+      better.push(...planned.better);
+      if (rec.airWhole) recChannels.push({ key: `rec-whole:${ref}`, name: 'Recordings', kind: 'recording', files: [{ path: ref, duration: item.duration, source: 'local', item: item.id }] });
+    }
+    // Several tapes for one Recordings channel make one channel.
+    const merged = [];
+    recChannels.forEach((c) => {
+      const same = merged.find((m) => m.addTo == null && c.addTo == null && m.name === c.name);
+      if (same) same.files.push(...c.files); else merged.push({ ...c, files: c.files.slice() });
+    });
+    const commands = importCommands({ channels: [...chosen, ...merged], ads: [...I.ads.filter((a) => I.adPick.has(a.id)), ...recAds] }, {
       makeChannel, config: S.config, atMs: viewNow(), addedAt: prefs().newFlag ? viewNow() : null,
     });
+    better.forEach((b) => commands.push({ type: 'item.set', collection: 'pool', id: b.id, fields: { file: b.file } }));
     if (commands.length) dispatch(commands, { label: `Import ${basename(I.root.ref)}` });
     // Step 6: analysis, as chosen.
     if (I.analyse !== 'never') {
@@ -511,6 +587,43 @@ export function renderImporter() {
           plan();
           renderImporter();
         },
+      })));
+  });
+
+  // Recordings (C13): long files that may be a tape with ads, and the ones split into their pieces.
+  const candidates = I.items.filter((x) => recordingCandidate(x) && !I.recordings.has(x.ref));
+  if (I.recordings.size || candidates.length) {
+    root.appendChild(h('div', { className: 'import-step-head' }, h('strong', { text: 'Recordings' }),
+      h('span', { className: 'library-reason', text: ' A tape or a rip with shows and ads back to back is split into its pieces, which stay parts of the one file. Nothing is cut or re-encoded.' })));
+  }
+  I.recordings.forEach((rec, ref) => {
+    const row = h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-recordings' } },
+      h('span', { text: `${basename(ref)}: ${recordingSummary(rec.pieces)}` }),
+      Button({ label: rec.open ? 'HIDE PIECES' : 'PIECES', variant: 'quiet', onPress: () => { rec.open = !rec.open; renderImporter(); } }),
+      tick(rec.airWhole, (on) => { rec.airWhole = on; }, 'also air the whole tape as recorded'));
+    root.appendChild(row);
+    if (!rec.open) return;
+    const kinds = [['program', 'Program'], ['commercial', 'Commercial'], ['bumper', 'Bumper'], ['skip', 'Leave out']];
+    rec.pieces.forEach((p) => {
+      const pick = h('select', { attrs: { 'aria-label': 'What it is' } });
+      kinds.forEach(([v, l]) => pick.appendChild(new Option(l, v)));
+      pick.value = p.use;
+      pick.addEventListener('change', () => { p.use = pick.value; });
+      let what = '';
+      if (p.show) what = p.show.episode != null ? `${p.show.name} ${p.show.season}x${p.show.episode}` : p.show.name;
+      else if (p.ad) what = p.ad.how === 'same' ? `seen before${p.ad.better ? ', this copy is sharper' : ''}` : 'a version of an ad seen before';
+      if (p.use === 'program' && p.act) what = `${what ? `${what} · ` : ''}act ${p.act}`;
+      root.appendChild(h('div', { className: 'import-row import-piece' },
+        h('span', { className: 'library-reason', text: `${formatDuration(p.startS)}–${formatDuration(p.endS)} (${formatDuration(p.lengthS)})` }),
+        pick, what ? h('span', { className: 'library-reason', text: ` ${what}` }) : null));
+    });
+  });
+  candidates.forEach((item) => {
+    root.appendChild(h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-recordings' } },
+      h('span', { text: `${basename(item.ref)} (${formatDuration(item.duration)})` }),
+      Button({
+        label: 'IS IT A RECORDING?', variant: 'quiet', disabled: I.busy,
+        onPress: () => lookAtRecording(item, null, true).catch((e) => alertDialog(e.message)).finally(() => renderImporter()),
       })));
   });
 
