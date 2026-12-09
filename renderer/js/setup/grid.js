@@ -18,6 +18,8 @@ import { basename, plural } from '../core/util.js';
 import { Button } from '../ui/button.js';
 import { h } from '../ui/kit-core.js';
 import { confirmDialog } from './dialogs.js';
+import { BUILDER_ERAS, GRID_STYLES, buildGrid } from '../core/grid-builder.js';
+import { diffSchedules, proposeEdit } from '../core/schedule-query.js';
 
 // The board's days, a station's week (Monday first), and its rows: half hours from 6 a.m.
 const DAYS = [[1, 'MON'], [2, 'TUE'], [3, 'WED'], [4, 'THU'], [5, 'FRI'], [6, 'SAT'], [0, 'SUN']];
@@ -32,6 +34,8 @@ export { programsFor };
 const selected = new Map();
 // The exception being edited, per channel.
 const selectedException = new Map();
+// BUILD A GRID's open state per channel: `{ style, era }`.
+const building = new Map();
 
 /**
  * A fresh slot id.
@@ -95,6 +99,11 @@ export function buildGridPanel(chIn, panelEl) {
     if (overlaps.length) {
       panelEl.appendChild(h('p', { className: 'panel-status text-error', attrs: { role: 'alert' }, text: `${overlaps.length === 1 ? 'Two slots overlap' : `${overlaps.length} pairs of slots overlap`}: where they do, the one that starts later airs.` }));
     }
+    panelEl.appendChild(h('div', { className: 'library-actions' }, Button({
+      label: building.has(number) ? 'CLOSE THE BUILDER' : 'BUILD A GRID…', variant: 'quiet',
+      onPress: () => { if (building.has(number)) building.delete(number); else building.set(number, { style: 'convert', era: '1990s' }); draw(); },
+    })));
+    if (building.has(number)) panelEl.appendChild(gridBuilder(ch, slots, draw));
     const exceptions = (ch.grid && Array.isArray(ch.grid.exceptions)) ? ch.grid.exceptions : [];
     panelEl.appendChild(exceptionStrip(ch, exceptions, programs, draw));
     const selEx = exceptions.find((x) => x.id === selectedException.get(number));
@@ -446,5 +455,72 @@ function exceptionEditor(ch, exceptions, ex, programs, draw) {
       },
     }),
     Button({ label: 'DONE', variant: 'quiet', onPress: () => { selectedException.delete(ch.number); draw(); } })));
+  return wrap;
+}
+
+/**
+ * BUILD A GRID (docs/design/20 phase 10): Convert to grid, or a station style, with an era's formats. Shows
+ * what it would book and how much of the next week changes, then APPLY replaces the slots in one undo step
+ * (exceptions are kept).
+ * @param {object} ch The channel.
+ * @param {Array<object>} slots Its slots now.
+ * @param {Function} draw Redraws the view.
+ * @returns {HTMLElement} The panel.
+ */
+function gridBuilder(ch, slots, draw) {
+  const state = building.get(ch.number);
+  const wrap = h('div', { className: 'grid-slot-editor grid-builder', attrs: { 'data-nav-zone': 'grid-builder' } });
+  const field = (label, control) => h('label', { className: 'grid-field' }, h('span', { className: 'field-label', text: label }), control);
+  const style = h('select', { attrs: { id: `grid-${ch.number}-build-style` } });
+  GRID_STYLES.forEach((st) => style.appendChild(new Option(st.label, st.id)));
+  style.value = state.style;
+  style.addEventListener('change', () => {
+    const st = GRID_STYLES.find((x) => x.id === style.value);
+    building.set(ch.number, { style: style.value, era: (st && st.era) || state.era });
+    draw();
+  });
+  const era = h('select', { attrs: { id: `grid-${ch.number}-build-era` } });
+  BUILDER_ERAS.forEach((id) => era.appendChild(new Option(`${id} formats`, id)));
+  era.value = state.era;
+  era.addEventListener('change', () => { building.set(ch.number, { ...state, era: era.value }); draw(); });
+  wrap.appendChild(h('div', { className: 'grid-slot-head' }, h('strong', { text: 'Build a grid' })));
+  wrap.appendChild(h('div', { className: 'grid-fields' }, field('STYLE', style), field('FORMATS', era)));
+  const chosen = GRID_STYLES.find((x) => x.id === state.style);
+  if (chosen) wrap.appendChild(h('p', { className: 'library-reason', text: chosen.help }));
+
+  const d = new Date(viewNow());
+  const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  let built;
+  try { built = buildGrid(ch, state.style, { era: state.era, from }); } catch (e) { built = { slots: [], notes: [e.message], used: [], left: [] }; }
+  built.notes.forEach((n) => wrap.appendChild(h('p', { className: 'panel-status', text: n })));
+  if (built.left.length) wrap.appendChild(h('p', { className: 'library-reason', text: `Left to the loop: ${built.left.join(', ')}.` }));
+  const DAYNAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const dayText = (days) => (days.length === 7 ? 'Every day' : days.join(',') === '1,2,3,4,5' ? 'Weekdays' : days.map((x) => DAYNAMES[x]).join(' '));
+  const list = h('ol', { className: 'grid-next grid-builder-slots' });
+  built.slots.slice(0, 40).forEach((sl) => list.appendChild(h('li', { text: `${dayText(sl.days)} ${sl.start}, ${sl.length} min: ${sl.label}${sl.format ? ` (${sl.format})` : ''}` })));
+  if (built.slots.length > 40) list.appendChild(h('li', { text: `… and ${built.slots.length - 40} more` }));
+  wrap.appendChild(list);
+  // What changes on the channel over the next week.
+  if (built.slots.length) {
+    try {
+      const grid = { ...(ch.grid || {}), slots: built.slots };
+      const proposed = proposeEdit(S.config, ch.number, [{ type: 'channel.setFields', channel: ch.number, fields: { grid } }]);
+      const now = viewNow();
+      const diff = diffSchedules(ch, proposed.channel, now, now + 7 * 86400000, { breaks: false, afterConfig: proposed.config });
+      const changedH = diff.changed.reduce((sum, r) => sum + (r.end - r.start), 0) / 3600000;
+      wrap.appendChild(h('p', { className: 'panel-status', text: `Changes ${Math.round(changedH)} of the next 168 hours on CH ${ch.number}.` }));
+    } catch (e) { /* the preview is a courtesy; APPLY still checks the command */ }
+  }
+  wrap.appendChild(h('div', { className: 'library-actions' },
+    Button({
+      label: 'APPLY', variant: 'primary', disabled: !built.slots.length,
+      onPress: async () => {
+        if (slots.length && !(await confirmDialog({ message: `Replace CH ${ch.number}’s ${plural(slots.length, 'slot')} with these ${built.slots.length}? Its specials and preemptions stay. Undo puts them back.`, confirmText: 'REPLACE' }))) return;
+        building.delete(ch.number);
+        selected.delete(ch.number);
+        saveSlots(ch, built.slots, `Build a grid: ${chosen ? chosen.label : state.style}`);
+        draw();
+      },
+    })));
   return wrap;
 }

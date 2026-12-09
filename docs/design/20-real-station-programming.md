@@ -1523,6 +1523,20 @@ A "Convert to grid" tool on a loop channel proposes a grid: it groups the channe
 (library identity), suggests slots by episode length and count, and shows the proposed week as a diff
 before applying, in one undoable step.
 
+**Built (2026-12-09, phase 10):** `core/grid-builder.js` (pure). `bookablePrograms` sorts a channel's programs
+(its folders, `programsFor`) by their episodes' median length into half hours, hours, movies (slot as long as
+the longest film needs at about 84% program) and shorts (left to the loop), and flags kids' shows. `buildGrid(ch,
+style, { era, from })` books them in a style: **Convert** (weekday strips from 4 p.m., hour shows a weeknight
+each at 9 and 10, leftover half hours paired at 8, movies Saturday and Sunday at 8), **1985 network affiliate**
+(strips from 3, prime time Monday to Saturday, Sunday prime from 7, a Saturday movie), **1995 kids' Saturday
+morning**, **1998 cable classics** (every show stripped across the day from 6 a.m., shared rotations) and
+**2005 movie channel** (back to back from 6 p.m., none past 6 a.m.). `ERA_FORMAT_SETS` gives each era's half-hour,
+hour and kids' formats; a movie's format follows its slot length. GRID › BUILD A GRID… previews the slots and the
+hours of the next week that change (`proposeEdit` + `diffSchedules`), and APPLY replaces the slots in one undo
+step, keeping exceptions. A preset's `grid: { style, era }` builds the new channel's grid the same way; four
+built-ins use it (1985 Network Affiliate, 1995 Kids' Saturday Morning, 1998 Cable Classics Network, 2005 Movie
+Channel). Grouping is by folder, not by library series identity.
+
 ---
 
 # Part E. Engine

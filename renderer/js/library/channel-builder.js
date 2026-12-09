@@ -20,9 +20,12 @@
 //     breaks: { pool: { slot }, contentTag? }   // this slot's files become ad-pool
 //       // entries aimed at the channel through a content tag, so a Christmas
 //       // channel airs only Christmas ads
+//     grid: { style, era? }   // build the channel's grid (core/grid-builder.js GRID_STYLES) from its
+//       // programs, with an era's formats: a whole station in one preset (docs/design/20 phase 10)
 //   }
 import { PLAY_ORDERS } from '../core/play-order.js';
 import { materializeItems, runQuery } from './query.js';
+import { BUILDER_ERAS, GRID_STYLES, buildGrid } from '../core/grid-builder.js';
 
 const WEEKDAYS = [1, 2, 3, 4, 5];
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
@@ -90,6 +93,31 @@ export const BUILTIN_TEMPLATES = Object.freeze([
   { templateVersion: 1, id: 'christmas-countdown', name: 'Christmas Countdown', slots: { christmas: { label: 'Christmas programs', match: { text: 'christmas' }, min: 4 } }, channel: { name: 'Christmas Countdown' }, programming: [{ block: { dateRange: [12, 1, 12, 25], play: { slot: 'christmas' } } }] },
   { templateVersion: 1, id: 'late-night', name: 'Late Night', slots: { late: { label: 'Late-night shows', match: { any: [{ 'facets.genre': 'talk' }, { 'facets.genre': 'comedy' }] }, min: 2 } }, channel: { name: 'Late Night' }, programming: [{ block: { days: EVERY_DAY, hours: [23, 2], play: { slot: 'late' } } }] },
   { templateVersion: 1, id: 'marathon', name: 'Series Marathon', slots: { series: { label: 'A series', match: { kind: 'episode' }, min: 4 } }, channel: { name: 'Marathon' }, programming: [] },
+  // Whole stations on a grid (docs/design/20 phase 10, core/grid-builder.js).
+  {
+    templateVersion: 1, id: 'affiliate-1985', name: '1985 Network Affiliate',
+    description: 'A station on a grid: afternoon reruns stripped weekdays, sitcoms and dramas in prime time, a Saturday movie, all in 1980s formats.',
+    slots: { shows: { label: 'TV series', match: { kind: 'episode' }, min: 6 }, movies: { label: 'Movies', match: { kind: 'movie' }, optional: true } },
+    channel: { name: 'Channel 85' }, programming: [], grid: { style: 'affiliate-1985', era: '1980s' },
+  },
+  {
+    templateVersion: 1, id: 'kids-saturday-1995', name: '1995 Kids’ Saturday Morning',
+    description: 'Saturday from 7 to noon, cartoons back to back in half hours, with the 1990s kids’ format and its bumpers.',
+    slots: { cartoons: { label: 'Cartoons', match: { any: [{ 'facets.genre': ['cartoon', 'animation'] }, { tags: 'cartoon' }, { text: 'cartoon' }] }, min: 4 } },
+    channel: { name: 'Saturday Morning ’95' }, programming: [], grid: { style: 'kids-saturday-1995', era: '1990s' },
+  },
+  {
+    templateVersion: 1, id: 'cable-classics-1998', name: '1998 Cable Classics Network',
+    description: 'Every show stripped across the whole day in the cable rerun format, the lineup repeating from 6 a.m.',
+    slots: { shows: { label: 'TV series', match: { kind: 'episode' }, min: 6 } },
+    channel: { name: 'Classics ’98' }, programming: [], grid: { style: 'cable-classics-1998', era: '1990s' },
+  },
+  {
+    templateVersion: 1, id: 'movie-channel-2005', name: '2005 Movie Channel',
+    description: 'Movies back to back every night from 6 p.m., each slot as long as the longest film needs.',
+    slots: { movies: { label: 'Movies', match: { kind: 'movie' }, min: 3 } },
+    channel: { name: 'Movies ’05' }, programming: [], grid: { style: 'movie-channel-2005', era: '2000s' },
+  },
 ]);
 
 // docs/design/08 §3.2: "Plugin-provided template registration remains an
@@ -150,6 +178,10 @@ export function validateTemplate(template) {
     if (!template.slots[template.breaks.pool.slot]) throw new Error('The breaks pool refers to an unknown slot.');
   }
   if (!Object.keys(template.slots).length) throw new Error('A preset needs at least one slot.');
+  if (template.grid != null) {
+    if (typeof template.grid !== 'object' || !GRID_STYLES.some((st) => st.id === template.grid.style)) throw new Error('The preset’s grid names an unknown style.');
+    if (template.grid.era != null && !BUILDER_ERAS.includes(template.grid.era)) throw new Error('The preset’s grid names an unknown era.');
+  }
   if (template.channel.trackCard != null && typeof template.channel.trackCard !== 'object') throw new Error('trackCard must be an object.');
   return template;
 }
@@ -327,6 +359,14 @@ export function compilePreset(resolved, { number, atMs, existingPool = [], newId
       : { type: 'dayOfWeek', days: block.days, startHour: block.hours[0], endHour: block.hours[1] % 24 };
     return out;
   });
+
+  // A whole station on a grid: built from the channel's own programs (its files' folders).
+  if (template.grid && template.grid.style) {
+    const d = new Date(atMs);
+    const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const built = buildGrid(channel, template.grid.style, { era: template.grid.era || null, from });
+    if (built.slots.length) channel.grid = { slots: built.slots };
+  }
 
   const { entries, contentTag } = poolEntriesFor(resolved, channel, { existingPool, newId });
   if (contentTag) {
