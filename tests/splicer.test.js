@@ -386,3 +386,13 @@ test('the importer’s recording pieces open in the marks editor and come back t
   assert.equal(plain(plan.marksOf(model)).length, 1);
   assert.deepEqual(plain(plan.planFor([model])).files[0].clips.map((c) => c.category), ['episodes', 'commercials', 'skip', 'bumpers', 'episodes']);
 });
+
+test('the box’s cut mode (export-cut-mode) becomes the splitter’s flags, for EXPORT PIECES and the Splicer alike', async () => {
+  const plan = await loadPlanModule();
+  assert.deepEqual(plain(plan.CUT_MODES).map(([id]) => id), ['smart', 'exact', 'fast']);
+  const argsFor = (mode) => jobArgs({ kind: 'splitPlan', plan: { files: [{ sourcePath: '/t/a.mp4', clips: [{ start: 0, end: 30, category: 'commercials' }] }] }, opts: plain(plan.cutModeFlags(mode)) }, { planFile: '/tmp/p.json' }).args;
+  assert.ok(!argsFor('smart').includes('--reencode') && !argsFor('smart').includes('--fast-cut'), 'smart cut is the splitter’s default');
+  assert.ok(argsFor('exact').includes('--reencode'));
+  assert.ok(argsFor('fast').includes('--fast-cut'));
+  assert.deepEqual(plain(plan.cutModeFlags('nonsense')), {});
+});

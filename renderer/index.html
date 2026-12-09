@@ -890,6 +890,11 @@
               <div class="setting-row-control"><select id="import-tape-airs"><option value="none">No</option><option value="recorded">As recorded</option><option value="fresh">With fresh ads</option><option value="program">Program only</option></select></div>
               <p class="setting-row-help">Besides its episodes and ads, a tape can air whole on a Recordings channel: as recorded (its own ads), with fresh ads (its breaks refilled from the pool to the same lengths) or program only.</p>
             </div>
+            <div class="setting-row" data-setting="export-cut-mode" data-synonyms="export cut split splicer smart cut re-encode reencode keyframe stream copy frame accurate">
+              <label class="setting-row-label" for="export-cut-mode">Cut exported files</label>
+              <div class="setting-row-control"><select id="export-cut-mode"><option value="smart">Smart cut</option><option value="exact">Exact (re-encode)</option><option value="fast">Fast (keyframes)</option></select></div>
+              <p class="setting-row-help">How EXPORT PIECES and the Splicer write files. Smart cut starts each clip on its exact frame and copies the rest; exact re-encodes whole clips (slowest); fast copies from the keyframe after each cut, so a clip can start a second or two late.</p>
+            </div>
             <div class="setting-row" data-setting="import-suggest-channels" data-synonyms="import new channels suggest series movies">
               <label class="setting-row-label" for="import-suggest-channels">Suggest channels after an import</label>
               <div class="setting-row-control"><input type="checkbox" id="import-suggest-channels"></div>

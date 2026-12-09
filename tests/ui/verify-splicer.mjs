@@ -53,11 +53,18 @@ const browser = await chromium.connectOverCDP(`http://127.0.0.1:${process.argv[2
 const context = browser.contexts()[0];
 let page = null;
 for (let i = 0; i < 60 && !page; i += 1) {
-  page = context.pages().find((p) => p.url().includes('renderer/index.html'));
+  // The TV window, not the desk setup window (index.html?role=desk) a copied config may open at launch.
+  page = context.pages().find((p) => p.url().includes('renderer/index.html') && !p.url().includes('role=desk'));
   if (!page) await new Promise((r) => setTimeout(r, 500));
 }
 if (!page) { console.log('FAIL could not find the renderer page'); process.exit(1); }
 const cdp = await context.newCDPSession(page);
+// Setup on this window: a copied config with "Setup on the desk monitor" on would open it in the other one.
+for (let i = 0; i < 40; i += 1) {
+  if (await page.evaluate(() => !!(window.S && window.S.config)).catch(() => false)) break;
+  await new Promise((r) => setTimeout(r, 500));
+}
+await page.evaluate(() => { if (window.S.config.deskSetup) window.S.config.deskSetup.enabled = false; }).catch(() => {});
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`[error] ${m.text()}`); });
@@ -112,6 +119,8 @@ const setOption = (labelRe, value) => js(([re, v]) => {
   if (input.type === 'checkbox') input.checked = v; else input.value = v;
   input.dispatchEvent(new Event('change'));
 }, [labelRe, value]);
+// The box's cut mode (export-cut-mode), as the Splicer page's select sets it.
+const setCutMode = (mode) => js((m) => { const el = document.getElementById('splicer-cut-mode'); el.value = m; el.dispatchEvent(new Event('change')); return window.S.config.import.exportCutMode; }, mode);
 const runRows = () => js(() => [...document.querySelectorAll('#splicer-runs .jobs-row')].map((row) => ({
   label: row.querySelector('.jobs-label').textContent, status: row.querySelector('.jobs-status').textContent, state: row.className,
 })));
@@ -146,7 +155,7 @@ await step('the SPLICER page renders with FFmpeg found', async () => {
     runsHidden: document.getElementById('splicer-runs-panel').hidden,
     queueEmpty: !!document.querySelector('#splicer-queue .empty-state'),
   }));
-  record('the SPLICER page renders with FFmpeg found', state.visible && state.ffmpegNoteHidden && state.presets === 4 && state.fields === 16 && state.runsHidden && state.queueEmpty, JSON.stringify(state));
+  record('the SPLICER page renders with FFmpeg found', state.visible && state.ffmpegNoteHidden && state.presets === 4 && state.fields === 15 && state.runsHidden && state.queueEmpty, JSON.stringify(state));
   await shot('01-splicer-page');
 });
 
@@ -316,7 +325,7 @@ await step('SEND TO RERUNTV makes a channel of the episodes and puts the rest in
 
 await step('runs queue: a second run waits, and a waiting run can be cancelled', async () => {
   await typeInto('splicer-source', TAPE);
-  await setOption('Re-encode whole clips', true);
+  await setCutMode('exact');
   await typeInto('splicer-out', path.join(work, 'queued'));
   await page.click('#splicer-split-btn');
   await page.click('#splicer-split-btn');
@@ -336,7 +345,7 @@ await step('runs queue: a second run waits, and a waiting run can be cancelled',
   await wait(1500);
   const leftover = ffmpegOnTapes();
   record('CANCEL stops the run and its ffmpeg', leftover === 0, `${leftover} ffmpeg left on the tapes`);
-  await setOption('Re-encode whole clips', false);
+  await setCutMode('smart');
   await typeInto('splicer-out', CLIPS);
 });
 

@@ -321,6 +321,8 @@ async function writeClips(input, clips, opts, manifest, seenNames) {
       end: clip.end,
       duration,
       category: cat,
+      // How it was cut: 'exact start' (smart cut), 'copied', or 're-encoded' (export-cut-mode).
+      method: written.method,
     });
   }
 }

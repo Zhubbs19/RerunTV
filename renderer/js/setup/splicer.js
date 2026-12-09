@@ -32,7 +32,7 @@ import { commitOwnerFields, probeDurationForEntry } from './util.js';
 import { basename, plural } from '../core/util.js';
 import { renderChannelList } from './channels.js';
 import {
-  clipsOf, counts, createModel, episodeNames, keptCuts, planFor, setClipMeta, setKept,
+  CUT_MODES, clipsOf, counts, createModel, cutModeFlags, episodeNames, keptCuts, planFor, setClipMeta, setKept,
 } from '../library/splice-plan.js';
 import { openMarksEditor } from './marks-editor.js';
 import { mountJobsList } from './jobs-list.js';
@@ -71,13 +71,20 @@ const OPTION_FIELDS = [
     help: 'Longer than a bumper and up to this goes in commercials; anything longer is an episode.' },
   { key: 'trimGaps', label: 'Leave out the gaps', type: 'check', value: true, flag: 'keepGaps',
     help: 'Clips start after the black or silence of a break and end before it, so they don’t air with dead air on each end.' },
-  { key: 'exactStart', label: 'Start clips on the exact frame', type: 'check', value: true, flag: 'fastCut',
-    help: 'Re-encodes only the first moments of each clip, up to its first keyframe. Off is faster, but clips can start a second or two late.' },
-  { key: 'reencode', label: 'Re-encode whole clips', type: 'check', value: false,
-    help: 'Slowest. Use it if clips still glitch at the start. Always saves .mp4 (or .mkv/.mov).' },
 ];
-// Options that still matter when splitting an edited plan, where the cuts are already decided.
-const WRITE_KEYS = ['trimGaps', 'exactStart', 'reencode', 'bumperMax', 'commercialMax'];
+// Options that still matter when splitting an edited plan, where the cuts are already decided. How a clip
+// is cut (smart, exact, fast) is the box setting `export-cut-mode` (cutModeFlags), shared with IMPORT's
+// EXPORT PIECES.
+const WRITE_KEYS = ['trimGaps', 'bumperMax', 'commercialMax'];
+
+/**
+ * The box's cut mode (`export-cut-mode`).
+ * @returns {string} A CUT_MODES id; smart cut when unset.
+ */
+function cutMode() {
+  const mode = S.config && S.config.import && S.config.import.exportCutMode;
+  return CUT_MODES.some(([id]) => id === mode) ? mode : 'smart';
+}
 
 // Starting points per kind of recording, from testing on real files (see
 // main/splicer/README.md).
@@ -255,7 +262,7 @@ function writeOptions() {
     const flag = field.flag || key;
     if (opts[flag] !== undefined) out[flag] = opts[flag];
   });
-  return out;
+  return { ...out, ...cutModeFlags(cutMode()) };
 }
 
 /**
@@ -273,7 +280,7 @@ const editOpts = () => ({ trimGaps: V.values.trimGaps !== false, bumperMax: Numb
 function sourceRequest() {
   const source = $('splicer-source').value.trim();
   const out = $('splicer-out').value.trim();
-  return { ...(V.sourceIsFolder ? { folder: source } : { input: source }), out, opts: requestOptions(V.values) };
+  return { ...(V.sourceIsFolder ? { folder: source } : { input: source }), out, opts: { ...requestOptions(V.values), ...cutModeFlags(cutMode()) } };
 }
 
 /**
@@ -366,7 +373,16 @@ async function deletePreset() {
  */
 function renderOptions() {
   const root = $('splicer-options-root');
-  root.replaceChildren(...OPTION_FIELDS.map((field) => {
+  // The cut mode is the box setting, shared with IMPORT's EXPORT PIECES; changing it here changes it there.
+  const mode = h('select', { attrs: { id: 'splicer-cut-mode' } });
+  CUT_MODES.forEach(([id, label]) => mode.appendChild(new Option(label, id)));
+  mode.value = cutMode();
+  mode.addEventListener('change', () => dispatch({ type: 'settings.set', path: ['import', 'exportCutMode'], value: mode.value }, { label: 'Cut exported files' }));
+  const cutField = Field({
+    label: 'Cut exported files', control: mode, className: 'splicer-path-field',
+    help: 'Smart cut starts each clip on its exact frame and copies the rest; exact re-encodes whole clips (slowest, use it if clips still glitch); fast copies from the keyframe after each cut, so clips can start a second or two late. The same setting as Library › Import settings.',
+  });
+  root.replaceChildren(cutField, ...OPTION_FIELDS.map((field) => {
     const value = V.values[field.key];
     const changed = (next) => {
       V.values[field.key] = next;
@@ -1101,6 +1117,12 @@ async function refresh() {
     });
     if (!V.loaded) {
       V.settings = settings || {};
+      // The page's old "exact frame" and "re-encode whole clips" ticks became the box's cut mode: carried
+      // over once, while the box has none of its own.
+      const old = V.settings.detectOptions || {};
+      if (!(S.config.import && S.config.import.exportCutMode) && (old.reencode === true || old.exactStart === false)) {
+        dispatch({ type: 'settings.set', path: ['import', 'exportCutMode'], value: old.reencode === true ? 'exact' : 'fast' }, { label: 'Cut exported files' });
+      }
       const preset = [...PRESETS, ...(V.settings.customPresets || [])].find((p) => p.key === V.settings.preset) || PRESETS[0];
       V.values = { ...Object.fromEntries(OPTION_FIELDS.map((f) => [f.key, f.value])), ...preset.values, ...(V.settings.detectOptions || {}) };
       if (V.settings.defaultOutDir) $('splicer-out').value = V.settings.defaultOutDir;
@@ -1211,6 +1233,6 @@ if (typeof document !== 'undefined') wire();
  */
 export async function splitRecordingPieces(sourcePath, clips, label) {
   if (!V.available) throw new Error('The Video Splicer works on the computer RerunTV runs on.');
-  const { result } = await startRun({ kind: 'splitPlan', plan: { files: [{ sourcePath, clips }] }, out: null, opts: V.loaded ? writeOptions() : {} }, label, 'export');
+  const { result } = await startRun({ kind: 'splitPlan', plan: { files: [{ sourcePath, clips }] }, out: null, opts: { ...(V.loaded ? writeOptions() : {}), ...cutModeFlags(cutMode()) } }, label, 'export');
   return result;
 }

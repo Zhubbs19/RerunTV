@@ -417,3 +417,19 @@ export function counts(clips) {
   clips.forEach((clip) => { out[clip.category] = (out[clip.category] || 0) + 1; });
   return out;
 }
+
+// How exported and split files are cut (Library › Import settings, `export-cut-mode`), shared by IMPORT's
+// EXPORT PIECES and the Splicer page.
+export const CUT_MODES = [['smart', 'Smart cut'], ['exact', 'Exact (re-encode)'], ['fast', 'Fast (keyframes)']];
+
+/**
+ * The splitter's flags for a cut mode: smart cut re-encodes only up to each clip's first keyframe (the
+ * splitter's default), exact re-encodes whole clips, fast copies from the keyframe after each cut.
+ * @param {string} mode A CUT_MODES id; anything else is smart cut.
+ * @returns {object} `{ reencode: true }`, `{ fastCut: true }` or `{}`.
+ */
+export function cutModeFlags(mode) {
+  if (mode === 'exact') return { reencode: true };
+  if (mode === 'fast') return { fastCut: true };
+  return {};
+}
