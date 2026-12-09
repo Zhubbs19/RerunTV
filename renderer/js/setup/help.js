@@ -145,6 +145,7 @@ const HELP_GUIDE = [
   { group: 'SECTION 5 — PICTURE & SOUND, ON SCREEN, GUIDE & TIME MACHINE', title: '5.2 Themes and the Channel Logo', body: [
     'GUIDE THEME (ON SCREEN › THEME) changes the whole look and feel of your box in one click — the channel-change animation, the idle screensaver, the sound effects, the on-screen guide, and the picture\'s color, all at once, not just a color swap.',
     'CHANNEL LOGO shows a small logo in a corner of the screen while you\'re watching. TIP: Leave it in the same spot long enough and it develops a faint "burn-in" ghost, just like a real old TV — that\'s intentional, not a bug.',
+    'A channel that sets break settings of its own says so at the top of its BREAKS tab, with USE THE BOX’S BREAK SETTINGS to put them all back. From the couch: TV menu › SETUP › BREAKS › CHANNELS THAT DIFFER lists them; pick a channel to put one setting back, or all of them.',
     'ERA (GUIDE & TIME MACHINE › THEME) sets a decade’s look in one step. Switch on ERAS SET PROGRAMMING TOO and its programming follows as well: how many commercial minutes an hour, how long a break is, station IDs between programs or on the clock, ad variety and when the first break comes (a 1980s station ran about 9 minutes an hour in 90-second breaks; 2016, 16 minutes in 3-minute ones). A channel can turn this on or off for itself on its BREAKS page, and its own values always win.',
   ] },
   { group: 'SECTION 5 — PICTURE & SOUND, ON SCREEN, GUIDE & TIME MACHINE', title: '5.3 The Cable-Box Layout (HD and Classic Skins)', body: [

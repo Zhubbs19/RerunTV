@@ -15,7 +15,7 @@ import { applyTheme } from '../display/themes.js';
 import { applyDisplayMode } from '../display/mode.js';
 import { applyEra, clearEra, listEras } from '../display/eras.js';
 import { cycleChoice, stepNumber } from './setup-model.js';
-import { boxValue, settingById, tvSettings } from '../core/settings-registry.js';
+import { BREAK_HOMES, boxValue, breakOverrides, settingById, tvSettings } from '../core/settings-registry.js';
 import { PLAY_ORDERS } from '../core/play-order.js';
 
 // The daily restart's steps: off, then every hour.
@@ -146,9 +146,66 @@ function channelMenu(ch) {
           if (letters != null) dispatch({ type: 'channel.set', channel: ch.number, field: 'callLetters', value: letters.trim() || undefined });
         },
       },
+      // Its own break settings, and putting it back to the box's (docs/design/19 §7).
+      ...(breakOverrides(ch).length ? [{ label: `BREAKS: ${breakOverrides(ch).length} OWN SETTING${breakOverrides(ch).length === 1 ? '' : 'S'} ›`, submenu: () => channelBreaksMenu(ch) }] : []),
       { label: 'MORE ON PHONE OR COMPUTER', run: () => openHandoff() },
     ],
   };
+}
+
+/**
+ * How a channel's own value for a setting reads in the TV menu.
+ * @param {object} entry The registry entry.
+ * @param {*} value The value.
+ * @returns {string} The words.
+ */
+function ownValueLabel(entry, value) {
+  if (entry.type === 'switch') return onOff(value);
+  if (entry.choices) return choiceLabel(entry, value);
+  if (entry.type === 'number') return `${value / (entry.scale || 1)}${entry.range && entry.range.unit ? ` ${String(entry.range.unit).toUpperCase()}` : ''}`;
+  return String(value).toUpperCase();
+}
+
+/**
+ * A channel's own break settings: each one (OK puts that one back to the box's) and USE THE BOX'S BREAK
+ * SETTINGS for all of them, after a confirm that says what goes.
+ * @param {object} ch The channel.
+ * @returns {object} A submenu.
+ */
+function channelBreaksMenu(ch) {
+  const own = breakOverrides(ch);
+  return {
+    title: `CH ${ch.number} · ${own.length} OWN BREAK SETTING${own.length === 1 ? '' : 'S'}`,
+    where: `Setup › CH ${ch.number} › Breaks`,
+    items: [
+      ...own.map(({ entry, value }) => ({
+        label: `${entry.label.toUpperCase()}: ${ownValueLabel(entry, value)} (OK: USE THE BOX'S)`,
+        keepOpen: true,
+        run: () => dispatch({ type: 'owner.setSettings', channel: ch.number, values: { [entry.id]: null } }, { label: `CH ${ch.number}: ${entry.label} follows the box` }),
+      })),
+      {
+        label: 'USE THE BOX\'S BREAK SETTINGS ›',
+        disabled: !own.length,
+        submenu: () => ({
+          title: `CH ${ch.number}: FORGET ${own.length} OWN BREAK SETTING${own.length === 1 ? '' : 'S'}?`,
+          items: [
+            { label: `YES, USE THE BOX'S FOR ${own.map(({ entry }) => entry.label.toUpperCase()).slice(0, 3).join(', ')}${own.length > 3 ? ` AND ${own.length - 3} MORE` : ''}`, run: () => dispatch({ type: 'owner.clearSettings', channel: ch.number, homes: BREAK_HOMES }, { label: `CH ${ch.number}: use the box's break settings` }) },
+            { label: 'CANCEL', run: () => {} },
+          ],
+        }),
+      },
+    ],
+  };
+}
+
+/**
+ * SETUP › BREAKS › CHANNELS THAT DIFFER: every channel with its own break settings, each opening its list.
+ * @returns {Array<object>} Menu items.
+ */
+function channelsThatDifferItems() {
+  const rows = sortedChannels().map((ch) => ({ ch, n: breakOverrides(ch).length })).filter((r) => r.n);
+  if (!rows.length) return [{ label: 'EVERY CHANNEL USES THE BOX\'S BREAK SETTINGS', disabled: true, run: () => {} }];
+  return rows.map(({ ch, n }) => ({ label: `CH ${ch.number} · ${(ch.name || 'UNTITLED').toUpperCase()} · ${n} BREAK SETTING${n === 1 ? '' : 'S'} ›`, submenu: () => channelBreaksMenu(ch) }));
 }
 
 // ---------- Settings sections, from the registry ----------
@@ -394,7 +451,10 @@ export function tvSetupItems(section) {
   return [
     section('CHANNELS', 'SETUP · CHANNELS', channelItems),
     section('PICTURE & SOUND', 'SETUP · PICTURE & SOUND', () => registryItems('picture')),
-    section('BREAKS', 'SETUP · BREAKS', () => registryItems('breaks')),
+    section('BREAKS', 'SETUP · BREAKS', () => [
+      section('CHANNELS THAT DIFFER', 'SETUP · BREAKS · CHANNELS THAT DIFFER', channelsThatDifferItems),
+      ...registryItems('breaks'),
+    ]),
     section('GUIDE & ON SCREEN', 'SETUP · GUIDE & ON SCREEN', guideItems),
     section('PARENTAL LOCK', 'SETUP · PARENTAL LOCK', pinItems),
     section('REMOTE', 'SETUP · REMOTE', () => [

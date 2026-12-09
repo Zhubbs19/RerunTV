@@ -24,7 +24,7 @@ import { buildUnifiedSchedulePanel } from './schedule.js';
 import { buildChannelContentTags } from './ad-panels.js';
 import { OverrideRow } from './override-row.js';
 import { renderChannelDayparts } from './dayparts.js';
-import { channelOverrides } from '../core/settings-registry.js';
+import { BREAK_HOMES, breakOverrides, channelOverrides } from '../core/settings-registry.js';
 import {
   attachSliderReadout, commitOwnerFields, emptyState, remapChannelRefs, showScanStatus, hideScanStatusAfter,
 } from './util.js';
@@ -42,6 +42,7 @@ import { addPhotoSlideshowToChannel, buildChooseSourceControl, pickFilesForChann
 import { openPreviewModal, openPreviewOnDialog } from './channel-preview-modal.js';
 import { channelRowMenu } from './channel-row-actions.js';
 import { Button } from '../ui/button.js';
+import { h } from '../ui/kit-core.js';
 import { Select } from '../ui/controls.js';
 import { Dialog } from '../ui/dialog.js';
 import { Menu } from '../ui/menu.js';
@@ -206,6 +207,21 @@ function buildChannelBreaksPage(ch, pageEl) {
     pageEl.replaceChildren();
     const filter = onlyChanged();
     pageEl.appendChild(onlyChangedFilter('channel', draw));
+    // Back to the box's break settings in one undo step (docs/design/19 §7, owner.clearSettings).
+    const own = breakOverrides(ch);
+    if (own.length) {
+      pageEl.appendChild(h('div', { className: 'library-actions channel-breaks-reset' },
+        h('span', { className: 'library-reason', text: `CH ${ch.number} sets ${own.length} break setting${own.length === 1 ? '' : 's'} of its own.` }),
+        Button({
+          label: 'USE THE BOX’S BREAK SETTINGS', variant: 'quiet',
+          onPress: async () => {
+            const names = own.map(({ entry }) => entry.label);
+            if (!(await confirmDialog({ message: `CH ${ch.number} will use the box’s settings for: ${names.slice(0, 8).join(', ')}${names.length > 8 ? ` and ${names.length - 8} more` : ''}. Undo puts them back.`, confirmText: 'USE THE BOX’S' }))) return;
+            dispatch({ type: 'owner.clearSettings', channel: ch.number, homes: BREAK_HOMES }, { label: `CH ${ch.number}: use the box's break settings` });
+            draw();
+          },
+        })));
+    }
     sectionedPage([
       ['ads', 'AD BREAKS', (c, body) => buildChannelAdsPanel(c, body, { filter })],
       ['stationid', 'STATION BREAKS', (c, body) => buildStationIdChannelPanel(c, body, { filter })],

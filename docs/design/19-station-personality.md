@@ -202,6 +202,13 @@ No new settings.
 **Tests:** `channel.clearOverrides` removes exactly the override keys for the homes given and undoes in
 place; the TV list matches `overridesOn()`.
 
+**Built (2026-12-09, doc 20 phase 11).** The command is G2's `owner.clearSettings` with `homes: BREAK_HOMES`
+(every page under Breaks); `breakOverrides(ch)` (core/settings-registry.js) is the list. TV menu: SETUP › BREAKS ›
+CHANNELS THAT DIFFER lists each channel with its count; a channel's list (also BREAKS: n OWN SETTINGS on its
+SETUP submenu) shows each own value, OK puts that one back to the box's, and USE THE BOX'S BREAK SETTINGS asks
+on a confirm level naming what goes. A channel's BREAKS tab has the same button with a confirm dialog. Each own
+setting isn't steppable from the list yet.
+
 ## 8. Schedule previews that show the new rules
 
 **What:** ON AIR's week view (`setup/onair.js`) shows where the lineup restarts, the shuffled order of

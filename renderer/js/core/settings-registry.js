@@ -4485,6 +4485,19 @@ export function listOverrides(owner, level, homes = null) {
     .filter((row) => row.value !== undefined);
 }
 
+// The Breaks section's pages as setting homes, for "channels that differ" and "use the box's break settings"
+// (docs/design/19 §7): every home under programming/.
+export const BREAK_HOMES = Object.freeze(['programming/presets', 'programming/adpresets', 'programming/credits', 'programming/fit', 'programming/formats', 'programming/stationbreaks', 'programming/flows', 'programming/pool']);
+
+/**
+ * A channel's own break settings (every override it sets on the Breaks pages).
+ * @param {?object} ch The channel.
+ * @returns {Array<{entry: object, value: *}>} Each entry with its own value.
+ */
+export function breakOverrides(ch) {
+  return listOverrides(ch, 'channel', BREAK_HOMES);
+}
+
 /**
  * Removes a channel's or block's own values so it follows the level above again. Changes
  * `owner` in place.
