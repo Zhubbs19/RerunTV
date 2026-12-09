@@ -1,5 +1,7 @@
 // ERA panel (docs/design/10 §6, Guide & theme tab): pick a decade and the
 // theme, CRT look, display mode and clock follow together in one undo step.
+// Its programming (docs/design/19 §2) is a settings layer, read when ERAS SET
+// PROGRAMMING TOO is on (core/settings-registry.js); the notes say what it is.
 // The actual apply/clear/override logic is pure (renderer/js/display/eras.js,
 // tested directly) — this file only renders it and makes the visual
 // subsystems (theme, CRT, display mode) pick the new config up immediately.
@@ -86,6 +88,14 @@ export function renderEraPanel() {
         p.textContent = note;
         notesEl.appendChild(p);
       });
+      // What it programs (docs/design/19 §2), applied when ERAS SET PROGRAMMING TOO is on.
+      if (era.programming) {
+        const pr = era.programming;
+        const p = document.createElement('p');
+        p.className = 'setting-row-help era-programming-summary';
+        p.textContent = `Its programming: ${pr.adMinutesPerHour} commercial minutes an hour, ${pr.breakSeconds}-second breaks, station IDs ${pr.stationIdTiming === 'between' ? 'between programs' : 'on the clock'}, ${pr.adVariety === 'off' ? 'the same ads each time' : 'varied ads'}, the first break ${pr.firstBreakMinutes ? `${pr.firstBreakMinutes} minutes in` : 'whenever the show allows'}.`;
+        notesEl.appendChild(p);
+      }
     } else {
       notesEl.textContent = 'No era selected — picture and guide settings can be adjusted individually.';
     }

@@ -27,6 +27,17 @@ export const ERA_FIELDS = [
 ];
 const FIELDS_BY_KEY = new Map(ERA_FIELDS.map((f) => [f.key, f]));
 
+// An era's programming (docs/design/19 §2): each field and the registry setting it is a layer for. With era
+// programming on (the box's switch, or a channel's own), these sit between the box's daypart values and the
+// box's own, so a channel's own value still wins and clearing the era leaves nothing behind.
+export const ERA_PROGRAMMING_FIELDS = [
+  { key: 'adMinutesPerHour', setting: 'commercials-ad-cap', label: 'Commercial minutes an hour' },
+  { key: 'breakSeconds', setting: 'commercials-break-seconds', label: 'Break length' },
+  { key: 'stationIdTiming', setting: 'stationid-timing', label: 'Station IDs' },
+  { key: 'adVariety', setting: 'commercials-ad-variety', label: 'Ad variety' },
+  { key: 'firstBreakMinutes', setting: 'commercials-first-break', label: 'First break' },
+];
+
 export const BUILT_IN_ERAS = [
   {
     id: '1970s', label: '1970s — Wood console', range: [1970, 1979],
@@ -34,6 +45,8 @@ export const BUILT_IN_ERAS = [
       theme: 'wood-console-70s', crtEnabled: true, crtScanlines: 85, crtCurvature: 60, crtGrain: 70,
       resolution: 'sd240', aspect: '4:3', uiExtent: 'confined', clock24: false,
     },
+    // What the era aired (docs/design/19 §2): read as a settings layer when era programming is on.
+    programming: { adMinutesPerHour: 8, breakSeconds: 60, stationIdTiming: 'between', adVariety: 'off', firstBreakMinutes: 0 },
     notes: ['A handful of channels, no remote guide data — over-the-air reception is the whole model, so the picture is soft and round-cornered.'],
   },
   {
@@ -42,6 +55,8 @@ export const BUILT_IN_ERAS = [
       theme: 'vhs-retro-80s', crtEnabled: true, crtScanlines: 80, crtCurvature: 55, crtGrain: 60,
       resolution: 'sd240', aspect: '4:3', uiExtent: 'confined', clock24: false,
     },
+    // What the era aired (docs/design/19 §2): read as a settings layer when era programming is on.
+    programming: { adMinutesPerHour: 9, breakSeconds: 90, stationIdTiming: 'between', adVariety: 'same', firstBreakMinutes: 0 },
     notes: ['Cable is new and UHF stations still fight for a clean signal — tracking noise and soft edges are part of the picture, not a fault.'],
   },
   {
@@ -50,6 +65,8 @@ export const BUILT_IN_ERAS = [
       theme: 'scrolling-guide-94', crtEnabled: true, crtScanlines: 70, crtCurvature: 45, crtGrain: 55,
       resolution: 'sd480', aspect: '4:3', uiExtent: 'confined', clock24: false,
     },
+    // What the era aired (docs/design/19 §2): read as a settings layer when era programming is on.
+    programming: { adMinutesPerHour: 11, breakSeconds: 120, stationIdTiming: 'clock', adVariety: 'same', firstBreakMinutes: 5 },
     notes: ['The TV Parental Guidelines content-rating system did not exist yet — it began in January 1997, so no rating bug is period-accurate here even though this box does not yet suppress it automatically.'],
   },
   {
@@ -58,6 +75,8 @@ export const BUILT_IN_ERAS = [
       theme: 'digital-satellite-2000s', crtEnabled: true, crtScanlines: 35, crtCurvature: 20, crtGrain: 25,
       resolution: 'sd480', aspect: '4:3', uiExtent: 'confined', clock24: false,
     },
+    // What the era aired (docs/design/19 §2): read as a settings layer when era programming is on.
+    programming: { adMinutesPerHour: 14, breakSeconds: 150, stationIdTiming: 'clock', adVariety: 'shorter', firstBreakMinutes: 8 },
     notes: ['Digital tuners and on-screen guides are standard, but CRT sets and 4:3 sets still outnumber flat, widescreen ones through most of the decade.'],
   },
   {
@@ -66,6 +85,8 @@ export const BUILT_IN_ERAS = [
       theme: 'cloud-guide-16', crtEnabled: false, crtScanlines: 0, crtCurvature: 0, crtGrain: 0,
       resolution: 'native', aspect: '16:9', uiExtent: 'fullscreen', clock24: true,
     },
+    // What the era aired (docs/design/19 §2): read as a settings layer when era programming is on.
+    programming: { adMinutesPerHour: 16, breakSeconds: 180, stationIdTiming: 'clock', adVariety: 'shorter', firstBreakMinutes: 10 },
     notes: ['Flat-panel, widescreen and sharp — the CRT look is switched off entirely rather than just dialed down.'],
   },
 ];

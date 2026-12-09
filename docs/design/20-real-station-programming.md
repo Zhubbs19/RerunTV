@@ -1612,7 +1612,7 @@ feature, because every format relies on it.
 | 7 | **Promos from the grid**: Tonight at, Next on snipes, credits with promo, cross-channel. **Built 2026-12-09** (C7's note) | 5 | The station promotes itself |
 | 8 | **Listing**: guide reads the grid, preempted marks, daypart jumps. **Built 2026-12-09** (C10's note) | 5, 6 | A real-looking guide |
 | 9 | **PROGRAM LOG** and Air Check reasons. **Built 2026-12-09** (Part D's note) | 4, 5 | See why everything aired |
-| 10 | **Presets and Convert to grid**; era format sets (doc 19 §2) | 5, 2 | One-click real stations |
+| 10 | **Presets and Convert to grid**; era format sets (doc 19 §2). **Built 2026-12-09** (Part D's note; doc 19 §2's note) | 5, 2 | One-click real stations |
 | 11 | Doc 19's remaining features (affiliates, bundles, sign-off, TV overrides) on the new model | 5 | |
 
 Every phase follows the working conventions: each new setting is a registry entry with a setup row and,

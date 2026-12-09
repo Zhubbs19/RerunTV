@@ -59,7 +59,7 @@ test('G3: settingSource names the layer; settingFor matches the old block > chan
   assert.deepEqual(registry.settingSource('commercials-pod-min', where), { value: 1, layer: 'block' });
   assert.equal(registry.settingSource('stationid-interval', { config: {} }).layer, 'default');
   assert.deepEqual(registry.settingSource('no-such-setting'), { value: undefined, layer: null });
-  assert.deepEqual(registry.SETTING_LAYERS.map((l) => l.id), ['block', 'channel-daypart', 'channel', 'daypart', 'box', 'default']);
+  assert.deepEqual(registry.SETTING_LAYERS.map((l) => l.id), ['block', 'channel-daypart', 'channel', 'daypart', 'era', 'box', 'default']);
   // The value-only wrapper agrees with the explicit rule for every overridable setting.
   for (const e of registry.overridableSettings('channel')) {
     const own = registry.overrideValue(e, block, 'block') ?? registry.overrideValue(e, ch, 'channel');

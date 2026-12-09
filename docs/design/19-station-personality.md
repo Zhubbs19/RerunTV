@@ -67,6 +67,15 @@ after applying stays a box-level exception and clearing restores every value.
   cards in the corners; "lower": a lower-third band). Applying one copies profiles into the box layout
   only where the box has none of its own; the editor shows them as "set by era".
 
+**Built (2026-12-09, doc 20 phase 10).** Each built-in era has a `programming` block (the table above, minus
+the card layout); `ERA_PROGRAMMING_FIELDS` (display/eras.js) maps each field to its setting. The registry's
+`SETTING_LAYERS` gains an `era` layer between the box's daypart value and the box's own: with an era applied and
+era programming on, those five settings read the era. One setting does both switches: `era-programming`
+(Guide & time machine › Theme › Era, box switch, off) with a channel override (follow the box / on / off) on the
+channel's BREAKS page, so a channel needs no era of its own and reads the box's applied era. The ERA panel says
+what the era programs; the TV menu has ERA PROGRAMMING. Not built: per-channel pinned eras, era card layout
+sets (`era-layout`), and the weekday-afternoon preset (§4).
+
 **Tests:** apply, hand-edit, clear round-trips for the programming fields; a pinned-era channel reads its
 era's ad cap through `settingFor`; the era layer loses to a channel's own value; a channel set to "off"
 reads box values while the box switch is on, and a channel set to "on" reads its era while the box switch is off.

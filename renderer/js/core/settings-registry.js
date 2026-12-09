@@ -27,6 +27,7 @@ import { REMOTE_BUTTON_ACTIONS, REMOTE_BUTTON_SLOTS, defaultButtonAction } from 
 import { BUILT_IN_FORMATS, allFormats } from './formats.js';
 import { CUT_ORDERS, describeCutOrder, normalizeCutOrder } from './content-marks.js';
 import { daypartValue } from './dayparts.js';
+import { ERA_PROGRAMMING_FIELDS, getEra } from '../display/eras.js';
 
 /**
  * A remote button action's label: "Open the guide" for an action id, "Nothing" for none.
@@ -2472,6 +2473,21 @@ export const SETTINGS = [
     synonyms: 'theme skin look style era',
     tv: { section: 'guide', label: 'THEME', custom: 'theme' },
   },
+  // Era programming (docs/design/19 §2): an applied era also sets the programming of its time.
+  {
+    id: 'era-programming',
+    path: ['display', 'eraProgramming'],
+    label: 'Eras set programming too',
+    help: 'With an era applied, commercial minutes an hour, break length, station IDs, ad variety and the first break follow it. A channel can turn this on or off for itself on its BREAKS page; its own values still win.',
+    type: 'switch',
+    default: false,
+    home: 'guide/guidetheme',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'era decade 1985 programming ad load break length period accurate',
+    override: { channel: ['eraProgramming'], page: 'ads', values: { true: 'on', false: 'off' } },
+    tv: { section: 'guide', label: 'ERA PROGRAMMING' },
+  },
   {
     id: 'clock24',
     path: ['display', 'clock24'],
@@ -4498,9 +4514,33 @@ export const SETTING_LAYERS = [
   { id: 'channel-daypart', read: (e, w) => (e.daypart && w.atMs != null ? present(daypartValue(e.id, w, 'channel')) : undefined) },
   { id: 'channel', read: (e, w) => overrideValue(e, w.ch, 'channel') },
   { id: 'daypart', read: (e, w) => (e.daypart && w.atMs != null ? present(daypartValue(e.id, w, 'box')) : undefined) },
+  // The era's programming (docs/design/19 §2), when the box's era-programming switch (or the channel's own) is on.
+  { id: 'era', read: (e, w) => eraLayerValue(e, w) },
   { id: 'box', read: (e, w) => { const v = e.path ? readPath(w.config || {}, e.path) : undefined; return unset(v) ? undefined : v; } },
   { id: 'default', read: (e) => clone(e.default) },
 ];
+
+// Which era field each setting is a layer for.
+const ERA_KEY_OF = new Map(ERA_PROGRAMMING_FIELDS.map((f) => [f.setting, f.key]));
+
+/**
+ * The era's value for a setting it programs, when era programming is on for this channel (its own choice,
+ * else the box's switch) and an era is applied; undefined otherwise.
+ * @param {object} e The registry entry.
+ * @param {object} w Where (`{ ch, config }`).
+ * @returns {*} The era's value, or undefined.
+ */
+function eraLayerValue(e, w) {
+  const key = ERA_KEY_OF.get(e.id);
+  const config = w.config || {};
+  if (!key || !config.era || !config.era.id) return undefined;
+  const sw = settingById('era-programming');
+  const own = w.ch ? overrideValue(sw, w.ch, 'channel') : undefined;
+  if (!(own !== undefined ? own : readPath(config, sw.path) === true)) return undefined;
+  const era = getEra(config.era.id);
+  const value = era && era.programming ? era.programming[key] : undefined;
+  return value === undefined || value === null ? undefined : value;
+}
 
 /**
  * A stored daypart value, or undefined for none ('' and null mean "follow").
