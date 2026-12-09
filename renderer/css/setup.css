@@ -5896,6 +5896,13 @@ html[data-theme][data-theme] #setup-screen .channel-row .btn.fix-btn:hover { col
 .grid-days { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
 .grid-days .import-tick, .grid-days .import-tick span { font-family: var(--font-body, inherit); font-size: 0.85rem; font-weight: normal; text-transform: none; letter-spacing: normal; }
 .grid-next { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-4); font-size: 0.9rem; }
+.grid-next .grid-next-preempted { opacity: 0.7; font-style: italic; }
+/* The EXCEPTIONS strip above the board (docs/design/20 C9): specials, preemptions, marathons by date. */
+.grid-exceptions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0; }
+.grid-exceptions-head { margin-right: var(--space-1); }
+.grid-exception-tile { display: inline-flex; flex-direction: column; align-items: flex-start; max-width: 16em; padding: 2px 6px; border: 1px solid var(--accent, #f5c400); border-left-width: 4px; border-radius: 3px; background: var(--surface-1, rgba(0, 0, 0, 0.15)); color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.grid-exception-tile.is-selected { background: var(--accent, #f5c400); color: var(--accent-text, #000); }
+.grid-exception-tile.is-past { opacity: 0.55; border-style: dashed; }
 /* An ad's traffic fields in the pool editor (setup/interstitials.js trafficFields). */
 .pool-traffic-ticks { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .pool-traffic-ticks .import-tick, .pool-traffic .pool-season { font-family: var(--font-body, inherit); font-size: 0.85rem; font-weight: normal; text-transform: none; letter-spacing: normal; }

@@ -12,6 +12,16 @@
 // same key on each) count together in airing order, so a series stripped at 4 p.m. and repeated Sunday
 // night moves on through one list. An episode's first time round is NEW (`gridNew` on the airing copy).
 //
+// Exceptions (docs/design/20 C9, phase 6) replace the grid on one date: `ch.grid.exceptions[]` =
+//   { id, kind: 'special' | 'preempt' | 'marathon', date: 'YYYY-MM-DD', start: 'HH:MM', length, label?,
+//     files? (a special's programs, a marathon's series), fromEpisode? (marathon), format?, overrun? }
+// An exception wins over every slot it covers. A preemption with no files lets the blocks and the loop air
+// underneath. A slot airing whose start an exception covers is preempted: its episode slips to the slot's
+// next airing (every later one moves on one), unless the slot's rotation says `onPreempt: 'lose'`. An
+// exception's `overrun` (minutes) is a rolling delay: it runs that much longer, and every slot later that
+// broadcast day (until 6 a.m.) starts that much later. A special's overrun counts in quarter hours, a
+// marathon's in whole episodes (overrunMinutes).
+//
 // The slot's source is block-shaped (core/schedule.js finishSource finishes it): its files are the
 // airing's episodes, its anchor the slot's start, `single` (no play order), and its `block` a stand-in
 // that turns fit to time slots on, so the episodes fill the slot to the second with breaks. Pure: a
@@ -54,7 +64,7 @@ export function slotsOf(ch) {
  * @returns {boolean} True when it does.
  */
 export function hasGrid(ch) {
-  return slotsOf(ch).length > 0;
+  return slotsOf(ch).length > 0 || exceptionsOf(ch).length > 0;
 }
 
 /**
@@ -94,6 +104,159 @@ export function slotWindowOn(slot, dayMs) {
   return { startMs: start.getTime(), endMs: start.getTime() + Number(slot.length) * 60000 };
 }
 
+// The broadcast day starts here (the board's rows and the rolling delay of an overrun end at it).
+const BROADCAST_DAY_START_MIN = 6 * 60;
+export const EXCEPTION_KINDS = [
+  ['special', 'Special'],
+  ['preempt', 'Preempted (what is underneath airs)'],
+  ['marathon', 'Marathon'],
+];
+
+/**
+ * Local midnight of a 'YYYY-MM-DD' date, or null.
+ * @param {string} text The date.
+ * @returns {?number} Local midnight.
+ */
+function dayOfDate(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(text || ''));
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() : null;
+}
+
+/**
+ * A channel's usable exceptions: an id, a date, a start, a length; a special or a marathon has files.
+ * @param {?object} ch The channel.
+ * @returns {Array<object>} The exceptions.
+ */
+export function exceptionsOf(ch) {
+  const list = ch && ch.grid && Array.isArray(ch.grid.exceptions) ? ch.grid.exceptions : [];
+  return list.filter((e) => e && e.id && dayOfDate(e.date) != null && minutesOf(e.start) != null && Number(e.length) > 0
+    && (e.kind === 'preempt' || (Array.isArray(e.files) && e.files.length)));
+}
+
+/**
+ * When an exception airs: its scheduled end (start + length) and its real end (plus any overrun).
+ * @param {object} ex The exception.
+ * @returns {{startMs: number, endMs: number, scheduledEndMs: number, dayMs: number}} The window.
+ */
+export function exceptionWindow(ex) {
+  const dayMs = dayOfDate(ex.date);
+  const start = new Date(dayMs);
+  const min = minutesOf(ex.start);
+  start.setHours(Math.floor(min / 60), min % 60, 0, 0);
+  const scheduledEndMs = start.getTime() + Number(ex.length) * 60000;
+  return { startMs: start.getTime(), scheduledEndMs, endMs: scheduledEndMs + overrunMinutes(ex) * 60000, dayMs };
+}
+
+/**
+ * How long an exception runs over, in minutes: as given for a special (it stretches to fit), rounded up
+ * to whole episodes for a marathon (an episode can't be cut to fill the odd minutes).
+ * @param {object} ex The exception.
+ * @returns {number} Minutes.
+ */
+export function overrunMinutes(ex) {
+  const raw = Math.max(0, Math.round(Number(ex.overrun) || 0));
+  if (!raw) return 0;
+  if (ex.kind === 'marathon') {
+    const lengths = (ex.files || []).map(lengthS).filter((n) => n >= 600).sort((a, b) => a - b);
+    const per = lengths.length ? slotMinutesFor(lengths[Math.floor(lengths.length / 2)]) : 15;
+    return Math.ceil(raw / per) * per;
+  }
+  return Math.ceil(raw / 15) * 15;
+}
+
+/**
+ * The broadcast day an instant belongs to: from 6 a.m. to 6 a.m. (late Sunday night is Sunday's).
+ * @param {number} ms The instant.
+ * @returns {{fromMs: number, toMs: number}} The broadcast day.
+ */
+function broadcastDayOf(ms) {
+  let day = midnightOf(ms);
+  const d = new Date(ms);
+  if (d.getHours() * 60 + d.getMinutes() < BROADCAST_DAY_START_MIN) day = addDays(day, -1);
+  const from = new Date(day); from.setHours(BROADCAST_DAY_START_MIN / 60, 0, 0, 0);
+  const to = new Date(addDays(day, 1)); to.setHours(BROADCAST_DAY_START_MIN / 60, 0, 0, 0);
+  return { fromMs: from.getTime(), toMs: to.getTime() };
+}
+
+/**
+ * How late a slot starting at `startMs` runs because of overruns earlier the same broadcast day.
+ * @param {?object} ch The channel.
+ * @param {number} startMs The slot's scheduled start.
+ * @returns {number} The delay in ms.
+ */
+export function overrunDelayMs(ch, startMs) {
+  let delay = 0;
+  const bday = broadcastDayOf(startMs);
+  exceptionsOf(ch).forEach((ex) => {
+    const over = overrunMinutes(ex);
+    if (!over) return;
+    const w = exceptionWindow(ex);
+    if (w.scheduledEndMs <= startMs && w.startMs >= bday.fromMs && w.startMs < bday.toMs) delay += over * 60000;
+  });
+  return delay;
+}
+
+/**
+ * A slot's window on a day as it really airs: moved later by any overrun before it that broadcast day.
+ * @param {?object} ch The channel.
+ * @param {object} slot The slot.
+ * @param {number} dayMs Local midnight of the day it starts.
+ * @returns {?{startMs: number, endMs: number}} The window, or null when it doesn't air that day.
+ */
+export function airingWindow(ch, slot, dayMs) {
+  const w = slotWindowOn(slot, dayMs);
+  if (!w) return null;
+  const delay = overrunDelayMs(ch, w.startMs);
+  return delay ? { startMs: w.startMs + delay, endMs: w.endMs + delay } : w;
+}
+
+/**
+ * The exception that takes a slot's airing that day, if one covers its start: the airing is preempted.
+ * @param {?object} ch The channel.
+ * @param {object} slot The slot.
+ * @param {number} dayMs Local midnight of the day the airing starts.
+ * @returns {?object} The exception, or null.
+ */
+export function preemptionOf(ch, slot, dayMs) {
+  const w = airingWindow(ch, slot, dayMs);
+  if (!w) return null;
+  return exceptionsOf(ch).find((ex) => { const e = exceptionWindow(ex); return w.startMs >= e.startMs && w.startMs < e.endMs; }) || null;
+}
+
+/**
+ * The exception on the air at an instant (the later start wins where two overlap).
+ * @param {?object} ch The channel.
+ * @param {number} atMs The instant.
+ * @returns {?{exception: object, startMs: number, endMs: number}} It, or null.
+ */
+export function exceptionAt(ch, atMs) {
+  let best = null;
+  exceptionsOf(ch).forEach((ex) => {
+    const w = exceptionWindow(ex);
+    if (atMs >= w.startMs && atMs < w.endMs && (!best || w.startMs > best.startMs)) best = { exception: ex, startMs: w.startMs, endMs: w.endMs };
+  });
+  return best;
+}
+
+/**
+ * How many airings of a slot an exception preempted on days in [fromDay, toDay).
+ * @param {?object} ch The channel.
+ * @param {object} slot The slot.
+ * @param {number} fromDay Local midnight (inclusive).
+ * @param {number} toDay Local midnight (exclusive).
+ * @returns {number} The count.
+ */
+function preemptedBetween(ch, slot, fromDay, toDay) {
+  const days = new Set();
+  exceptionsOf(ch).forEach((ex) => {
+    const exDay = dayOfDate(ex.date);
+    for (const d of [addDays(exDay, -1), exDay, addDays(exDay, 1)]) {
+      if (d >= fromDay && d < toDay && !days.has(d) && preemptionOf(ch, slot, d)) days.add(d);
+    }
+  });
+  return days.size;
+}
+
 /**
  * The slot airing at an instant, with its window and the day it started on.
  * @param {?object} ch The channel.
@@ -107,7 +270,7 @@ export function slotAt(ch, atMs) {
   let best = null;
   for (const dayMs of [addDays(today, -1), today]) {
     for (const slot of slots) {
-      const w = slotWindowOn(slot, dayMs);
+      const w = airingWindow(ch, slot, dayMs);
       if (w && atMs >= w.startMs && atMs < w.endMs && (!best || w.startMs > best.startMs)) best = { slot, ...w, dayMs };
     }
   }
@@ -123,18 +286,20 @@ export function slotAt(ch, atMs) {
  */
 export function nextGridEdge(ch, fromMs) {
   const slots = slotsOf(ch);
-  if (!slots.length) return Infinity;
+  const exceptions = exceptionsOf(ch);
+  if (!slots.length && !exceptions.length) return Infinity;
   const today = midnightOf(fromMs);
   let best = Infinity;
+  const consider = (w) => {
+    if (!w) return;
+    if (w.startMs > fromMs && w.startMs < best) best = w.startMs;
+    if (w.endMs > fromMs && w.endMs < best) best = w.endMs;
+  };
   for (let k = -1; k <= 8; k += 1) {
     const dayMs = addDays(today, k);
-    for (const slot of slots) {
-      const w = slotWindowOn(slot, dayMs);
-      if (!w) continue;
-      if (w.startMs > fromMs && w.startMs < best) best = w.startMs;
-      if (w.endMs > fromMs && w.endMs < best) best = w.endMs;
-    }
+    for (const slot of slots) consider(airingWindow(ch, slot, dayMs));
   }
+  exceptions.forEach((ex) => consider(exceptionWindow(ex)));
   return best;
 }
 
@@ -187,8 +352,16 @@ export function episodesPerAiring(slot) {
   if (!lengths.length) return 1;
   const median = lengths[Math.floor(lengths.length / 2)];
   if (median < 600) return Math.ceil((Number(slot.length) * 60) / median) + 1;
-  const perEpisodeMin = Math.ceil(median / 60 / 0.85 / 30) * 30;
-  return Math.max(1, Math.round(Number(slot.length) / perEpisodeMin));
+  return Math.max(1, Math.round(Number(slot.length) / slotMinutesFor(median)));
+}
+
+/**
+ * The grid time one episode of this length takes once fitted: whole half hours.
+ * @param {number} seconds The episode's length.
+ * @returns {number} Minutes.
+ */
+function slotMinutesFor(seconds) {
+  return Math.ceil(seconds / 60 / 0.85 / 30) * 30;
 }
 
 /**
@@ -271,9 +444,16 @@ export function rotationPosition(ch, slot, dayMs) {
   const group = share ? slotsOf(ch).filter((s) => s.rotation && s.rotation.share === share) : [slot];
   const mine = minutesOf(slot.start);
   let k = 0;
+  const hasExceptions = exceptionsOf(ch).length > 0;
   group.forEach((s) => {
     let airings = countDays(rotationStartDay(s), dayMs, s.days);
-    if (s !== slot && slotWindowOn(s, dayMs) && minutesOf(s.start) < mine && dayMs >= rotationStartDay(s)) airings += 1;
+    const earlierToday = s !== slot && slotWindowOn(s, dayMs) && minutesOf(s.start) < mine && dayMs >= rotationStartDay(s);
+    if (earlierToday) airings += 1;
+    // A preempted airing didn't happen: its episode slips to the next one (unless the slot loses it).
+    if (hasExceptions && !(s.rotation && s.rotation.onPreempt === 'lose') && airings > 0) {
+      airings -= preemptedBetween(ch, s, rotationStartDay(s), dayMs);
+      if (earlierToday && preemptionOf(ch, s, dayMs)) airings -= 1;
+    }
     // Another slot's airings count only once its rotation has started.
     k += (s === slot ? airings : Math.max(0, airings)) * episodesPerAiring(s);
   });
@@ -317,13 +497,17 @@ function slotBlock(slot, perAiring) {
  * @returns {?object} `{ files, anchor, key, block, single, grid }` for finishSource, or null.
  */
 export function gridSourceAt(ch, atMs) {
-  const airing = slotAt(ch, atMs);
-  if (!airing) return null;
+  if (!ch || !ch.grid) return null;
   if (memoGen !== S.configGeneration || memoConfig !== S.config) {
     memo = new WeakMap();
     memoGen = S.configGeneration;
     memoConfig = S.config;
   }
+  // An exception wins over every slot it covers; a preemption with nothing of its own airs what's underneath.
+  const ex = exceptionAt(ch, atMs);
+  if (ex) return ex.exception.kind === 'preempt' && !(Array.isArray(ex.exception.files) && ex.exception.files.length) ? null : exceptionSource(ex);
+  const airing = slotAt(ch, atMs);
+  if (!airing) return null;
   let byDay = memo.get(airing.slot);
   if (!byDay) { byDay = new Map(); memo.set(airing.slot, byDay); }
   const hit = byDay.get(airing.dayMs);
@@ -349,12 +533,43 @@ export function gridSourceAt(ch, atMs) {
 }
 
 /**
+ * What an exception airs: a special's programs in order, or a marathon's episodes in order from its
+ * first, as many as its length (with any overrun) holds, fitted like a slot's.
+ * @param {{exception: object, startMs: number, endMs: number}} airing exceptionAt's answer.
+ * @returns {object} The source, like a slot's (with `grid.exceptionId`).
+ */
+function exceptionSource(airing) {
+  const ex = airing.exception;
+  const hit = memo.get(ex);
+  if (hit) return hit;
+  const minutes = (airing.endMs - airing.startMs) / 60000;
+  const asSlot = { id: `x-${ex.id}`, days: [new Date(airing.startMs).getDay()], start: ex.start, length: minutes, label: ex.label || null, files: ex.files, format: ex.format };
+  let files;
+  if (ex.kind === 'marathon') {
+    const lengths = ex.files.map(lengthS).filter((n) => n > 0).sort((a, b) => a - b);
+    const median = lengths.length ? lengths[Math.floor(lengths.length / 2)] : 0;
+    const per = Number(ex.perAiring) > 0 ? Math.round(Number(ex.perAiring))
+      : median >= 600 ? Math.max(1, Math.floor(minutes / slotMinutesFor(median))) : episodesPerAiring(asSlot);
+    const from = Math.max(0, Math.round(Number(ex.fromEpisode) || 0));
+    files = Array.from({ length: per }, (_, i) => ex.files[(from + i) % ex.files.length]);
+  } else {
+    files = ex.files.slice();
+  }
+  const source = {
+    files: files.map((f) => ({ ...f })), anchor: airing.startMs, key: `grid:x:${ex.id}`, block: slotBlock({ ...asSlot, files }, files.length), single: true,
+    grid: { exceptionId: ex.id, kind: ex.kind, startMs: airing.startMs, endMs: airing.endMs },
+  };
+  memo.set(ex, source);
+  return source;
+}
+
+/**
  * The next airings of a slot (its rotation preview): each one's start and its episodes.
  * @param {object} ch The channel.
  * @param {object} slot The slot.
  * @param {number} fromMs From when.
  * @param {number} [count=10] How many airings.
- * @returns {Array<{startMs: number, files: Array<object>}>} The airings.
+ * @returns {Array<{startMs: number, files: Array<object>, preemptedBy?: object}>} The airings; a preempted one has no files.
  */
 export function nextAirings(ch, slot, fromMs, count = 10) {
   const out = [];
@@ -362,8 +577,10 @@ export function nextAirings(ch, slot, fromMs, count = 10) {
   const perAiring = episodesPerAiring(slot);
   let dayMs = midnightOf(fromMs);
   for (let i = 0; i < 400 && out.length < count; i += 1, dayMs = addDays(dayMs, 1)) {
-    const w = slotWindowOn(slot, dayMs);
+    const w = airingWindow(ch, slot, dayMs);
     if (!w || w.endMs <= fromMs) continue;
+    const taken = preemptionOf(ch, slot, dayMs);
+    if (taken) { out.push({ startMs: w.startMs, files: [], preemptedBy: { id: taken.id, kind: taken.kind, label: taken.label || null } }); continue; }
     const first = rotationPosition(ch, slot, dayMs);
     const started = dayMs >= rotationStartDay(slot);
     out.push({ startMs: w.startMs, files: Array.from({ length: perAiring }, (_, k) => { const e = episodeAt(slot, list, first + k); return { ...e.file, gridNew: started && e.cycle === 0 }; }) });

@@ -5,9 +5,13 @@
 // airing holds, and its rotation (order, start date, shared with other slots), with the next ten airings.
 // Hours no slot covers air the channel's blocks and loop as before.
 //
+// Above the board, EXCEPTIONS (docs/design/20 C9): specials, preemptions and marathons on one date, each
+// a dated tile; a slot they cover is preempted, and its episode slips to the next airing unless the slot
+// says otherwise.
+//
 // Every change replaces the channel's `grid` through channel.setFields: one undo step each.
 import { S, dispatch, viewNow } from '../core/state.js';
-import { ROTATION_ORDERS, episodesPerAiring, minutesOf, nextAirings, overlappingSlots, programsFor, slotFile, slotsOf } from '../core/grid.js';
+import { EXCEPTION_KINDS, ROTATION_ORDERS, episodesPerAiring, exceptionWindow, minutesOf, nextAirings, overlappingSlots, programsFor, slotFile, slotsOf } from '../core/grid.js';
 import { daypartsFor } from '../core/dayparts.js';
 import { allFormats } from '../core/formats.js';
 import { basename, plural } from '../core/util.js';
@@ -26,6 +30,8 @@ export { programsFor };
 
 // The slot being edited, per channel, kept across redraws.
 const selected = new Map();
+// The exception being edited, per channel.
+const selectedException = new Map();
 
 /**
  * A fresh slot id.
@@ -59,6 +65,18 @@ function saveSlots(ch, slots, label) {
 }
 
 /**
+ * Saves a channel's exceptions (one undo step).
+ * @param {object} ch The channel.
+ * @param {Array<object>} exceptions The new list.
+ * @param {string} label The undo label.
+ */
+function saveExceptions(ch, exceptions, label) {
+  const grid = { slots: [], ...(ch.grid || {}), exceptions };
+  if (!exceptions.length) delete grid.exceptions;
+  dispatch({ type: 'channel.setFields', channel: ch.number, fields: { grid } }, { label: `CH ${ch.number}: ${label}` });
+}
+
+/**
  * Draws the GRID view into a panel.
  * @param {object} chIn The channel (re-read from S.config on every redraw).
  * @param {HTMLElement} panelEl Where to draw.
@@ -77,6 +95,10 @@ export function buildGridPanel(chIn, panelEl) {
     if (overlaps.length) {
       panelEl.appendChild(h('p', { className: 'panel-status text-error', attrs: { role: 'alert' }, text: `${overlaps.length === 1 ? 'Two slots overlap' : `${overlaps.length} pairs of slots overlap`}: where they do, the one that starts later airs.` }));
     }
+    const exceptions = (ch.grid && Array.isArray(ch.grid.exceptions)) ? ch.grid.exceptions : [];
+    panelEl.appendChild(exceptionStrip(ch, exceptions, programs, draw));
+    const selEx = exceptions.find((x) => x.id === selectedException.get(number));
+    if (selEx) panelEl.appendChild(exceptionEditor(ch, exceptions, selEx, programs, draw));
     panelEl.appendChild(board(ch, slots, programs, draw));
     const sel = slots.find((s) => s.id === selected.get(number));
     if (sel) panelEl.appendChild(slotEditor(ch, slots, sel, programs, draw));
@@ -234,10 +256,15 @@ function slotEditor(ch, slots, slot, programs, draw) {
   const share = h('input', { attrs: { type: 'text', maxlength: '40', placeholder: 'none', id: `grid-${ch.number}-share` } });
   share.value = rot.share || '';
   share.addEventListener('change', () => update({ rotation: { ...rot, share: share.value.trim() || undefined } }, 'Share rotation'));
+  const preempt = h('select', { attrs: { id: `grid-${ch.number}-preempt` } });
+  preempt.appendChild(new Option('Its episode airs next time (slip)', 'slip'));
+  preempt.appendChild(new Option('Its episode is skipped (lose)', 'lose'));
+  preempt.value = rot.onPreempt === 'lose' ? 'lose' : 'slip';
+  preempt.addEventListener('change', () => update({ rotation: { ...rot, onPreempt: preempt.value === 'lose' ? 'lose' : undefined } }, 'Change preemption'));
 
   wrap.appendChild(h('div', { className: 'grid-fields' },
     field('NAME', name), field('AIRS', program), field('DAYS', days), field('STARTS', start), field('LENGTH', length),
-    field('FORMAT', format), field('EPISODES AN AIRING', per), field('ROTATION', order), field('FROM', from), field('SHARED WITH SLOTS NAMED', share)));
+    field('FORMAT', format), field('EPISODES AN AIRING', per), field('ROTATION', order), field('FROM', from), field('SHARED WITH SLOTS NAMED', share), field('WHEN PREEMPTED', preempt)));
 
   // The next ten airings, as the rotation will play them.
   const list = h('ol', { className: 'grid-next' });
@@ -247,7 +274,8 @@ function slotEditor(ch, slots, slot, programs, draw) {
     nextAirings(ch, safe, viewNow(), 10).forEach((a) => {
       const d = new Date(a.startMs);
       const when = `${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: !clock24 })}`;
-      list.appendChild(h('li', {}, h('span', { text: `${when}: ` }), h('span', { text: a.files.map((f) => `${f.title || basename(f.path)}${f.gridNew ? ' (NEW)' : ''}`).join(' · ') })));
+      const what = a.preemptedBy ? `Preempted by ${a.preemptedBy.label || 'an exception'}` : a.files.map((f) => `${f.title || basename(f.path)}${f.gridNew ? ' (NEW)' : ''}`).join(' · ');
+      list.appendChild(h('li', { className: a.preemptedBy ? 'grid-next-preempted' : '' }, h('span', { text: `${when}: ` }), h('span', { text: what })));
     });
   }
   wrap.appendChild(h('div', { className: 'grid-next-head' }, h('strong', { text: 'Next airings' })));
@@ -263,5 +291,160 @@ function slotEditor(ch, slots, slot, programs, draw) {
       },
     }),
     Button({ label: 'DONE', variant: 'quiet', onPress: () => { selected.delete(ch.number); draw(); } })));
+  return wrap;
+}
+
+/**
+ * The EXCEPTIONS strip above the board: each exception a dated tile, upcoming first, and ADD.
+ * @param {object} ch The channel.
+ * @param {Array<object>} exceptions Its exceptions.
+ * @param {Array<object>} programs What it can book.
+ * @param {Function} draw Redraws the view.
+ * @returns {HTMLElement} The strip.
+ */
+function exceptionStrip(ch, exceptions, programs, draw) {
+  const strip = h('div', { className: 'grid-exceptions', attrs: { 'data-nav-zone': 'grid-exceptions', 'aria-label': 'Exceptions' } });
+  strip.appendChild(h('strong', { className: 'grid-exceptions-head', text: 'EXCEPTIONS' }));
+  const now = viewNow();
+  const clock24 = !!(S.config.display && S.config.display.clock24);
+  const dated = exceptions.map((x) => ({ x, w: minutesOf(x.start) != null && /^\d{4}-\d{2}-\d{2}$/.test(x.date || '') ? exceptionWindow(x) : null }))
+    .sort((a, b) => (a.w ? a.w.startMs : 0) - (b.w ? b.w.startMs : 0));
+  dated.forEach(({ x, w }) => {
+    const past = w && w.endMs <= now;
+    const when = w ? `${new Date(w.startMs).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} ${new Date(w.startMs).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: !clock24 })}` : x.date || '?';
+    const kind = ((EXCEPTION_KINDS.find(([id]) => id === x.kind) || [])[1] || 'Exception').split(' (')[0];
+    const tile = h('button', {
+      className: `grid-exception-tile${selectedException.get(ch.number) === x.id ? ' is-selected' : ''}${past ? ' is-past' : ''}`,
+      attrs: { type: 'button', 'data-exception-id': x.id, title: `${kind}: ${x.label || ''} · ${when} · ${x.length} min${x.overrun ? ` + ${x.overrun} over` : ''}` },
+    }, h('span', { className: 'grid-tile-title', text: x.label || kind }), h('span', { className: 'grid-tile-meta', text: `${kind} · ${when}` }));
+    tile.addEventListener('click', () => { selectedException.set(ch.number, x.id); selected.delete(ch.number); draw(); });
+    strip.appendChild(tile);
+  });
+  if (!exceptions.length) strip.appendChild(h('span', { className: 'library-reason', text: 'None. A special, a preemption or a marathon on one date replaces the slots it covers.' }));
+  strip.appendChild(Button({
+    label: '+ ADD A SPECIAL', variant: 'quiet',
+    onPress: () => {
+      let n = exceptions.length + 1;
+      while (exceptions.some((x) => x.id === `x-${n}`)) n += 1;
+      const d = new Date(viewNow());
+      const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const p = programs[0];
+      const ex = { id: `x-${n}`, kind: p ? 'special' : 'preempt', date, start: '20:00', length: 60, label: p ? p.label : 'Preempted', ...(p ? { files: p.files.slice(0, 1).map(slotFile), program: p.key } : {}) };
+      selectedException.set(ch.number, ex.id);
+      selected.delete(ch.number);
+      saveExceptions(ch, [...exceptions, ex], `Add ${ex.label}`);
+      draw();
+    },
+  }));
+  return strip;
+}
+
+/**
+ * One exception's panel: kind, date, time, length, overrun, what it airs, REMOVE.
+ * @param {object} ch The channel.
+ * @param {Array<object>} exceptions Its exceptions.
+ * @param {object} ex The exception.
+ * @param {Array<object>} programs What it can book.
+ * @param {Function} draw Redraws the view.
+ * @returns {HTMLElement} The panel.
+ */
+function exceptionEditor(ch, exceptions, ex, programs, draw) {
+  const update = (change, label) => {
+    const next = exceptions.map((x) => {
+      if (x.id !== ex.id) return x;
+      const out = { ...JSON.parse(JSON.stringify(x)), ...change };
+      Object.keys(out).forEach((k) => { if (out[k] === undefined) delete out[k]; });
+      return out;
+    });
+    saveExceptions(ch, next, label);
+    draw();
+  };
+  const field = (label, control) => h('label', { className: 'grid-field' }, h('span', { className: 'field-label', text: label }), control);
+  const wrap = h('div', { className: 'grid-slot-editor grid-exception-editor', attrs: { 'data-nav-zone': 'grid-exception' } });
+  wrap.appendChild(h('div', { className: 'grid-slot-head' }, h('strong', { text: ex.label || 'Exception' })));
+
+  const kind = h('select', { attrs: { id: `grid-${ch.number}-x-kind` } });
+  EXCEPTION_KINDS.forEach(([id, label]) => kind.appendChild(new Option(label, id)));
+  kind.value = ex.kind || 'special';
+  kind.addEventListener('change', () => {
+    const p = programs.find((x) => x.key === ex.program) || programs[0];
+    if (kind.value === 'preempt') update({ kind: 'preempt', files: undefined, program: undefined, fromEpisode: undefined }, 'Make it a preemption');
+    else if (kind.value === 'marathon' && p) update({ kind: 'marathon', program: p.key, files: p.files.map(slotFile), fromEpisode: 0 }, 'Make it a marathon');
+    else if (p) update({ kind: 'special', program: p.key, files: p.files.slice(0, 1).map(slotFile), fromEpisode: undefined }, 'Make it a special');
+  });
+
+  const name = h('input', { attrs: { type: 'text', maxlength: '60', id: `grid-${ch.number}-x-name` } });
+  name.value = ex.label || '';
+  name.addEventListener('change', () => update({ label: name.value.trim() || undefined }, 'Rename exception'));
+
+  const date = h('input', { attrs: { type: 'date', id: `grid-${ch.number}-x-date` } });
+  date.value = ex.date || '';
+  date.addEventListener('change', () => { if (date.value) update({ date: date.value }, 'Change exception date'); });
+
+  const start = h('input', { attrs: { type: 'time', step: '900', id: `grid-${ch.number}-x-start` } });
+  start.value = ex.start;
+  start.addEventListener('change', () => { if (minutesOf(start.value) != null) update({ start: start.value }, 'Move exception'); });
+
+  const length = h('select', { attrs: { id: `grid-${ch.number}-x-length` } });
+  [...new Set([...LENGTHS, 240, 360, 480, Number(ex.length)])].sort((a, b) => a - b).forEach((n) => length.appendChild(new Option(`${n} minutes`, String(n))));
+  length.value = String(ex.length);
+  length.addEventListener('change', () => update({ length: Number(length.value) }, 'Change exception length'));
+
+  const overrun = h('select', { attrs: { id: `grid-${ch.number}-x-overrun` } });
+  [0, 15, 30, 45, 60, 90].forEach((n) => overrun.appendChild(new Option(n ? `${n} minutes (later slots that night move)` : 'On time', String(n))));
+  overrun.value = String(Number(ex.overrun) || 0);
+  overrun.addEventListener('change', () => update({ overrun: Number(overrun.value) || undefined }, 'Change overrun'));
+
+  const fields = [field('KIND', kind), field('NAME', name), field('DATE', date), field('STARTS', start), field('BOOKED FOR', length), field('RUNS OVER', overrun)];
+  if (ex.kind !== 'preempt') {
+    const program = h('select', { attrs: { id: `grid-${ch.number}-x-program` } });
+    programs.forEach((p) => program.appendChild(new Option(`${p.label} (${p.files.length})`, p.key)));
+    if (!programs.some((p) => p.key === ex.program)) program.insertBefore(new Option(`${ex.label || 'Its own programs'} (${(ex.files || []).length})`, ''), program.firstChild);
+    program.value = programs.some((p) => p.key === ex.program) ? ex.program : '';
+    program.addEventListener('change', () => {
+      const p = programs.find((x) => x.key === program.value);
+      if (!p) return;
+      const files = ex.kind === 'marathon' ? p.files.map(slotFile) : p.files.slice(0, 1).map(slotFile);
+      update({ program: p.key, files, label: ex.label || p.label, ...(ex.kind === 'marathon' ? { fromEpisode: 0 } : {}) }, `Air ${p.label}`);
+    });
+    fields.push(field(ex.kind === 'marathon' ? 'SERIES' : 'FROM', program));
+    const picked = programs.find((x) => x.key === ex.program);
+    if (ex.kind === 'special' && picked) {
+      const which = h('select', { attrs: { id: `grid-${ch.number}-x-file` } });
+      picked.files.forEach((f, i) => which.appendChild(new Option(f.title || basename(f.path), String(i))));
+      const at = picked.files.findIndex((f) => ex.files && ex.files[0] && f.path === ex.files[0].path);
+      which.value = String(Math.max(0, at));
+      which.addEventListener('change', () => update({ files: [slotFile(picked.files[Number(which.value)])] }, 'Change the special'));
+      fields.push(field('PROGRAM', which));
+    }
+    if (ex.kind === 'marathon' && Array.isArray(ex.files) && ex.files.length) {
+      const first = h('select', { attrs: { id: `grid-${ch.number}-x-first` } });
+      ex.files.forEach((f, i) => first.appendChild(new Option(f.title || basename(f.path), String(i))));
+      first.value = String(Number(ex.fromEpisode) || 0);
+      first.addEventListener('change', () => update({ fromEpisode: Number(first.value) }, 'Change marathon start'));
+      fields.push(field('STARTS WITH', first));
+    }
+    const format = h('select', { attrs: { id: `grid-${ch.number}-x-format` } });
+    format.appendChild(new Option('The channel’s fit settings', ''));
+    allFormats(S.config).forEach((f) => format.appendChild(new Option(f.label || f.id, f.id)));
+    format.value = ex.format || '';
+    format.addEventListener('change', () => update({ format: format.value || undefined }, 'Change exception format'));
+    fields.push(field('FORMAT', format));
+  }
+  wrap.appendChild(h('div', { className: 'grid-fields' }, ...fields));
+  wrap.appendChild(h('p', { className: 'library-reason', text: ex.kind === 'preempt'
+    ? 'The slots it covers don’t air; the channel’s blocks and loop air instead. Their episodes slip to the next airing.'
+    : 'It replaces the slots it covers on that date; their episodes slip to the next airing unless a slot says otherwise.' }));
+  wrap.appendChild(h('div', { className: 'library-actions' },
+    Button({
+      label: 'REMOVE', variant: 'quiet',
+      onPress: async () => {
+        if (!(await confirmDialog({ message: `Remove ${ex.label || 'this exception'}? The slots it covered air as booked.`, confirmText: 'REMOVE' }))) return;
+        selectedException.delete(ch.number);
+        saveExceptions(ch, exceptions.filter((x) => x.id !== ex.id), `Remove ${ex.label || 'exception'}`);
+        draw();
+      },
+    }),
+    Button({ label: 'DONE', variant: 'quiet', onPress: () => { selectedException.delete(ch.number); draw(); } })));
   return wrap;
 }

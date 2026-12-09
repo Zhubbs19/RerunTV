@@ -78,3 +78,63 @@ test('the schedule: a slot airs its episode fitted to the slot; elsewhere the lo
   const fit = await fx.load('core/fit.js');
   assert.equal(fit.plainFileEntry(src.files[0]).gridNew, undefined);
 });
+
+// ---------- Exceptions (docs/design/20 C9, phase 6) ----------
+
+const special = (extra) => ({ id: 'sp', kind: 'special', date: '2026-12-09', start: '16:00', length: 60, label: 'Holiday Special', files: eps('Special', 1, 50), ...extra });
+
+test('exceptions: a special takes the slot, the preempted episode slips, "lose" skips it, a bare preemption airs what is underneath', async () => {
+  const g = await fx.load('core/grid.js');
+  const strip = slot('strip');
+  const ch = { number: 4, grid: { slots: [strip], exceptions: [special()] } };
+  assert.equal(g.exceptionAt(ch, at(9, 16, 30)).exception.id, 'sp');
+  assert.equal(g.slotAt(ch, at(9, 16, 10)).slot.id, 'strip', 'the slot is still booked underneath');
+  assert.equal(g.preemptionOf(ch, strip, at(9, 0)).id, 'sp');
+  const week = g.nextAirings(ch, strip, at(7, 0), 4);
+  assert.deepEqual(week.map((a) => (a.preemptedBy ? `x:${a.preemptedBy.id}` : a.files[0].title)), ['Harbor 1', 'Harbor 2', 'x:sp', 'Harbor 3'], 'Wednesday’s episode slips to Thursday');
+  const lose = slot('strip', { rotation: { order: 'inOrder', from: '2026-12-07', onPreempt: 'lose' } });
+  const lost = g.nextAirings({ grid: { slots: [lose], exceptions: [special()] } }, lose, at(10, 0), 1);
+  assert.equal(lost[0].files[0].title, 'Harbor 4', 'with lose, the rotation carries on as if it had aired');
+  // Shared rotation: a preempted weekday strip slips the Sunday repeat too.
+  const wk = slot('wk', { rotation: { order: 'inOrder', from: '2026-12-07', share: 'h' } });
+  const sun = slot('sun', { days: [0], start: '19:00', rotation: { order: 'inOrder', from: '2026-12-07', share: 'h' } });
+  assert.equal(g.nextAirings({ grid: { slots: [wk, sun], exceptions: [special()] } }, sun, at(13, 0), 1)[0].files[0].title, 'Harbor 5');
+  // An exception before the rotation's start or on another day changes nothing.
+  assert.equal(g.nextAirings({ grid: { slots: [strip], exceptions: [special({ date: '2026-12-01' })] } }, strip, at(10, 0), 1)[0].files[0].title, 'Harbor 4');
+  const bare = { grid: { slots: [strip], exceptions: [{ id: 'p', kind: 'preempt', date: '2026-12-09', start: '16:00', length: 30 }] } };
+  assert.equal(g.exceptionsOf(bare).length, 1);
+  assert.equal(g.gridSourceAt(bare, at(9, 16, 10)), null, 'a preemption with nothing of its own lets the loop air');
+  assert.equal(g.exceptionsOf({ grid: { exceptions: [{ id: 'q', kind: 'special', date: '2026-12-09', start: '16:00', length: 30 }] } }).length, 0, 'a special needs files');
+});
+
+test('exceptions: a marathon runs a series in order, an overrun pushes the rest of the night, and the schedule airs them', async () => {
+  const g = await fx.load('core/grid.js');
+  const strip = slot('strip', { days: [3], start: '20:00' });
+  const late = slot('late', { days: [3], start: '21:00', files: eps('Late', 5) });
+  const marathon = { id: 'm', kind: 'marathon', date: '2026-12-09', start: '17:00', length: 120, label: 'Harbor marathon', files: eps('Harbor', 10), fromEpisode: 3, overrun: 15 };
+  const ch = { number: 4, grid: { slots: [strip, late], exceptions: [marathon] } };
+  assert.equal(g.overrunMinutes(marathon), 30, 'a marathon runs over by whole episodes');
+  assert.equal(g.overrunMinutes({ kind: 'special', overrun: 10 }), 15, 'a special by quarter hours');
+  assert.equal(g.overrunDelayMs(ch, at(9, 21)), 30 * 60000);
+  assert.deepEqual(g.airingWindow(ch, late, at(9, 0)), { startMs: at(9, 21, 30), endMs: at(9, 22) }, 'later that night starts 30 minutes late');
+  assert.deepEqual(g.airingWindow(ch, late, at(16, 0)), { startMs: at(16, 21), endMs: at(16, 21, 30) }, 'the next week is on time');
+  assert.equal(g.slotAt(ch, at(9, 20, 40)).slot.id, 'strip', 'the 8:00 strip runs 8:30 to 9:00');
+  assert.equal(g.slotAt(ch, at(9, 21, 15)), null, 'and the 9:00 slot hasn’t started yet');
+  assert.equal(g.nextGridEdge(ch, at(9, 18)), at(9, 19, 30), 'the marathon ends with its overrun');
+
+  const m = await fx.modules();
+  const gridded = { ...fx.channel(9, { anchor: at(7, 0) }), grid: ch.grid };
+  fx.use(m, fx.config({ channels: [gridded] }));
+  const src = m.schedule.resolveActiveSource(gridded, at(9, 17, 10));
+  assert.equal(src.key, 'grid:x:m');
+  assert.equal(src.files[0].title, 'Harbor 4', 'from episode 4 (index 3)');
+  assert.equal(src.files.length, 5, '150 minutes holds five half-hour episodes');
+  const rows = m.schedule.getChannelSchedule(gridded, at(9, 17), at(9, 19, 30));
+  assert.deepEqual(rows.filter((r) => r.file).map((r) => r.file.title), ['Harbor 4', 'Harbor 5', 'Harbor 6', 'Harbor 7', 'Harbor 8']);
+  // A special that runs long: 80 minutes booked into an hour, with a 30-minute overrun, airs whole.
+  const sp = special({ files: eps('Special', 1, 80), overrun: 30 });
+  const one = { ...fx.channel(9, { anchor: at(7, 0) }), grid: { slots: [], exceptions: [sp] } };
+  fx.use(m, fx.config({ channels: [one] }));
+  const spRows = m.schedule.getChannelSchedule(one, at(9, 16), at(9, 17, 30));
+  assert.deepEqual(spRows.filter((r) => r.file).map((r) => [r.file.title, Math.round((r.end - r.start) / 60000)]), [['Special 1', 90]]);
+});
