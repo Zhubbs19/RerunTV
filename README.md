@@ -166,10 +166,12 @@ claude mcp add reruntv -- node /path/to/RerunTV/scripts/mcp-server.js
 ```
 
 Ask the assistant to pair with the read code shown on that page (or the write code, shown while
-**LET THEM CHANGE IT TOO** is on). Read tools: `box_status`, `list_channels`, `whats_on`,
-`get_schedule`, `get_guide`, `get_grid`, `search_library`, `list_series`, `list_formats`,
-`list_dayparts`, `list_ads`, `list_settings`. Write tools: `tune`, `book_grid_slot`,
-`move_grid_slot`, `remove_grid_slot`, `set_setting`. The server listens on 127.0.0.1 only,
+**LET THEM CHANGE IT TOO** is on). Read tools: `box_status`, `list_channels`, `get_channel`,
+`whats_on`, `explain_airing`, `find_airings`, `get_schedule`, `get_guide`, `get_grid`,
+`preview_grid_slot`, `search_library`, `list_series`, `list_saved_queries`, `list_formats`,
+`list_dayparts`, `list_ads`, `list_settings`, `get_setting`. Write tools: `tune`,
+`book_grid_slot`, `move_grid_slot`, `update_grid_slot`, `remove_grid_slot`, `set_setting`,
+`set_channel_setting`. The server listens on 127.0.0.1 only,
 pairs like a LAN device, and its writes go through the same config host and remote deny-list
 as the LAN control panel, so plug-ins, network, updates and the PIN lock stay on the host.
 Design: [docs/design/21-mcp-server.md](docs/design/21-mcp-server.md).

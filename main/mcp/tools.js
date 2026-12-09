@@ -290,6 +290,126 @@ const START = { type: 'string', pattern: '^\\d{1,2}:\\d{2}$', description: 'HH:M
 const LENGTH = { type: 'integer', minimum: 5, maximum: 1440, description: 'Minutes' };
 const READ = { readOnlyHint: true, openWorldHint: false };
 
+// What book_grid_slot and preview_grid_slot take.
+const BOOK_SCHEMA = {
+  type: 'object',
+  properties: {
+    channel: CHANNEL,
+    days: DAYS,
+    start: START,
+    length: LENGTH,
+    program: { type: 'string', maxLength: 300, description: 'A program label or key from get_grid' },
+    paths: { type: 'array', items: { type: 'string', maxLength: 1000 }, minItems: 1, maxItems: 500, description: 'Files from the channel\'s own playlists, instead of a program' },
+    label: { type: 'string', maxLength: 60 },
+    format: { type: 'string', maxLength: 64, description: 'A format id from list_formats' },
+    perAiring: { type: 'integer', minimum: 1, maximum: 24, description: 'Episodes per airing (default: as many as fit)' },
+    order: { type: 'string', enum: ['inOrder', 'seasons', 'shuffle'] },
+    from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Rotation start date, YYYY-MM-DD (default today)' },
+    share: { type: 'string', maxLength: 40, description: 'Slots with the same share key rotate through one list together' },
+  },
+  required: ['channel', 'days', 'start', 'length'],
+  additionalProperties: false,
+};
+
+/**
+ * Builds a new slot from book_grid_slot's arguments, and the channel's slot list with it added (copies).
+ * @param {object} core The core modules.
+ * @param {object} config The config.
+ * @param {object} ch The channel.
+ * @param {object} args The tool arguments.
+ * @returns {{slots: Array<object>, slot: object}} The new list and the new slot.
+ * @throws {Error} When the program, paths, start or format don't fit.
+ */
+function buildBooking(core, config, ch, args) {
+  if (core.grid.minutesOf(args.start) == null) throw new Error('start must be a time of day, HH:MM');
+  if (!args.program === !args.paths) throw new Error('Give either program or paths, not both or neither.');
+  const programs = core.grid.programsFor(ch);
+  let files;
+  let label = args.label;
+  let program;
+  if (args.program) {
+    const want = args.program.toLowerCase();
+    const p = programs.find((x) => x.key.toLowerCase() === want) || programs.find((x) => x.label.toLowerCase() === want)
+      || programs.find((x) => x.label.toLowerCase().includes(want));
+    if (!p) throw new Error(`CH ${ch.number} has no program "${args.program}". Its programs: ${programs.map((x) => x.label).join(', ') || 'none'}.`);
+    files = p.files.map(core.grid.slotFile);
+    program = p.key;
+    label = label || p.label;
+  } else {
+    const byPath = new Map(programs.flatMap((p) => p.files).map((f) => [f.path, f]));
+    const missing = args.paths.filter((p) => !byPath.has(p));
+    if (missing.length) throw new Error(`Not on CH ${ch.number}'s playlists (or no known length): ${missing.slice(0, 5).join(', ')}`);
+    files = args.paths.map((p) => core.grid.slotFile(byPath.get(p)));
+  }
+  if (args.format && !core.formats.allFormats(config).some((f) => f.id === args.format)) throw new Error(`No format "${args.format}". Call list_formats.`);
+  const slots = copySlots(ch);
+  let n = slots.length + 1;
+  while (slots.some((s) => s.id === `slot-${n}`)) n += 1;
+  const slot = {
+    id: `slot-${n}`,
+    days: args.days.slice().sort((a, b) => a - b),
+    start: args.start.padStart(5, '0'),
+    length: args.length,
+    ...(label ? { label: label.slice(0, 60) } : {}),
+    files,
+    ...(program ? { program } : {}),
+    ...(args.format ? { format: args.format } : {}),
+    ...(args.perAiring ? { perAiring: args.perAiring } : {}),
+    rotation: { order: args.order || 'inOrder', from: args.from || dateOf(core.state.viewNow()), ...(args.share ? { share: args.share } : {}) },
+  };
+  slots.push(slot);
+  return { slots, slot };
+}
+
+/**
+ * A deep copy of a channel's grid slots.
+ * @param {object} ch The channel.
+ * @returns {Array<object>} The copies.
+ */
+function copySlots(ch) {
+  return ch.grid && Array.isArray(ch.grid.slots) ? ch.grid.slots.map((x) => JSON.parse(JSON.stringify(x))) : [];
+}
+
+/**
+ * A block by id on a channel, or an error naming the ids there are.
+ * @param {object} ch The channel.
+ * @param {string} id The block id.
+ * @returns {object} The block.
+ * @throws {Error} When there is no such block.
+ */
+function blockOf(ch, id) {
+  const block = (ch.blocks || []).find((b) => b && b.id === id);
+  if (!block) throw new Error(`CH ${ch.number} has no block "${id}". Its blocks: ${(ch.blocks || []).map((b) => b.id).join(', ') || 'none'}.`);
+  return block;
+}
+
+/**
+ * A block, a flow, a preset or a grid slot named the way a person would.
+ * @param {?object} item The item.
+ * @returns {?string} Its name.
+ */
+function itemName(item) {
+  if (!item) return null;
+  return item.name || item.label || item.title || item.id || null;
+}
+
+/**
+ * What a schedule source is: the grid slot, block or channel loop it came from.
+ * @param {?object} source A resolveActiveSource result.
+ * @param {?object} ch The channel (for a grid slot's name).
+ * @returns {object} `{ from, id?, name? }`.
+ */
+function describeSource(source, ch) {
+  if (!source) return { from: 'nothing' };
+  if (source.grid) {
+    const slot = ((ch && ch.grid && ch.grid.slots) || []).find((x) => x.id === source.grid.slotId);
+    return { from: 'grid slot', id: source.grid.slotId, name: itemName(slot), slotStart: localIso(source.grid.startMs), slotEnd: localIso(source.grid.endMs) };
+  }
+  if (source.block) return { from: 'block', id: source.block.id, name: itemName(source.block) };
+  return { from: 'channel loop' };
+}
+
+
 // ---------- The tools ----------
 
 const TOOLS = [
@@ -614,6 +734,185 @@ const TOOLS = [
     },
   },
   {
+    name: 'get_channel',
+    title: 'Channel details',
+    description: 'One channel in depth: its blocks (id, name, when they air, how many files), grid slots, broadcast hours, ads switch, and every setting it sets for itself (with the box value it overrides).',
+    inputSchema: { type: 'object', properties: { channel: CHANNEL }, required: ['channel'], additionalProperties: false },
+    annotations: READ,
+    async run({ channel }, ctx) {
+      const { config } = await ctx.refresh();
+      const core = await ctx.core();
+      const ch = channelOf(config, channel);
+      const own = (owner, level) => core.registry.listOverrides(owner, level).map(({ entry, value }) => ({
+        id: entry.id, label: entry.label, value, box: core.registry.boxValue(entry, config),
+      }));
+      return {
+        number: ch.number,
+        name: ch.name || '',
+        files: Array.isArray(ch.files) ? ch.files.length : 0,
+        adsEnabled: ch.adsEnabled !== false,
+        ...(ch.broadcastHours && ch.broadcastHours.enabled ? { broadcastHours: ch.broadcastHours } : {}),
+        blocks: (ch.blocks || []).filter(Boolean).map((b) => ({
+          id: b.id,
+          name: itemName(b) || '',
+          trigger: b.trigger || null,
+          files: Array.isArray(b.files) ? b.files.length : 0,
+          ...(b.priority != null ? { priority: b.priority } : {}),
+          ...(b.simulcast != null ? { simulcast: b.simulcast } : {}),
+          settings: own(b, 'block'),
+        })),
+        gridSlots: copySlots(ch).map((x) => ({ id: x.id, label: x.label || '', days: x.days, start: x.start, length: x.length })),
+        settings: own(ch, 'channel'),
+      };
+    },
+  },
+  {
+    name: 'explain_airing',
+    title: 'Why this is on',
+    description: 'What a channel airs at a moment (now by default) and why: which grid slot, block or loop decided it, which blocks were outranked or empty, how far into the program it is, whether a break is on, and which ad rule (flow, preset, block, channel or box) picks the ads.',
+    inputSchema: { type: 'object', properties: { channel: CHANNEL, at: TIME }, required: ['channel'], additionalProperties: false },
+    annotations: READ,
+    async run({ channel, at }, ctx) {
+      const { config } = await ctx.refresh();
+      const core = await ctx.core();
+      const ch = channelOf(config, channel);
+      const atMs = parseTime(at, core.state.viewNow());
+      const info = core.query.explainLayers(ch, atMs);
+      const plain = core.query.explainAt(ch, atMs);
+      const pos = plain.position;
+      return {
+        channel: ch.number,
+        at: localIso(atMs),
+        onAir: info.onAir !== false,
+        source: describeSource(info.source, ch),
+        program: pos && pos.file ? { ...describeFile(pos.file), secondsIntoAiring: Math.round(pos.offset || 0), airingSeconds: Math.round(pos.file.duration || 0) } : null,
+        ...(plain.break ? { break: { type: plain.break.type || 'break', ...(plain.break.label ? { label: plain.break.label } : {}), ...(Number.isFinite(plain.break.windowStart) ? { start: localIso(plain.break.windowStart), end: localIso(plain.break.windowEnd) } : {}) } } : {}),
+        layers: info.layers.map((l) => ({ group: l.group, kind: l.kind, role: l.role, reason: l.reason, ...(itemName(l.item) ? { name: itemName(l.item) } : {}) })),
+      };
+    },
+  },
+  {
+    name: 'find_airings',
+    title: 'When is it on',
+    description: 'Search the schedule for a title (or file name) across channels over the next days: every airing with its channel and time. Default the next 2 days, at most 7.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', minLength: 2, maxLength: 120 },
+        from: TIME,
+        days: { type: 'number', minimum: 0.25, maximum: 7 },
+        channels: { type: 'array', items: CHANNEL, maxItems: 200 },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
+      },
+      required: ['text'],
+      additionalProperties: false,
+    },
+    annotations: READ,
+    async run({ text, from, days = 2, channels, limit = 50 }, ctx) {
+      const { config } = await ctx.refresh();
+      const core = await ctx.core();
+      const fromMs = parseTime(from, core.state.viewNow());
+      const toMs = fromMs + days * DAY;
+      const needle = text.toLowerCase();
+      const wanted = channels ? new Set(channels.map(Number)) : null;
+      const hits = [];
+      (config.channels || []).filter((ch) => ch && (!wanted || wanted.has(Number(ch.number)))).forEach((ch) => {
+        let sched;
+        try { sched = core.query.querySchedule(ch, fromMs, toMs, { breaks: false, offAir: false }); } catch (e) { return; }
+        sched.programs.forEach((p) => {
+          const f = describeFile(p.file);
+          if ([f.title, f.path, f.series].some((v) => v && String(v).toLowerCase().includes(needle))) {
+            hits.push({ channel: ch.number, name: ch.name || '', ...describeAiring(p) });
+          }
+        });
+      });
+      hits.sort((a, b) => a.start.localeCompare(b.start));
+      return { from: localIso(fromMs), to: localIso(toMs), total: hits.length, airings: hits.slice(0, limit) };
+    },
+  },
+  {
+    name: 'get_setting',
+    title: 'Read a setting',
+    description: 'A setting\'s effective value and where it comes from (block, channel at that daypart, channel, box daypart, box or default), for the box or a channel (and block), at a time when dayparts matter.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', pattern: '^[a-z0-9-]{1,80}$' }, channel: CHANNEL, block: { type: 'string', maxLength: 80 }, at: TIME },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    annotations: READ,
+    async run({ id, channel, block, at }, ctx) {
+      const { config } = await ctx.refresh();
+      const core = await ctx.core();
+      const entry = core.registry.settingById(id);
+      if (!entry) throw new Error(`No setting "${id}". Call list_settings.`);
+      if (block !== undefined && channel === undefined) throw new Error('A block needs its channel.');
+      const ch = channel === undefined ? null : channelOf(config, channel);
+      const b = block === undefined ? null : blockOf(ch, block);
+      const atMs = at === undefined ? null : parseTime(at, core.state.viewNow());
+      const { value, layer } = core.registry.settingSource(entry, { ch, block: b, config, ...(atMs != null ? { atMs } : {}) });
+      return {
+        id: entry.id,
+        label: entry.label,
+        value,
+        from: layer,
+        type: entry.type,
+        ...(entry.choices ? { choices: entry.choices.map(([v, l]) => ({ value: v, label: l })) } : {}),
+        perChannel: !!(entry.override && entry.override.channel),
+        perBlock: !!(entry.override && entry.override.block),
+        changeWith: [
+          ...(core.registry.remoteEditable(entry) ? ['set_setting'] : []),
+          ...(entry.override && entry.remote !== false ? ['set_channel_setting'] : []),
+        ],
+      };
+    },
+  },
+  {
+    name: 'list_saved_queries',
+    title: 'Saved library queries',
+    description: 'The library\'s saved queries (the smart-channel rules) and channel presets, with how many items each query matches now.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: READ,
+    async run(args, ctx) {
+      const core = await ctx.core();
+      const index = await ctx.library();
+      const items = Object.values(index.items || {});
+      const count = (where) => { try { return core.library.runQuery(items, where).length; } catch (e) { return null; } };
+      return {
+        queries: Object.values(index.queries || {}).filter(Boolean).map((q) => ({ id: q.id, name: q.name || q.label || q.id, where: q.where, matches: count(q.where) })),
+        presets: Object.values(index.presets || {}).filter(Boolean).map((p) => ({ id: p.id, name: p.name || p.label || p.id })),
+      };
+    },
+  },
+  {
+    name: 'preview_grid_slot',
+    title: 'Preview a grid booking',
+    description: 'Try a booking without making it: the slot book_grid_slot would add, its next airings, any slots it would overlap, and what changes on the channel\'s schedule over the next days. Takes the same arguments as book_grid_slot (plus daysAhead). Needs only a READ session.',
+    inputSchema: { ...BOOK_SCHEMA, properties: { ...BOOK_SCHEMA.properties, daysAhead: { type: 'integer', minimum: 1, maximum: 7, description: 'How far to compare the schedule (default 2 days)' } } },
+    annotations: READ,
+    async run(args, ctx) {
+      const { config } = await ctx.refresh();
+      const core = await ctx.core();
+      const ch = channelOf(config, args.channel);
+      const { slots, slot } = buildBooking(core, config, ch, args);
+      const proposed = core.query.proposeEdit(config, ch.number, [{ type: 'channel.setFields', channel: ch.number, fields: { grid: { ...(ch.grid || {}), slots } } }]);
+      const now = core.state.viewNow();
+      const to = now + (args.daysAhead || 2) * DAY;
+      const diff = core.query.diffSchedules(ch, proposed.channel, now, to, { breaks: false, afterConfig: proposed.config });
+      return {
+        slot: { id: slot.id, label: slot.label || '', days: slot.days, start: slot.start, length: slot.length, episodes: slot.files.length, perAiring: core.grid.episodesPerAiring(slot) },
+        nextAirings: core.grid.nextAirings(proposed.channel, slot, now, 3).map((a) => ({ start: localIso(a.startMs), episodes: a.files.map(describeFile) })),
+        overlaps: core.grid.overlappingSlots(proposed.channel).filter((pair) => pair.includes(slot.id)),
+        changes: {
+          window: { from: localIso(now), to: localIso(to) },
+          changedRanges: diff.changed.slice(0, 50).map((r) => ({ start: localIso(r.start), end: localIso(r.end) })),
+          noLongerAiring: diff.removed.slice(0, 40).map(describeAiring),
+          newlyAiring: diff.added.slice(0, 40).map(describeAiring),
+        },
+      };
+    },
+  },
+  {
     name: 'tune',
     title: 'Tune the TV',
     description: 'Change the channel on the TV (turns it on if needed). Needs a WRITE session and changes allowed on the box.',
@@ -633,68 +932,14 @@ const TOOLS = [
     title: 'Book a grid slot',
     description: 'Book a slot on a channel\'s grid: on these days, from this time, for this long, airing one of the channel\'s programs (a folder, see get_grid\'s programs) or the listed files. Episodes rotate in order (or shuffled) from airing to airing. Needs a WRITE session.',
     write: true,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        channel: CHANNEL,
-        days: DAYS,
-        start: START,
-        length: LENGTH,
-        program: { type: 'string', maxLength: 300, description: 'A program label or key from get_grid' },
-        paths: { type: 'array', items: { type: 'string', maxLength: 1000 }, minItems: 1, maxItems: 500, description: 'Files from the channel\'s own playlists, instead of a program' },
-        label: { type: 'string', maxLength: 60 },
-        format: { type: 'string', maxLength: 64, description: 'A format id from list_formats' },
-        perAiring: { type: 'integer', minimum: 1, maximum: 24, description: 'Episodes per airing (default: as many as fit)' },
-        order: { type: 'string', enum: ['inOrder', 'seasons', 'shuffle'] },
-        from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Rotation start date, YYYY-MM-DD (default today)' },
-        share: { type: 'string', maxLength: 40, description: 'Slots with the same share key rotate through one list together' },
-      },
-      required: ['channel', 'days', 'start', 'length'],
-      additionalProperties: false,
-    },
+    inputSchema: BOOK_SCHEMA,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async run(args, ctx) {
       const live = await ctx.refresh();
       requireWrites(live);
       const core = await ctx.core();
       const ch = channelOf(live.config, args.channel);
-      if (core.grid.minutesOf(args.start) == null) throw new Error('start must be a time of day, HH:MM');
-      if (!args.program === !args.paths) throw new Error('Give either program or paths, not both or neither.');
-      const programs = core.grid.programsFor(ch);
-      let files;
-      let label = args.label;
-      let program;
-      if (args.program) {
-        const want = args.program.toLowerCase();
-        const p = programs.find((x) => x.key.toLowerCase() === want) || programs.find((x) => x.label.toLowerCase() === want)
-          || programs.find((x) => x.label.toLowerCase().includes(want));
-        if (!p) throw new Error(`CH ${ch.number} has no program "${args.program}". Its programs: ${programs.map((x) => x.label).join(', ') || 'none'}.`);
-        files = p.files.map(core.grid.slotFile);
-        program = p.key;
-        label = label || p.label;
-      } else {
-        const byPath = new Map(programs.flatMap((p) => p.files).map((f) => [f.path, f]));
-        const missing = args.paths.filter((p) => !byPath.has(p));
-        if (missing.length) throw new Error(`Not on CH ${ch.number}'s playlists (or no known length): ${missing.slice(0, 5).join(', ')}`);
-        files = args.paths.map((p) => core.grid.slotFile(byPath.get(p)));
-      }
-      if (args.format && !core.formats.allFormats(live.config).some((f) => f.id === args.format)) throw new Error(`No format "${args.format}". Call list_formats.`);
-      const slots = ch.grid && Array.isArray(ch.grid.slots) ? ch.grid.slots.map((s) => JSON.parse(JSON.stringify(s))) : [];
-      let n = slots.length + 1;
-      while (slots.some((s) => s.id === `slot-${n}`)) n += 1;
-      const slot = {
-        id: `slot-${n}`,
-        days: args.days.slice().sort((a, b) => a - b),
-        start: args.start.padStart(5, '0'),
-        length: args.length,
-        ...(label ? { label: label.slice(0, 60) } : {}),
-        files,
-        ...(program ? { program } : {}),
-        ...(args.format ? { format: args.format } : {}),
-        ...(args.perAiring ? { perAiring: args.perAiring } : {}),
-        rotation: { order: args.order || 'inOrder', from: args.from || dateOf(core.state.viewNow()), ...(args.share ? { share: args.share } : {}) },
-      };
-      slots.push(slot);
+      const { slots, slot } = buildBooking(core, live.config, ch, args);
       return saveGrid(ctx, live, ch, slots, slot.id);
     },
   },
@@ -712,7 +957,7 @@ const TOOLS = [
       const ch = channelOf(live.config, args.channel);
       if (args.days === undefined && args.start === undefined && args.length === undefined) throw new Error('Give days, start or length to change.');
       if (args.start !== undefined && core.grid.minutesOf(args.start) == null) throw new Error('start must be a time of day, HH:MM');
-      const slots = ch.grid && Array.isArray(ch.grid.slots) ? ch.grid.slots.map((s) => JSON.parse(JSON.stringify(s))) : [];
+      const slots = copySlots(ch);
       const slot = slots.find((s) => s.id === args.slot);
       if (!slot) throw new Error(`CH ${ch.number} has no slot "${args.slot}". Call get_grid.`);
       if (args.days !== undefined) slot.days = args.days.slice().sort((a, b) => a - b);
@@ -735,6 +980,84 @@ const TOOLS = [
       const slots = ch.grid && Array.isArray(ch.grid.slots) ? ch.grid.slots : [];
       if (!slots.some((s) => s.id === args.slot)) throw new Error(`CH ${ch.number} has no slot "${args.slot}". Call get_grid.`);
       return saveGrid(ctx, live, ch, slots.filter((s) => s.id !== args.slot).map((s) => JSON.parse(JSON.stringify(s))), null);
+    },
+  },
+  {
+    name: 'update_grid_slot',
+    title: 'Edit a grid slot',
+    description: 'Change a booked slot\'s name, format, episodes per airing or rotation (order, start date, shared list). "" clears format (Auto), share (none) or perAiring 0 (as many as fit). Needs a WRITE session.',
+    write: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        channel: CHANNEL,
+        slot: SLOT_ID,
+        label: { type: 'string', maxLength: 60 },
+        format: { type: 'string', maxLength: 64, description: 'A format id from list_formats, or "" for Auto' },
+        perAiring: { type: 'integer', minimum: 0, maximum: 24, description: '0 for as many as fit' },
+        order: { type: 'string', enum: ['inOrder', 'seasons', 'shuffle'] },
+        from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
+        share: { type: 'string', maxLength: 40, description: '"" for none' },
+      },
+      required: ['channel', 'slot'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async run(args, ctx) {
+      const live = await ctx.refresh();
+      requireWrites(live);
+      const core = await ctx.core();
+      const ch = channelOf(live.config, args.channel);
+      const changes = ['label', 'format', 'perAiring', 'order', 'from', 'share'].filter((k) => args[k] !== undefined);
+      if (!changes.length) throw new Error('Give label, format, perAiring, order, from or share to change.');
+      const slots = copySlots(ch);
+      const slot = slots.find((x) => x.id === args.slot);
+      if (!slot) throw new Error(`CH ${ch.number} has no slot "${args.slot}". Call get_grid.`);
+      if (args.format && !core.formats.allFormats(live.config).some((f) => f.id === args.format)) throw new Error(`No format "${args.format}". Call list_formats.`);
+      const setOrDrop = (obj, key, value) => { if (value === '' || value === 0) delete obj[key]; else obj[key] = value; };
+      if (args.label !== undefined) setOrDrop(slot, 'label', args.label);
+      if (args.format !== undefined) setOrDrop(slot, 'format', args.format);
+      if (args.perAiring !== undefined) setOrDrop(slot, 'perAiring', args.perAiring);
+      slot.rotation = { order: 'inOrder', ...(slot.rotation || {}) };
+      if (args.order !== undefined) slot.rotation.order = args.order;
+      if (args.from !== undefined) slot.rotation.from = args.from;
+      if (args.share !== undefined) setOrDrop(slot.rotation, 'share', args.share);
+      return saveGrid(ctx, live, ch, slots, slot.id);
+    },
+  },
+  {
+    name: 'set_channel_setting',
+    title: 'Change a channel\'s own setting',
+    description: 'Give a channel (or one of its blocks) its own value for a setting that can differ per channel or block (get_setting says which), e.g. ad break timing or fit to time slots. null makes it follow the level above again. Needs a WRITE session.',
+    write: true,
+    inputSchema: {
+      type: 'object',
+      properties: { channel: CHANNEL, block: { type: 'string', maxLength: 80 }, id: { type: 'string', pattern: '^[a-z0-9-]{1,80}$' }, value: { type: ['string', 'number', 'boolean', 'null'] } },
+      required: ['channel', 'id', 'value'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async run({ channel, block, id, value }, ctx) {
+      const live = await ctx.refresh();
+      requireWrites(live);
+      const core = await ctx.core();
+      const ch = channelOf(live.config, channel);
+      const level = block === undefined ? 'channel' : 'block';
+      const owner = block === undefined ? ch : blockOf(ch, block);
+      const entry = core.registry.settingById(id);
+      if (!entry) throw new Error(`No setting "${id}". Call list_settings or get_setting.`);
+      if (!entry.override || !entry.override[level]) throw new Error(`"${entry.label}" can't be set per ${level}.`);
+      if (entry.remote === false) throw new Error(`"${entry.label}" can only be changed at the box.`);
+      if (value !== null) {
+        const checked = core.registry.coerceSettingValue(entry, value);
+        if (!checked.ok) throw new Error(`${entry.label}: ${checked.reason}`);
+      }
+      const before = core.registry.settingSource(entry, { ch, block: level === 'block' ? owner : null, config: live.config });
+      const result = await ctx.send([{ type: 'owner.setSettings', channel: ch.number, ...(level === 'block' ? { block } : {}), values: { [id]: value } }], live.revision);
+      const after = await ctx.refresh();
+      const fresh = channelOf(after.config, ch.number);
+      const now = core.registry.settingSource(entry, { ch: fresh, block: level === 'block' ? blockOf(fresh, block) : null, config: after.config });
+      return { ok: !!result.ok, id, label: entry.label, before: { value: before.value, from: before.layer }, after: { value: now.value, from: now.layer }, revision: after.revision };
     },
   },
   {

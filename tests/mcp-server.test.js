@@ -33,6 +33,14 @@ const CASES = {
   list_dayparts: { ok: [{}, { channel: 3 }], bad: [[{ channel: 'three' }, 'whole number']] },
   list_ads: { ok: [{ type: 'commercial', limit: 5 }], bad: [[{ limit: 1000 }, 'at most 500']] },
   list_settings: { ok: [{ text: 'crt' }], bad: [[{ text: 'x'.repeat(81) }, 'longer than']] },
+  get_channel: { ok: [{ channel: 5 }], bad: [[{}, 'channel is required']] },
+  explain_airing: { ok: [{ channel: 5 }, { channel: 5, at: 'now' }], bad: [[{ at: 'now' }, 'channel is required']] },
+  find_airings: { ok: [{ text: 'office', days: 3 }], bad: [[{}, 'text is required'], [{ text: 'a' }, 'too short'], [{ text: 'office', days: 8 }, 'at most 7']] },
+  get_setting: { ok: [{ id: 'crt-enabled' }, { id: 'commercials-weights', channel: 5, block: 'b1', at: 'now' }], bad: [[{}, 'id is required'], [{ id: 'x', block: 5 }, 'must be text']] },
+  list_saved_queries: { ok: [{}], bad: [[{ all: true }, 'not an argument']] },
+  preview_grid_slot: { ok: [{ channel: 5, days: [1], start: '16:00', length: 30, program: 'Show', daysAhead: 3 }], bad: [[{ channel: 5, days: [1], start: '16:00', length: 30, daysAhead: 9 }, 'at most 7'], [{ channel: 5, days: [1], start: '16:00' }, 'length is required']] },
+  update_grid_slot: { ok: [{ channel: 5, slot: 'slot-1', format: '', perAiring: 0 }], bad: [[{ channel: 5, slot: 'slot-1', perAiring: -1 }, 'at least 0'], [{ channel: 5, slot: 'slot-1', order: 'backwards' }, 'one of']] },
+  set_channel_setting: { ok: [{ channel: 5, id: 'commercials-weights', value: null }, { channel: 5, block: 'b1', id: 'commercials-weights', value: true }], bad: [[{ channel: 5, id: 'commercials-weights' }, 'value is required'], [{ id: 'commercials-weights', value: true }, 'channel is required']] },
   tune: { ok: [{ channel: 4 }], bad: [[{}, 'channel is required'], [{ channel: '4' }, 'whole number']] },
   book_grid_slot: {
     ok: [{ channel: 5, days: [1, 2, 3, 4, 5], start: '16:00', length: 30, program: 'Show' }],
@@ -156,7 +164,7 @@ async function fakeBox({ writes = false, scope = 'control' } = {}) {
       }
       if (route === '/api/mcp/tune') { box.tuned.push(body.channel); return { ok: true }; }
       if (route === '/api/mcp/library/getIndex') {
-        return { ok: true, result: { items: { a: { id: 'a', ref: `${SHOW}\\e1.mp4`, kind: 'episode', title: 'Pilot', series: { name: 'Show', season: 1, episode: 1 } }, b: { id: 'b', ref: 'C:\\Ads\\acme.mp4', kind: 'commercial', title: 'Acme' } }, series: {} } };
+        return { ok: true, result: { items: { a: { id: 'a', ref: `${SHOW}\\e1.mp4`, kind: 'episode', title: 'Pilot', series: { name: 'Show', season: 1, episode: 1 } }, b: { id: 'b', ref: 'C:\\Ads\\acme.mp4', kind: 'commercial', title: 'Acme' } }, series: {}, queries: { q1: { id: 'q1', name: 'Episodes', where: { kind: 'episode' } } }, presets: { p1: { id: 'p1', name: 'Sitcom night' } } } };
       }
       throw new Error(`unexpected POST ${route}`);
     },
@@ -267,11 +275,79 @@ test('set_setting writes only remote-editable settings, with checked values', as
   assert.deepEqual(box.tuned, [5]);
 });
 
+test('more read tools: channel details, why it airs, when it airs, a setting\'s layer, saved queries, a booking preview', async () => {
+  const { box, ctx } = await fakeBox({ writes: false });
+  const at = new Date(2026, 11, 9, 20, 5).getTime();
+  const detail = (await run(ctx, 'get_channel', { channel: 5 })).value;
+  assert.equal(detail.name, 'REWIND');
+  assert.deepEqual(detail.blocks, []);
+  assert.deepEqual(detail.settings, []);
+
+  const why = (await run(ctx, 'explain_airing', { channel: 5, at })).value;
+  assert.equal(why.source.from, 'channel loop');
+  assert.match(why.program.title, /^Episode \d$/);
+  assert.ok(why.program.secondsIntoAiring >= 0 && why.program.secondsIntoAiring <= why.program.airingSeconds);
+  assert.ok(why.layers.some((l) => l.kind === 'default' && l.role === 'wins'));
+
+  const found = (await run(ctx, 'find_airings', { text: 'episode 3', from: at, days: 1 })).value;
+  assert.ok(found.total >= 10, `${found.total} airings in a day`);
+  assert.ok(found.airings.every((a) => a.title === 'Episode 3' && a.channel === 5));
+  assert.ok(found.airings[0].start <= found.airings[1].start, 'in time order');
+  assert.equal((await run(ctx, 'find_airings', { text: 'nothing like it' })).value.total, 0);
+
+  const crt = (await run(ctx, 'get_setting', { id: 'crt-enabled' })).value;
+  assert.deepEqual([crt.from, crt.changeWith], ['default', ['set_setting']]);
+  const weights = (await run(ctx, 'get_setting', { id: 'commercials-weights', channel: 5 })).value;
+  assert.equal(weights.perChannel, true);
+  assert.ok(weights.changeWith.includes('set_channel_setting'));
+  assert.match((await run(ctx, 'get_setting', { id: 'commercials-weights', block: 'b1' })).error, /needs its channel/);
+  assert.match((await run(ctx, 'get_setting', { id: 'commercials-weights', channel: 5, block: 'b1' })).error, /no block "b1"/);
+
+  const saved = (await run(ctx, 'list_saved_queries', {})).value;
+  assert.deepEqual(saved.queries, [{ id: 'q1', name: 'Episodes', where: { kind: 'episode' }, matches: 1 }]);
+  assert.deepEqual(saved.presets, [{ id: 'p1', name: 'Sitcom night' }]);
+
+  // A preview needs no write session and sends nothing, but shows what would change.
+  const preview = (await run(ctx, 'preview_grid_slot', { channel: 5, days: [0, 1, 2, 3, 4, 5, 6], start: '12:00', length: 60, paths: [`${SHOW}\\e1.mp4`], daysAhead: 2 })).value;
+  assert.equal(preview.slot.id, 'slot-1');
+  assert.equal(preview.nextAirings.length, 3);
+  assert.ok(preview.nextAirings.every((a) => a.episodes.every((e) => e.title === 'Episode 1')));
+  assert.ok(preview.changes.changedRanges.length >= 1, 'the schedule changes where the slot airs');
+  assert.ok(preview.changes.newlyAiring.some((a) => a.title === 'Episode 1'));
+  assert.equal(box.sent.length, 0);
+  assert.equal(box.config.channels[0].grid, undefined);
+});
+
+test('update_grid_slot and set_channel_setting', async () => {
+  const { box, ctx } = await fakeBox({ writes: true });
+  await run(ctx, 'book_grid_slot', { channel: 5, days: [1], start: '16:00', length: 30, program: 'Show', format: 'sitcom-1990s', perAiring: 1, share: 'x' });
+  const upd = await run(ctx, 'update_grid_slot', { channel: 5, slot: 'slot-1', label: 'Afternoons', format: '', perAiring: 0, order: 'shuffle', share: '' });
+  assert.equal(upd.error, null);
+  const slot = box.config.channels[0].grid.slots[0];
+  assert.equal(slot.label, 'Afternoons');
+  assert.ok(!('format' in slot) && !('perAiring' in slot) && !('share' in slot.rotation));
+  assert.equal(slot.rotation.order, 'shuffle');
+  assert.match((await run(ctx, 'update_grid_slot', { channel: 5, slot: 'slot-1' })).error, /Give label/);
+  assert.match((await run(ctx, 'update_grid_slot', { channel: 5, slot: 'slot-1', format: 'nope' })).error, /No format/);
+
+  const set = (await run(ctx, 'set_channel_setting', { channel: 5, id: 'commercials-weights', value: false })).value;
+  assert.deepEqual([set.before.from, set.after], ['default', { value: false, from: 'channel' }]);
+  assert.deepEqual(box.sent.at(-1).commands, [{ type: 'owner.setSettings', channel: 5, values: { 'commercials-weights': false } }]);
+  const detail = (await run(ctx, 'get_channel', { channel: 5 })).value;
+  assert.deepEqual(detail.settings.map((x) => [x.id, x.value]), [['commercials-weights', false]]);
+  const reset = (await run(ctx, 'set_channel_setting', { channel: 5, id: 'commercials-weights', value: null })).value;
+  assert.equal(reset.after.from, 'default');
+  assert.match((await run(ctx, 'set_channel_setting', { channel: 5, id: 'crt-enabled', value: false })).error, /can't be set per channel/);
+  assert.match((await run(ctx, 'set_channel_setting', { channel: 5, id: 'commercials-weights', value: 'often' })).error, /expected on or off/);
+  assert.match((await run(ctx, 'set_channel_setting', { channel: 5, block: 'nope', id: 'commercials-weights', value: true })).error, /no block/);
+});
+
 // ---------- The bridge's gates ----------
 
 test('the bridge refuses everything but the MCP commands, and only grid edits of a channel', () => {
   assert.equal(mcpCommandDenial({ type: 'settings.set', path: ['crtEnabled'], value: true }), null);
   assert.equal(mcpCommandDenial({ type: 'channel.setFields', channel: 5, fields: { grid: { slots: [] } } }), null);
+  assert.equal(mcpCommandDenial({ type: 'owner.setSettings', channel: 5, values: { 'commercials-weights': false } }), null);
   for (const cmd of [
     { type: 'plugin.setApproval', id: 'x' }, { type: 'config.patch', ops: [] }, { type: 'item.insert' }, { type: 'channel.remove', channel: 5 },
     { type: 'channel.setFields', channel: 5, fields: { grid: {}, files: [] } }, { type: 'channel.setFields', channel: 5, fields: {} }, null, { type: 7 },
@@ -377,6 +453,9 @@ test('bridge: a write session writes only while changes are on, and the LAN deny
     assert.equal(refused.status, 409, section);
     assert.equal(refused.json.reason, 'forbidden', section);
   }
+  const own = await post(port, '/api/mcp/commands', token, { baseRevision: ok.json.revision, commands: [{ type: 'owner.setSettings', channel: 5, values: { 'commercials-weights': false } }] });
+  assert.equal(own.json.ok, true, JSON.stringify(own.json));
+  assert.equal(JSON.parse(disk.raw).channels[0].useAdWeights, 'off', 'stored in its override form');
   const selfWiden = await post(port, '/api/mcp/commands', token, { commands: [{ type: 'settings.set', path: ['network', 'mcpWrites'], value: true }] });
   assert.equal(selfWiden.json.reason, 'forbidden', 'an assistant cannot widen its own access');
   assert.equal((await post(port, '/api/mcp/commands', token, { commands: [] })).status, 400);

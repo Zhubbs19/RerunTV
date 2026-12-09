@@ -36,7 +36,7 @@ const MAX_BODY_BYTES = 256 * 1024;
 const MCP_LIBRARY_METHODS = new Set(['status', 'getIndex', 'lastScan']);
 // Command types an MCP client may send. Each still goes through the host's
 // remote deny-list (main/config/host.js) like any LAN control client's.
-const MCP_COMMAND_TYPES = new Set(['settings.set', 'channel.setFields']);
+const MCP_COMMAND_TYPES = new Set(['settings.set', 'channel.setFields', 'owner.setSettings']);
 // The only channel fields an MCP client may set with channel.setFields.
 const MCP_CHANNEL_FIELDS = new Set(['grid']);
 

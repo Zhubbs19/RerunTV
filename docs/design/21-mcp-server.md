@@ -55,9 +55,10 @@ grid itself, one undoable command at a time).
   `origin: 'client', remote: true` itself, so `remoteDenial` (`REMOTE_DENIED_COMMANDS`,
   `REMOTE_DENIED_SETTINGS`, a command's own `remoteDenial`, no `config.patch`) applies unchanged. On
   top of that the bridge accepts only the command types the MCP tools send
-  (`MCP_COMMAND_TYPES`: `settings.set`, and `channel.setFields` with only `grid`), checks the
+  (`MCP_COMMAND_TYPES`: `settings.set`, `owner.setSettings`, and `channel.setFields` with only `grid`), checks the
   writes switch on every request (not at start-up), and requires a control-scope session.
-  `set_setting` writes only settings the companion app may (`remoteEditable` + `coerceSettingValue`).
+  `set_setting` writes only settings the companion app may (`remoteEditable` + `coerceSettingValue`);
+  `owner.setSettings` carries its own `remoteDenial` for settings marked `remote: false`.
 - **Library calls are read-only**: `status`, `getIndex`, `lastScan`.
 - **Credentials never leave.** Config goes through `sanitizeViewerConfig`, the same stripping the
   LAN control panel gets.
@@ -79,10 +80,18 @@ grid itself, one undoable command at a time).
 | `list_dayparts` | read | The broadcast day, box or channel |
 | `list_ads` | read | Ad pool with traffic fields (advertiser, category, flight, dayparts, rating) |
 | `list_settings` | read | Settings an assistant may change, with current values |
+| `get_channel` | read | One channel in depth: blocks, grid slots, broadcast hours, its own settings |
+| `explain_airing` | read | What airs at a moment and why (`explainLayers`: slot, block or loop; ad rule) |
+| `find_airings` | read | When a title airs, across channels, over the next days (≤ 7) |
+| `get_setting` | read | A setting's effective value and the layer it came from (`settingSource`) |
+| `list_saved_queries` | read | Saved library queries (with current match counts) and channel presets |
+| `preview_grid_slot` | read | A booking tried on a copy (`proposeEdit` + `diffSchedules`), nothing written |
 | `tune` | write | Tune the TV to a channel |
 | `book_grid_slot` | write | Book a slot from a channel's program (folder) or listed paths |
 | `move_grid_slot` | write | Change a slot's days, start or length |
 | `remove_grid_slot` | write | Remove a slot |
+| `update_grid_slot` | write | A slot's name, format, episodes per airing, rotation |
+| `set_channel_setting` | write | A channel's or block's own value for an overridable setting (`owner.setSettings`) |
 | `set_setting` | write | Set one remote-editable setting by registry id |
 
 Every write is one command batch through the config host, so the TV window, the desk setup window

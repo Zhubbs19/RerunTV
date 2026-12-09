@@ -211,6 +211,15 @@ Otherwise every paired TV will refetch the whole lineup each time it changes.
   (schema steps in its `MIGRATIONS`, append-only). An open WAL database can't be
   file-copied safely, so the update safety copy in `main/config/config.js` skips its files and takes a
   `VACUUM INTO` snapshot (`snapshotDb`).
+- **The MCP server** (docs/design/21): `main/mcp/server.js` (stdio, run as `node scripts/mcp-server.js`)
+  computes schedules in its own Node process with the renderer's pure modules and talks to
+  `main/mcp/bridge.js`, a 127.0.0.1-only service paired through `createLanAccess('mcp')`. Its writes
+  are command batches with `remote: true` (so the LAN deny-lists apply), narrowed further by
+  `MCP_COMMAND_TYPES`/`MCP_CHANNEL_FIELDS`; its switches (`network.mcpEnabled`, `network.mcpWrites`)
+  are host-only. A new tool is a row in `TOOLS` (`main/mcp/tools.js`) with a closed input schema and
+  a case in `tests/mcp-server.test.js`; a write tool that needs a new command type widens the
+  bridge's list in the same change. Live check: `run-ui-tests.ps1 -Script verify-mcp.mjs -ConfigJson
+  '{"network":{"mcpEnabled":true}}'`.
 - LAN pairing and session auth are in `main/lan/security.js`; `SECURITY.md` has the user-facing
   threat model, including the companion app's cleartext-LAN assumptions.
 

@@ -18,7 +18,7 @@ const INSTRUCTIONS = [
   'RerunTV is a cable-box simulator: numbered channels loop the owner\'s own media as if they had been airing continuously, with ad breaks, blocks and a booked grid.',
   'Start with box_status and list_channels. Times are local; pass ISO 8601 without an offset for local time.',
   'If a tool says it is not paired, ask the owner for the pairing code shown at SYSTEM › NETWORK › AI ASSISTANTS on the box and call pair.',
-  'Write tools (tune, book_grid_slot, move_grid_slot, remove_grid_slot, set_setting) need the WRITE code and changes allowed on the box; say what you will change before calling one.',
+  'Try a booking with preview_grid_slot first. Write tools (tune, book_grid_slot, move_grid_slot, update_grid_slot, remove_grid_slot, set_setting, set_channel_setting) need the WRITE code and changes allowed on the box; say what you will change before calling one.',
 ].join(' ');
 
 /**
