@@ -390,6 +390,27 @@ export function generatedBumperIdent(ch, brk) {
 }
 
 /**
+ * Draws the classic sign-off's closing message (or sign-on's good morning) in the channel's generated station ID
+ * look, full screen, for its window (docs/design/19 §9).
+ * @param {object} ch The channel config.
+ * @param {object} brk The sequence's message segment (`type` 'signOff' or 'signOn').
+ */
+export function showSignOffMessage(ch, brk) {
+  const block = identBlockAt(ch, brk.windowStart);
+  const ident = resolveStationIdent(ch, S.config, brk.windowStart, block, brk.windowStart);
+  const where = { ch, block, config: S.config, atMs: brk.windowStart };
+  const words = brk.type === 'signOn'
+    ? 'GOOD MORNING. THIS IS {channel}'
+    : String(settingFor('signoff-message', where) || 'THIS CONCLUDES OUR BROADCAST DAY');
+  const atMs = viewNow();
+  stationIdBarEl.classList.remove('show');
+  drawStationIdent(stationIdentEl, { ...ident, style: 'fullscreen', covers: true, title: words, tagline: '{channel}', showNext: false, showClock: false }, ch, {
+    durationMs: Math.max(1000, brk.windowEnd - brk.windowStart), elapsedMs: Math.max(0, atMs - brk.windowStart), atMs: brk.windowStart,
+  });
+  stationIdentEl.classList.remove('hidden');
+}
+
+/**
  * The channel's generated station ID for a slot between programs (BREAKS › STATION BREAKS › "Station
  * IDs air: between programs"): its own look, covering the picture since the show waits for it.
  * @param {object} ch The channel config.

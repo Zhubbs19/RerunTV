@@ -25,6 +25,8 @@ const IDENT_FIELDS = SETTINGS.filter((entry) => entry.ident);
 export const BUMP_FIELDS = SETTINGS.filter((entry) => entry.bump);
 // Generated network promos (core/interstitials.js generatedPromoFor).
 export const PROMO_FIELDS = SETTINGS.filter((entry) => entry.promo);
+// The sign-off & sign-on card's rows (docs/design/19 §9).
+export const SIGNOFF_FIELDS = SETTINGS.filter((entry) => entry.signoff);
 
 /**
  * The channels a preview can show, in number order.
@@ -327,6 +329,8 @@ export function renderStationIdentPanel() {
     buildBoxPanel(host);
     const bumpHost = document.getElementById('station-bump-rows');
     if (bumpHost) BUMP_FIELDS.forEach((entry) => bumpHost.appendChild(boxRow(entry)));
+    const signoffHost = document.getElementById('station-signoff-rows');
+    if (signoffHost) SIGNOFF_FIELDS.forEach((entry) => signoffHost.appendChild(boxRow(entry)));
     const promoHost = document.getElementById('station-promo-rows');
     if (promoHost) {
       PROMO_FIELDS.forEach((entry) => promoHost.appendChild(boxRow(entry)));
@@ -334,7 +338,7 @@ export function renderStationIdentPanel() {
       document.getElementById('station-promo-replay').addEventListener('click', () => playPromoPreview());
     }
   }
-  [...IDENT_FIELDS, ...BUMP_FIELDS, ...PROMO_FIELDS].forEach((entry) => {
+  [...IDENT_FIELDS, ...BUMP_FIELDS, ...PROMO_FIELDS, ...SIGNOFF_FIELDS].forEach((entry) => {
     const control = boxControls.get(entry.id);
     const value = boxValue(entry, S.config);
     if (entry.type === 'switch') control.checked = !!value;
@@ -342,7 +346,7 @@ export function renderStationIdentPanel() {
     else control.value = value == null ? '' : String(value);
   });
   syncSettingDependencies(host);
-  ['station-bump-rows', 'station-promo-rows'].forEach((id) => {
+  ['station-bump-rows', 'station-promo-rows', 'station-signoff-rows'].forEach((id) => {
     const rows = document.getElementById(id);
     if (rows) syncSettingDependencies(rows);
   });

@@ -2292,6 +2292,54 @@ function planCandidates(ch, source, fromMs, pos, candidates) {
   if (brk) brk.segments.forEach((s) => { if (s.windowStart > fromMs) candidates.push(s.windowStart); });
 }
 
+// ---------- The sign-off sequence (docs/design/19 §9) ----------
+
+// How long the closing (and the good-morning) message stays up.
+const SIGNOFF_MESSAGE_S = 10;
+// The tone's level, from its setting: −24, −18 and −12 dBFS as a gain (−12 is the most it plays).
+export const SIGNOFF_TONE_GAIN = { quiet: 0.063, medium: 0.126, loud: 0.251 };
+
+/**
+ * The classic sign-off (or sign-on) as segments in time: the message, an anthem from the pool, the test
+ * pattern. A sign-off ends exactly at the boundary; a sign-on starts at it and runs the other way (pattern,
+ * anthem, message). Null for the plain card (the setting's default), so nothing changes unless it's chosen.
+ * @param {object} ch The channel.
+ * @param {?object} block The block airing.
+ * @param {number} boundaryMs The broadcast day's edge.
+ * @param {string} which 'signOff' or 'signOn'.
+ * @returns {?Array<{type: string, phase: string, entry: ?object, windowStart: number, windowEnd: number, tone?: object}>}
+ *   The segments in time order, or null.
+ */
+export function signOffSequence(ch, block, boundaryMs, which = 'signOff') {
+  const style = String(airingSetting(which === 'signOff' ? 'signoff-style' : 'signon-style', ch, block, boundaryMs) || 'card');
+  if (style === 'card') return null;
+  const pool = (S.config && S.config.interstitials && S.config.interstitials.pool) || [];
+  const parts = [];
+  parts.push({ phase: 'message', entry: null, durMs: SIGNOFF_MESSAGE_S * 1000 });
+  if (style === 'classic') {
+    if (airingSetting('signoff-anthem', ch, block, boundaryMs) !== false) {
+      const anthems = poolFor(pool, 'anthem', ch, block, []);
+      const anthem = anthems.length ? pickDeterministic(anthems, `anthem:${ch.number}`, Math.floor(boundaryMs / 86400000)) : null;
+      if (anthem && entryDurationS(anthem, 0) > 0) parts.push({ phase: 'anthem', entry: anthem, durMs: entryDurationS(anthem, 0) * 1000 });
+    }
+    const minutes = Math.max(0, Math.min(30, Number(airingSetting('signoff-pattern-minutes', ch, block, boundaryMs)) || 0));
+    if (minutes > 0) {
+      const tone = airingSetting('signoff-tone', ch, block, boundaryMs) !== false
+        ? { pitch: Number(airingSetting('signoff-tone-pitch', ch, block, boundaryMs)) || 1000, gain: SIGNOFF_TONE_GAIN[airingSetting('signoff-tone-level', ch, block, boundaryMs)] || SIGNOFF_TONE_GAIN.quiet }
+        : null;
+      parts.push({ phase: 'pattern', entry: null, durMs: minutes * 60000, ...(tone ? { tone } : {}) });
+    }
+  }
+  const ordered = which === 'signOff' ? parts : parts.slice().reverse();
+  const total = ordered.reduce((sum, p) => sum + p.durMs, 0);
+  let at = which === 'signOff' ? boundaryMs - total : boundaryMs;
+  return ordered.map(({ durMs, ...p }) => {
+    const seg = { type: which, ...p, windowStart: at, windowEnd: at + durMs };
+    at += durMs;
+    return seg;
+  });
+}
+
 /**
  * Is a break showing on this channel at this exact instant? Checks
  * commercial (per its resolved timing mode), channelId, trivia, then upNext,
@@ -2812,17 +2860,30 @@ function breakAtSource(ch, source, atMs) {
       // default test-pattern-into-static sequence renders in startBreak
       // (playback.js) when entry is null, instead of the channel silently
       // jumping straight from content to the static SIGN-OFF card below.
-      const win = windowEndingAt(pool, 'signOff', ch, block, `signOff:${ch.number}`, nextB, nextB, SIGNOFF_DURATION_S)
-        || { entry: null, windowStart: nextB - SIGNOFF_DURATION_S * 1000, windowEnd: nextB };
-      if (atMs >= win.windowStart && atMs < win.windowEnd) return { type: 'signOff', ...win };
+      // The classic sequence (docs/design/19 §9), when chosen, instead of the single bumper.
+      const seq = signOffSequence(ch, block, nextB, 'signOff');
+      if (seq) {
+        const seg = seq.find((x) => atMs >= x.windowStart && atMs < x.windowEnd);
+        if (seg) return seg;
+      } else {
+        const win = windowEndingAt(pool, 'signOff', ch, block, `signOff:${ch.number}`, nextB, nextB, SIGNOFF_DURATION_S)
+          || { entry: null, windowStart: nextB - SIGNOFF_DURATION_S * 1000, windowEnd: nextB };
+        if (atMs >= win.windowStart && atMs < win.windowEnd) return { type: 'signOff', ...win };
+      }
     }
     const prevB = prevBroadcastHoursBoundary(ch, atMs);
     if (isFinite(prevB)) {
-      // Same built-in-default reasoning as signOff above, for the opening
-      // seconds just after sign-on.
-      const win = windowFor(pool, 'signOn', ch, block, `signOn:${ch.number}`, prevB, prevB, SIGNON_DURATION_S)
-        || { entry: null, windowStart: prevB, windowEnd: prevB + SIGNON_DURATION_S * 1000 };
-      if (atMs >= win.windowStart && atMs < win.windowEnd) return { type: 'signOn', ...win };
+      const seq = signOffSequence(ch, block, prevB, 'signOn');
+      if (seq) {
+        const seg = seq.find((x) => atMs >= x.windowStart && atMs < x.windowEnd);
+        if (seg) return seg;
+      } else {
+        // Same built-in-default reasoning as signOff above, for the opening
+        // seconds just after sign-on.
+        const win = windowFor(pool, 'signOn', ch, block, `signOn:${ch.number}`, prevB, prevB, SIGNON_DURATION_S)
+          || { entry: null, windowStart: prevB, windowEnd: prevB + SIGNON_DURATION_S * 1000 };
+        if (atMs >= win.windowStart && atMs < win.windowEnd) return { type: 'signOn', ...win };
+      }
     }
   }
 
@@ -2949,10 +3010,22 @@ function nextCandidateBoundary(ch, fromMs) {
     // Its own start has to be a candidate too, worked out the same way
     // resolveBreakAt does, or it's only ever seen by tuning in during it.
     if (isFinite(boundary) && isWithinBroadcastHours(ch, fromMs)) {
-      const pool = (S.config.interstitials && S.config.interstitials.pool) || [];
-      const win = windowEndingAt(pool, 'signOff', ch, source.block, `signOff:${ch.number}`, boundary, boundary, SIGNOFF_DURATION_S);
-      const signOffStart = win ? win.windowStart : boundary - SIGNOFF_DURATION_S * 1000;
-      if (signOffStart >= fromMs) candidates.push(signOffStart);
+      const seq = signOffSequence(ch, source.block, boundary, 'signOff');
+      if (seq) {
+        // Each part of the classic sequence starts a break of its own.
+        seq.forEach((x) => { if (x.windowStart >= fromMs) candidates.push(x.windowStart); });
+      } else {
+        const pool = (S.config.interstitials && S.config.interstitials.pool) || [];
+        const win = windowEndingAt(pool, 'signOff', ch, source.block, `signOff:${ch.number}`, boundary, boundary, SIGNOFF_DURATION_S);
+        const signOffStart = win ? win.windowStart : boundary - SIGNOFF_DURATION_S * 1000;
+        if (signOffStart >= fromMs) candidates.push(signOffStart);
+      }
+    }
+    // A classic sign-on's later parts start breaks too (its first starts at the boundary itself).
+    const prevB = prevBroadcastHoursBoundary(ch, fromMs);
+    if (isFinite(prevB) && isWithinBroadcastHours(ch, fromMs)) {
+      const seq = signOffSequence(ch, source.block, prevB, 'signOn');
+      if (seq) seq.forEach((x) => { if (x.windowStart > fromMs) candidates.push(x.windowStart); });
     }
   }
 

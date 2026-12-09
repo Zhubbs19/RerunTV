@@ -265,6 +265,17 @@ anthem from the user's own pool, then the test pattern with a tone, then what th
 **Tests:** the sequence's segments end exactly at the boundary; with no anthem in the pool the step is
 skipped and the rest close up; sign-on mirrors it after the start hour.
 
+**Built (2026-12-09, doc 20 phase 11).** `signOffSequence(ch, block, boundary, 'signOff' | 'signOn')`
+(core/interstitials.js) returns the parts in time (`phase` message, anthem, pattern, with `tone: { pitch, gain }`
+on the pattern), or null for the card, so the default changes nothing. `resolveBreakAt` returns the part on the
+air, and the boundary scan lists each part's start. The eight settings live on a new "Sign-off & sign-on" card on
+BREAKS › STATION BREAKS (`signoff: true` rows), each with a channel override on its STATION BREAKS page; SIGN-OFF
+and SIGN-ON are in the TV menu. New pool type `anthem`. Playback draws the message with `showSignOffMessage` in the
+channel's generated station ID look (sign-on says GOOD MORNING. THIS IS {channel}), plays the anthem like any
+bumper, and shows the test pattern with `startSignOffTone` (core/audio.js; capped at −12 dBFS, under the box's
+volume), stopped when the break ends or the channel changes. Not built: a custom pitch, and the goodnight card's
+own look.
+
 ## 10. More "between programs" spots
 
 **What:** station IDs and trivia can already air between programs. Network promos and generated up-next

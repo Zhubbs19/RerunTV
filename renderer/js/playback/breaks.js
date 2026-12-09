@@ -13,7 +13,7 @@
 // (tune/source resolution) and playback-broadcast-fx.js (static/no-signal
 // rendering, credits speedup, and every on-screen bug overlay) — see those
 // files' own header comments.
-import { playConfiguredSound } from '../core/audio.js';
+import { playConfiguredSound, startSignOffTone, stopSignOffTone } from '../core/audio.js';
 import { endOfBreakRun, entryWaitMs, nextBreakBoundary, resolveBreakAt } from '../core/interstitials.js';
 import { clearDynamicOverlaysForBreak, triggerDynamicOverlays } from './dynamic-overlays.js';
 import { hideTrackCard } from './track-card.js';
@@ -38,7 +38,7 @@ import { playChannelLive } from './core.js';
 import { timeMachineGoTo, updateTimeShiftBadge } from './timemachine.js';
 import { flashContentAdvisory, flashLocalAvailCut, resetCreditsSpeedup, updateLogoBug } from './broadcast-fx.js';
 import { clearSlideshow } from './slideshow.js';
-import { hideStationId, showGeneratedBumper, showStationId } from './station-ident.js';
+import { hideStationId, showGeneratedBumper, showSignOffMessage, showStationId } from './station-ident.js';
 
 /**
  * Scoped by channel number — two channels can otherwise resolve identical
@@ -522,9 +522,18 @@ function startBreak(ch, resolved, key) {
   // reached when no custom bumper media is configured for this slot (see
   // resolveBreakAt's synthetic-window fallback, interstitials.js) — a
   // configured video always wins via the normal video-kind path below.
+  // The classic sequence's closing (or good-morning) message, in the channel's station ID look.
+  if ((type === 'signOff' || type === 'signOn') && resolved.phase === 'message') {
+    cancelUpNextBar();
+    player.pause();
+    showSignOffMessage(ch, resolved);
+    return;
+  }
   if ((type === 'signOff' || type === 'signOn') && !entry) {
     cancelUpNextBar();
     player.pause();
+    // The classic sequence's test pattern carries its tone (docs/design/19 §9).
+    if (resolved.phase === 'pattern' && resolved.tone) startSignOffTone(resolved.tone);
     runCoreHooks('draw-test-pattern');
     testPatternCanvasEl.classList.remove('hidden');
     crtToggleFlash.textContent = BREAK_LABELS[type];
@@ -840,6 +849,7 @@ function endBreak(ch) {
   // that's what was showing — a no-op otherwise, since every other break
   // path already hides this itself once its own content is ready.
   testPatternCanvasEl.classList.add('hidden');
+  stopSignOffTone();
   clearDynamicOverlaysForBreak();
   player.loop = false;
   applyVolume();

@@ -536,6 +536,8 @@ const INTERSTITIAL_TYPE_DEFS = [
   { id: 'adBreakOut', label: 'AD POD — BUMP OUT', contentKind: 'video' },
   { id: 'signOff', label: 'SIGN-OFF', contentKind: 'video' },
   { id: 'signOn', label: 'SIGN-ON', contentKind: 'video' },
+  // The sign-off sequence's anthem (docs/design/19 §9): video or audio, plays after the closing message.
+  { id: 'anthem', label: 'ANTHEM (SIGN-OFF SEQUENCE)', contentKind: 'video' },
   // A promo's BLOCK field (below) isn't "which block this plays during"
   // like every other type — it's the *target* being promoted (a
   // dateRange-triggered block on the same channel), so needsLeadDays gates
@@ -589,7 +591,7 @@ export function interstitialTypeDef(type) {
 // makes the pool scannable at a glance once there are dozens of entries).
 const TYPE_COLORS = {
   commercial: '#f0b429', channelId: '#6fe0f2', trivia: '#8b93f5', upNext: '#5fd68a',
-  adBreakIn: '#e0895f', adBreakOut: '#e0895f', signOff: '#ff6b5b', signOn: '#ff6b5b',
+  adBreakIn: '#e0895f', adBreakOut: '#e0895f', signOff: '#ff6b5b', signOn: '#ff6b5b', anthem: '#ff6b5b',
   promo: '#ff9fd6', premiereJingle: '#a3e635', localAvail: '#94a3b8', preemption: '#ff3b3b', sweepsPromo: '#facc15',
 };
 

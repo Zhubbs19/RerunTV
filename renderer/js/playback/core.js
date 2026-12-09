@@ -13,7 +13,7 @@
 // playback-broadcast-fx.js (static/no-signal rendering, credits speedup, and
 // every on-screen bug overlay) — see those files' own header comments.
 import {
-  playChannelClickSound, playDaypartChime,
+  playChannelClickSound, playDaypartChime, stopSignOffTone,
 } from '../core/audio.js';
 import {
   getChannel, sortedChannels,
@@ -1280,6 +1280,7 @@ export async function tuneToChannel(number, opts) {
   hideDynamicOverlay();
   hideTrackCard();
   testPatternCanvasEl.classList.add('hidden');
+  stopSignOffTone();
   hideNoSignal();
   guideOverlay.classList.add('hidden');
   if (S.endedHandler) { player.removeEventListener('ended', S.endedHandler); S.endedHandler = null; }

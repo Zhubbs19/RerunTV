@@ -302,6 +302,43 @@ export function stopHoldMusicLoop() {
 }
 
 /**
+ * The sign-off test tone (docs/design/19 §9): a steady sine at the channel's pitch and level, under the
+ * box's volume, until stopSignOffTone. The gain is capped at −12 dBFS so a loud setting can't hurt anyone.
+ * @param {object} opts The tone.
+ * @param {number} opts.pitch Hz (100–4000).
+ * @param {number} opts.gain Linear gain (−24 dBFS is 0.063).
+ */
+export function startSignOffTone({ pitch, gain }) {
+  stopSignOffTone();
+  const ctx = getAudioCtx();
+  const out = ctx.createGain();
+  const volume = typeof S.config.volume === 'number' ? Math.max(0, Math.min(1, S.config.volume)) : 1;
+  const level = S.config.muted ? 0 : Math.min(0.251, Math.max(0, Number(gain) || 0.063)) * volume;
+  out.gain.setValueAtTime(0.0001, ctx.currentTime);
+  out.gain.linearRampToValueAtTime(level, ctx.currentTime + 0.05);
+  out.connect(S.sfxGain);
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.value = Math.min(4000, Math.max(100, Number(pitch) || 1000));
+  osc.connect(out);
+  osc.start();
+  S.signOffTone = { osc, out };
+}
+
+/**
+ * Stops the sign-off test tone, if it is playing.
+ */
+export function stopSignOffTone() {
+  if (!S.signOffTone) return;
+  const { osc, out } = S.signOffTone;
+  S.signOffTone = null;
+  try {
+    out.gain.setTargetAtTime(0, getAudioCtx().currentTime, 0.02);
+    setTimeout(() => { try { osc.stop(); } catch (e) { /* already stopped */ } }, 120);
+  } catch (e) { /* the context went away */ }
+}
+
+/**
  * Plays the EAS attention signal: the two-tone 853 and 960 Hz pair.
  * Keeps the oscillators in `S.easOscillators` so the alert can stop them early.
  * @param {number} durationMs Length in milliseconds.
