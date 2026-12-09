@@ -2358,6 +2358,27 @@
         </div>
 
 <div class="panel">
+          <div class="panel-toggle">AI ASSISTANTS</div>
+          <div class="panel-body setting-rows">
+            <div class="setting-row" data-setting="mcp-enabled" data-synonyms="mcp claude code ai assistant model context protocol agent llm">
+              <label class="setting-row-label" for="mcp-enabled">Let AI assistants read this box</label>
+              <div class="setting-row-control"><input type="checkbox" id="mcp-enabled"></div>
+              <p class="setting-row-help">Claude Code and other MCP clients on this computer can read the lineup, guide, grid and library once paired. Starts after RerunTV restarts.</p>
+            </div>
+            <div class="setting-row" data-setting="mcp-writes" data-depends-on="mcp-enabled" data-synonyms="mcp claude code ai assistant write edit book grid tune">
+              <label class="setting-row-label" for="mcp-writes">Let them change it too</label>
+              <div class="setting-row-control"><input type="checkbox" id="mcp-writes"></div>
+              <p class="setting-row-help">A paired assistant may tune the TV, book grid slots and change settings a phone remote may. Plug-ins, network, updates and the PIN lock stay on this screen.</p>
+            </div>
+            <div class="setting-row" data-setting="mcp-connect" data-depends-on="mcp-enabled" data-synonyms="mcp claude code pairing code connect command claude mcp add">
+              <span class="setting-row-label">Connect Claude Code</span>
+              <div class="setting-row-control"><button type="button" class="btn" id="mcp-forget-btn">FORGET PAIRED</button></div>
+              <p class="setting-row-help" id="mcp-connect-status">Run the command shown here once, then give the assistant a pairing code.</p>
+            </div>
+          </div>
+        </div>
+
+<div class="panel">
           <div class="panel-toggle">CONNECTED DEVICES</div>
           <div class="panel-body">
             <div id="connected-devices-list" class="titles-list"></div>

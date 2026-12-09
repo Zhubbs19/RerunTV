@@ -45,7 +45,11 @@
 param(
     [string]$UserDataSource = '',
     [string]$Script = 'run-ui-tests.mjs',
-    [string[]]$PreApprovePlugin = @()
+    [string[]]$PreApprovePlugin = @(),
+    # JSON merged into the THROWAWAY copy's channels.json before launch (one level deep:
+    # an object value is merged into the section, anything else replaces it), for a check
+    # that needs a setting read only at start-up, e.g. '{"network":{"mcpEnabled":true}}'.
+    [string]$ConfigJson = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -166,6 +170,13 @@ if ($UserDataSource) {
 @{ isMaximized = $true; width = 1600; height = 1000; x = 40; y = 40 } |
     ConvertTo-Json -Compress |
     Set-Content -Path (Join-Path $userDataDir 'window-state.json') -Encoding utf8 -NoNewline
+
+    if ($ConfigJson) {
+        $env:RERUNTV_TEST_CONFIG_JSON = $ConfigJson
+        & node -e "const fs=require('fs');const p=process.argv[1];const c=fs.existsSync(p)?JSON.parse(fs.readFileSync(p,'utf8')):{};const add=JSON.parse(process.env.RERUNTV_TEST_CONFIG_JSON);for(const [k,v] of Object.entries(add)){c[k]=v&&typeof v==='object'&&!Array.isArray(v)&&c[k]&&typeof c[k]==='object'?Object.assign({},c[k],v):v;}fs.writeFileSync(p,JSON.stringify(c,null,2));" (Join-Path $userDataDir 'channels.json')
+        if ($LASTEXITCODE -ne 0) { throw "Could not apply -ConfigJson to the test copy." }
+        Remove-Item Env:RERUNTV_TEST_CONFIG_JSON -ErrorAction SilentlyContinue
+    }
 
     # Invoked through `powershell -File`, arguments arrive as plain strings
     # with no array parsing, so `-PreApprovePlugin a,b` lands as one string.

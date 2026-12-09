@@ -33,7 +33,8 @@ function pagePanels(page) {
  * @returns {string} The title.
  */
 function panelTitle(panel) {
-  const text = panel.querySelector(':scope > .panel-toggle').textContent.replace(/^[^A-Za-z0-9]+/, '').trim().toLowerCase();
+  const text = panel.querySelector(':scope > .panel-toggle').textContent.replace(/^[^A-Za-z0-9]+/, '').trim().toLowerCase()
+    .replace(/\b(ai|tv|crt|dvr|pin|lan|mcp|id|ids|pc)\b/g, (w) => w.toUpperCase());
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

@@ -50,6 +50,8 @@
     // window only, unlike getViewerUrl (the view code) just above it in
     // viewerMethods, which is fine for a viewer to see.
     'getViewerControlUrl',
+    // Host-only: the MCP server's pairing codes (docs/design/21) let a local assistant read or edit the box.
+    'getMcpStatus', 'forgetMcpSessions',
     'getPostUpdateNotice', 'acknowledgePostUpdateNotice', 'onFullscreenChange', 'onCecKey',
     'setTitleBarHidden', 'reportThemeColors', 'reportInstalledThemes',
     'listScreens', 'setPreferredScreen', 'onScreenChange', 'onScreenPower',

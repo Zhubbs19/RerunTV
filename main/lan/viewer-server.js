@@ -774,4 +774,4 @@ function startViewerServer(pluginServices, pluginRuntime = {}) {
   return { server, access, projection, ready };
 }
 
-module.exports = { startViewerServer, sanitizeViewerConfig, createViewerProjection, createViewerRemoteBridge };
+module.exports = { startViewerServer, sanitizeViewerConfig, createViewerProjection, createViewerRemoteBridge, isLoopbackRequest, readJsonBody };

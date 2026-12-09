@@ -25,7 +25,7 @@ import { renderRemindersPanel, renderAirChecksPanel, renderViewingHistoryPanel, 
 import { renderControlsPanel, renderBakedBarsStatus } from './controls.js';
 import { refreshDependentControls } from './dependent-controls.js';
 import { renderGamepadSettings } from './gamepad-settings.js';
-import { renderViewerUrlStatus, renderViewerControlUrlStatus, renderStartupServerStatus, renderConnectedDevices } from './lan-status.js';
+import { renderViewerUrlStatus, renderViewerControlUrlStatus, renderStartupServerStatus, renderConnectedDevices, renderMcpStatus } from './lan-status.js';
 import './search.js';
 import './display-controls.js';
 export { resetSetupTabs } from './tabs.js';
@@ -368,6 +368,7 @@ export function renderSettingsPanels() {
   renderBackupsList();
   renderViewerUrlStatus();
   renderViewerControlUrlStatus();
+  renderMcpStatus();
   renderStartupServerStatus();
   renderConnectedDevices();
   sliderReadouts.forEach((r) => r.refresh());

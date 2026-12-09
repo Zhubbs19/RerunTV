@@ -155,6 +155,25 @@ The `android-tv-client/` project provides the matching large-screen client. It
 auto-discovers RerunTV on the LAN, renders against a stable TV-sized viewport on 1080p and
 4K panels, supports D-pad controls, and includes a phone remote served directly by the TV.
 
+### AI assistants (MCP)
+
+RerunTV includes a [Model Context Protocol](https://modelcontextprotocol.io) server, so Claude
+Code and other MCP clients on the same computer can read the box and, if you allow it, edit it.
+Switch on **SYSTEM › NETWORK › AI ASSISTANTS › LET AI ASSISTANTS READ THIS BOX**, restart, then:
+
+```bash
+claude mcp add reruntv -- node /path/to/RerunTV/scripts/mcp-server.js
+```
+
+Ask the assistant to pair with the read code shown on that page (or the write code, shown while
+**LET THEM CHANGE IT TOO** is on). Read tools: `box_status`, `list_channels`, `whats_on`,
+`get_schedule`, `get_guide`, `get_grid`, `search_library`, `list_series`, `list_formats`,
+`list_dayparts`, `list_ads`, `list_settings`. Write tools: `tune`, `book_grid_slot`,
+`move_grid_slot`, `remove_grid_slot`, `set_setting`. The server listens on 127.0.0.1 only,
+pairs like a LAN device, and its writes go through the same config host and remote deny-list
+as the LAN control panel, so plug-ins, network, updates and the PIN lock stay on the host.
+Design: [docs/design/21-mcp-server.md](docs/design/21-mcp-server.md).
+
 ## Controls
 
 | Key | Action |

@@ -95,6 +95,7 @@ const { setMainWindow, getMainWindow, sendToAppWindows, fromDeskWindow, isAppWin
 const { createDeskSetup, registerDeskSetupIpc } = require('./ui/desk-setup');
 const { atomicWriteFileSync: writeFileAtomic } = require('./util/atomic-write');
 const { startViewerServer } = require('./lan/viewer-server');
+const { registerMcpHost, connectCommand } = require('./mcp/bridge');
 const { sanitizeAppliedUpdate } = require('./lan/viewer-projection');
 const { startMediaBridge } = require('./media/bridge');
 const { startDiscoveryServer } = require('./lan/discovery-server');
@@ -690,6 +691,29 @@ async function bootApp() {
       onConfigApplied((update) => pluginServices.viewerRemoteBridge?.publish('config:applied', sanitizeAppliedUpdate(update)));
     }
   }
+  // The MCP server's loopback bridge (docs/design/21): Claude Code and other MCP
+  // clients on this computer, off by default. The setup row's IPC is always there.
+  await registerMcpHost({
+    ipcMain,
+    bootConfig,
+    userDataDir: app.getPath('userData'),
+    sessionTtlMs: LAN_SESSION_TTL_MS,
+    snapshot: () => configHost.snapshot(),
+    getRevision: () => configHost.getRevision(),
+    applyCommands: (batch, meta) => configHost.applyCommands(batch, meta),
+    libraryCall: (method, payload, opts) => getLibraryService().call(method, payload, opts),
+    // The TV window when there is one, else the paired viewers (headless).
+    tune: (number) => {
+      const win = getMainWindow();
+      if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) {
+        win.webContents.send('remote:tune', { number });
+        return true;
+      }
+      return !!pluginServices.viewerRemoteBridge?.publish('remote:tune', { number });
+    },
+    command: connectCommand({ appPath: app.getAppPath(), packaged: app.isPackaged, execPath: process.execPath }),
+    appVersion: app.getVersion(),
+  });
   const disabledPluginIds = (bootConfig.plugins && bootConfig.plugins.disabled) || [];
   pluginDisabledAtBoot = [...disabledPluginIds];
   const approvedCapabilities = (bootConfig.plugins && bootConfig.plugins.approvedCapabilities) || {};

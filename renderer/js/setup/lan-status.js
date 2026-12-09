@@ -57,6 +57,41 @@ export function renderViewerControlUrlStatus() {
   });
 }
 
+// ---------- AI assistants (the MCP server, docs/design/21) ----------
+const mcpStatusEl = document.getElementById('mcp-connect-status');
+const mcpForgetBtn = document.getElementById('mcp-forget-btn');
+
+/**
+ * The AI ASSISTANTS row: whether the MCP bridge is running, the command that connects Claude Code,
+ * and the pairing codes (the write code only while changes are allowed). Host window only.
+ * @returns {Promise<void>}
+ */
+export async function renderMcpStatus() {
+  if (!mcpStatusEl || typeof window.api.getMcpStatus !== 'function') return;
+  const st = await Promise.resolve().then(() => window.api.getMcpStatus()).catch(() => null);
+  if (!st) { mcpStatusEl.textContent = 'The MCP server status could not be read.'; return; }
+  if (!st.enabled) {
+    mcpStatusEl.textContent = st.running ? 'Switched off. It stops answering now and closes when RerunTV restarts.' : 'Run the command shown here once, then give the assistant a pairing code.';
+    return;
+  }
+  if (!st.running) {
+    mcpStatusEl.textContent = `Starts after RerunTV restarts. Then run once: ${st.command}`;
+    return;
+  }
+  const paired = Object.values(st.sessions || {}).reduce((a, b) => a + b, 0);
+  // The write code only while this window's own config allows writes (it may be ahead of the host's).
+  const writes = !!(S.config.network && S.config.network.mcpWrites);
+  const codes = writes && st.writeCode ? `the read code ${st.readCode}, or the write code ${st.writeCode} to let it make changes` : `the read code ${st.readCode}`;
+  mcpStatusEl.textContent = `Run once in a terminal: ${st.command}. Then ask the assistant to pair with ${codes}. ${paired ? `${paired} paired.` : 'None paired yet.'}`;
+}
+
+document.getElementById('mcp-enabled')?.addEventListener('change', () => { setTimeout(renderMcpStatus, 0); });
+document.getElementById('mcp-writes')?.addEventListener('change', () => { setTimeout(renderMcpStatus, 0); });
+mcpForgetBtn?.addEventListener('click', () => {
+  if (typeof window.api.forgetMcpSessions !== 'function') return;
+  Promise.resolve().then(() => window.api.forgetMcpSessions()).catch(() => {}).then(renderMcpStatus);
+});
+
 // "Open RerunTV when I sign in" (startup-server.js's window entry). Only one
 // startup entry is on at a time, so changing either re-reads both.
 const startupWindowEnabledEl = document.getElementById('startup-window-enabled');

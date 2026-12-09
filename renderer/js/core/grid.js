@@ -18,6 +18,7 @@
 // function of (channel, time), memoised per slot and day on S.configGeneration.
 import { S } from './state.js';
 import { hashString, mulberry32 } from './util.js';
+import { folderOf } from './play-order.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const ROTATION_ORDERS = [
@@ -393,4 +394,49 @@ export function overlappingSlots(ch) {
     }
   }
   return out;
+}
+
+// ---------- What can be booked (the GRID editor and the MCP server's book_grid_slot) ----------
+
+/**
+ * What a channel can book into a slot: each folder of its own files and of its blocks' files.
+ * @param {object} ch The channel.
+ * @returns {Array<{key: string, label: string, files: Array<object>}>} The programs.
+ */
+export function programsFor(ch) {
+  const groups = new Map();
+  const add = (files, where) => (files || []).forEach((f) => {
+    if (!f || !f.path || !(Number(f.duration) > 0)) return;
+    const folder = folderOf(f) || '(no folder)';
+    const key = `${where}|${folder}`;
+    if (!groups.has(key)) groups.set(key, { key, label: `${folderName(folder)}${where === 'channel' ? '' : ` (${where})`}`, files: [] });
+    if (!groups.get(key).files.some((x) => x.path === f.path)) groups.get(key).files.push(f);
+  });
+  add(ch.files, 'channel');
+  (ch.blocks || []).forEach((b) => add(b.files, b.label || b.id));
+  return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/**
+ * A folder's name for a program: a season folder ("S02", "Season 2") is named with its show's folder.
+ * @param {string} folder The folder path.
+ * @returns {string} The name.
+ */
+export function folderName(folder) {
+  const parts = String(folder).split(/[\\/]/).filter(Boolean);
+  const last = parts[parts.length - 1] || folder;
+  const parent = parts[parts.length - 2];
+  const tidy = (t) => String(t).replace(/[._]+/g, ' ').trim();
+  return /^(s\d{1,4}|season[ ._-]?\d{1,4}|specials?)$/i.test(last) && parent ? `${tidy(parent)} ${tidy(last)}` : tidy(last);
+}
+
+/**
+ * A playlist entry as a slot keeps it: path, length and what describes it, nothing airing-only.
+ * @param {object} f The entry.
+ * @returns {object} The copy.
+ */
+export function slotFile(f) {
+  const { fit, gridNew, ...rest } = f;
+  void fit; void gridNew;
+  return JSON.parse(JSON.stringify(rest));
 }

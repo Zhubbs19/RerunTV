@@ -7,10 +7,9 @@
 //
 // Every change replaces the channel's `grid` through channel.setFields: one undo step each.
 import { S, dispatch, viewNow } from '../core/state.js';
-import { ROTATION_ORDERS, episodesPerAiring, minutesOf, nextAirings, overlappingSlots, slotsOf } from '../core/grid.js';
+import { ROTATION_ORDERS, episodesPerAiring, minutesOf, nextAirings, overlappingSlots, programsFor, slotFile, slotsOf } from '../core/grid.js';
 import { daypartsFor } from '../core/dayparts.js';
 import { allFormats } from '../core/formats.js';
-import { folderOf } from '../core/play-order.js';
 import { basename, plural } from '../core/util.js';
 import { Button } from '../ui/button.js';
 import { h } from '../ui/kit-core.js';
@@ -22,6 +21,8 @@ const DAY_START_MIN = 6 * 60;
 const ROW_MIN = 30;
 const ROWS = (24 * 60) / ROW_MIN;
 const LENGTHS = [30, 60, 90, 120, 150, 180];
+
+export { programsFor };
 
 // The slot being edited, per channel, kept across redraws.
 const selected = new Map();
@@ -44,49 +45,6 @@ function newSlotId(slots) {
 function today() {
   const d = new Date(viewNow());
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-/**
- * What a channel can book into a slot: each folder of its own files and of its blocks' files.
- * @param {object} ch The channel.
- * @returns {Array<{key: string, label: string, files: Array<object>}>} The programs.
- */
-export function programsFor(ch) {
-  const groups = new Map();
-  const add = (files, where) => (files || []).forEach((f) => {
-    if (!f || !f.path || !(Number(f.duration) > 0)) return;
-    const folder = folderOf(f) || '(no folder)';
-    const key = `${where}|${folder}`;
-    if (!groups.has(key)) groups.set(key, { key, label: `${folderName(folder)}${where === 'channel' ? '' : ` (${where})`}`, files: [] });
-    if (!groups.get(key).files.some((x) => x.path === f.path)) groups.get(key).files.push(f);
-  });
-  add(ch.files, 'channel');
-  (ch.blocks || []).forEach((b) => add(b.files, b.label || b.id));
-  return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label));
-}
-
-/**
- * A folder's name for a program: a season folder ("S02", "Season 2") is named with its show's folder.
- * @param {string} folder The folder path.
- * @returns {string} The name.
- */
-function folderName(folder) {
-  const parts = String(folder).split(/[\\/]/).filter(Boolean);
-  const last = parts[parts.length - 1] || folder;
-  const parent = parts[parts.length - 2];
-  const tidy = (t) => String(t).replace(/[._]+/g, ' ').trim();
-  return /^(s\d{1,4}|season[ ._-]?\d{1,4}|specials?)$/i.test(last) && parent ? `${tidy(parent)} ${tidy(last)}` : tidy(last);
-}
-
-/**
- * A playlist entry as a slot keeps it: path, length and what describes it, nothing airing-only.
- * @param {object} f The entry.
- * @returns {object} The copy.
- */
-function slotFile(f) {
-  const { fit, gridNew, ...rest } = f;
-  void fit; void gridNew;
-  return JSON.parse(JSON.stringify(rest));
 }
 
 /**

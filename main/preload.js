@@ -271,6 +271,9 @@ contextBridge.exposeInMainWorld('api', {
   // renderer bundle served over HTTP, not driven through this bridge.
   getViewerUrl: () => ipcRenderer.invoke('viewer:getUrl'),
   getViewerControlUrl: () => ipcRenderer.invoke('viewer:getControlUrl'),
+  // The MCP server's setup row (docs/design/21): its pairing codes and connect command.
+  getMcpStatus: () => ipcRenderer.invoke('mcp:getStatus'),
+  forgetMcpSessions: () => ipcRenderer.invoke('mcp:forgetSessions'),
   // TV clients (docs/design/01): save a Remote-test capture on the host, and
   // the phone/computer handoff URL + QR.
   saveRemoteProfile: (profile) => ipcRenderer.invoke('tvClient:saveRemoteProfile', profile),
