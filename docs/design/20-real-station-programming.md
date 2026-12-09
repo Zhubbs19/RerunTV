@@ -933,6 +933,17 @@ and station memory, and nothing has to be cut into files unless you want files.
 - **A format from a tape** (`formatFromRecording`, core/formats.js): MAKE A FORMAT measures the first
   episode with a break after it: the slot, the program length, each break's share, and a cold open (a
   first act of 5 minutes or less). It is added to BREAKS › FORMATS as the user's own.
+- **A station's real format** (C13.3, 2026-12-09): `breakPatterns` (core/formats.js) measures every whole slot on a
+  tape (an episode whose last break is on the tape too): its acts and the break after each, to a tenth of a second
+  (a gap of black under 10 s inside an act is no break). APPLY keeps them in station memory (row kind `stations`,
+  `learnStation`; a tape applied again replaces its own slots) under the station typed on the row, the daypart
+  (`DAYPARTS`, guessed from the name by `daypartOf`: "Thursday night" is prime time) and the decade (from the path,
+  or picked). STATION'S FORMAT on the row makes "Channel 9, prime time, as recorded" (`formatFromPatterns`): the
+  slots of that daypart (narrowed to the decade when any are from it), the slot length and break count most of
+  them share, each break's average length. Its break shares are those lengths in seconds, so a slot with the same
+  break time airs them to the second (checked through `planFit`); the cold open is the first act's average. Where
+  the other breaks fall is still the planner's even spread: a format has no act positions. MAKE A FORMAT's hour
+  formats now use an hour grid (on a 30-minute grid the planner ran their shares twice).
 - **Settings** (C13.8): `import-station-memory` (bumpers aren't remembered when off, and the row asks for no
   station) and `import-better-copy` (ask: a tick on the piece, ticked; use it; keep the old one).
 - **Marks editor model** (C13.4, `library/splice-plan.js`, still importing nothing):
@@ -985,7 +996,8 @@ and station memory, and nothing has to be cut into files unless you want files.
   648.3 s).
 - **Not yet:**
   - a station's logo bug in the corner of its programs (position and look, for doc 19 identity bundles);
-  - a station's real format, measured per daypart and decade (round 2 of this phase);
+  - a format's act positions (a station's real format keeps them, the planner doesn't use them yet);
+  - a STATIONS list to see and forget what station memory holds (`listStations`, `forgetStation` exist);
   - traffic fields from the tape's date (needs phase 4).
 
 ### C13.1 How a recording comes in

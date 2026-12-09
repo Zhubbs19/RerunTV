@@ -814,6 +814,37 @@ function createLibraryService({
       }));
     },
 
+    // Station memory's real format (C13.3): a recording's measured slots kept under its station, by daypart
+    // and decade (`patterns` from core/formats.js breakPatterns). A tape measured before replaces its own.
+    learnStation({ name, file, daypart = 'any', decade = null, patterns }) {
+      const id = recordings.stationIdOf(name);
+      if (!id) throw new Error('A station name is required.');
+      if (!Array.isArray(patterns)) throw new Error('A list of measured slots is required.');
+      const row = recordings.addStationPatterns((store.load().stations || {})[id] || null, { name, file, daypart, decade, patterns, now: now() });
+      store.upsertStation(row);
+      store.save();
+      return recordings.summarizeStation(row);
+    },
+
+    // The measured slots a station's format for a daypart and decade is made from.
+    stationSamples({ name, daypart = 'any', decade = null }) {
+      const id = recordings.stationIdOf(name);
+      const row = id ? (store.load().stations || {})[id] : null;
+      return { known: !!row, name: row ? row.name : recordings.stationName(name), samples: recordings.stationSamples(row, { daypart, decade }) };
+    },
+
+    // What station memory holds: each station and what was measured from it.
+    listStations() {
+      return Object.values(store.load().stations || {}).map(recordings.summarizeStation);
+    },
+
+    // Forgets a station's measured slots (its bumpers stay in ad memory).
+    forgetStation({ id }) {
+      const removed = store.removeStation(id);
+      if (removed) store.save();
+      return { removed };
+    },
+
     // Forgets one remembered ad.
     forgetAd({ id }) {
       const removed = store.removeAd(id);

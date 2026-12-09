@@ -203,3 +203,41 @@ test('the station-ID break ends with the station’s own ads as its local time',
   const f = await fx.load('core/formats.js');
   assert.equal(f.formatFitFields(f.formatById('music-video-hour', {})).localSeconds, 0);
 });
+
+test('a station’s real format (C13.3): each whole slot measured, averaged, and reproduced to the second', async () => {
+  const f = await fx.load('core/formats.js');
+  assert.equal(f.daypartOf('Thursday night as aired.mkv'), 'prime');
+  assert.equal(f.daypartOf('late_night_1991.mkv'), 'late');
+  assert.equal(f.daypartOf('Saturday morning cartoons'), 'morning');
+  assert.equal(f.daypartOf('tape 7'), 'any');
+  // A half hour as aired (a 2 min cold open, breaks of 4, 5 and 3 minutes), then an episode the tape cuts off.
+  const p = (startS, endS, kind, extra = {}) => ({ startS, endS, lengthS: endS - startS, kind, use: kind, ...extra });
+  const pieces = [
+    p(0, 120, 'program', { episode: 0 }), p(120, 360, 'commercial'),
+    p(360, 780, 'program', { episode: 0 }), p(780, 1080, 'commercial'),
+    p(1080, 1300, 'program', { episode: 0 }), p(1302, 1622, 'program', { episode: 0 }), p(1622, 1802, 'commercial'),
+    p(1802, 2400, 'program', { episode: 1 }),
+  ];
+  const measured = f.breakPatterns(pieces);
+  assert.equal(measured.length, 1, 'the cut-off episode isn’t measured');
+  assert.deepEqual(measured[0], { slotMinutes: 30, programS: 1082, actsS: [120, 420, 542], breaksS: [240, 300, 180] }, 'a 2 s gap of black inside an act is no break');
+  const other = { slotMinutes: 30, programS: 1090, actsS: [130, 420, 540], breaksS: [250, 290, 170] };
+  const hour = { slotMinutes: 60, programS: 2640, actsS: [600, 600, 720, 720], breaksS: [240, 240, 240, 240] };
+  const avg = f.formatFromPatterns([measured[0], other, hour], { id: 's1', label: 'Channel 9, prime time, as recorded', station: 'Channel 9', daypart: 'prime' });
+  assert.equal(avg.slotMinutes, 30, 'the slot most of them share');
+  assert.deepEqual(avg.fromStation.breaksS, [245, 295, 175]);
+  assert.equal(avg.fromStation.samples, 2);
+  assert.equal(avg.coldOpenMinutes, 125 / 60);
+  assert.equal(f.formatFromPatterns([], { id: 'x' }), null);
+  // One slot's pattern as a format: a fitted episode of the same length airs its breaks to the second.
+  const m = await fx.modules();
+  const format = f.formatFromPatterns(measured, { id: 'fmt-station', label: 'Channel 9 as recorded' });
+  const ch = fx.channel(4, { programFit: { format: 'fmt-station', solveBreaks: false } });
+  fx.use(m, fx.config({ channels: [ch], formats: [format], programFit: { enabled: true } }));
+  const cfg = m.fit.fitConfigFor(ch, null);
+  const plan = m.fit.planFit({ path: 'e.mp4', duration: 1082 }, 0, true, cfg, null);
+  const breaks = plan.segments.filter((s) => s.kind === 'break');
+  assert.equal(plan.slotS, 1800);
+  assert.deepEqual(breaks.map((s) => Math.round(s.airEnd - s.airStart)), [239, 299, 180], 'each break as measured (the slot is 2 s short of the tape’s)');
+  assert.equal(breaks[0].contentAt, 120, 'after the cold open');
+});

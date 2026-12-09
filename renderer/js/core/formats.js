@@ -263,7 +263,8 @@ export function formatFromRecording(pieces, { id, label = 'From a recording', du
     const halfHours = slotMinutes / 30;
     return {
       id, label, type: 'other', era: null, year: null,
-      slotMinutes, programMinutes, gridMinutes: 30,
+      // An hour's breaks are one slot's: on a 30-minute grid the planner would run its shares twice.
+      slotMinutes, programMinutes, gridMinutes: slotMinutes >= 60 ? 60 : 30,
       breaksPerHalfHour: Math.max(1, Math.round(breaks.length / halfHours)),
       breakShares: breaks.map((s) => Math.max(0.5, Math.round(s / 30) / 2)),
       coldOpenMinutes: acts.length > 1 && firstMin <= COLD_OPEN_MAX_MIN ? Math.round(firstMin * 2) / 2 : 0,
@@ -273,4 +274,130 @@ export function formatFromRecording(pieces, { id, label = 'From a recording', du
     };
   }
   return null;
+}
+
+// ---------- A station's real format (docs/design/20 C13.3) ----------
+
+// When in the day a tape was recorded, for keeping a station's break patterns apart: [id, label, the
+// words in a tape's name that say it]. 'any' is a tape whose time isn't known.
+export const DAYPARTS = [
+  ['morning', 'Morning', /\b(morning|breakfast|a\.?m\.?)\b/i],
+  ['daytime', 'Daytime', /\b(daytime|midday|lunchtime|soaps?)\b/i],
+  ['afternoon', 'Afternoon', /\b(afternoon|after ?school|early fringe)\b/i],
+  ['prime', 'Prime time', /\b(prime ?time|primetime|evening|night)\b/i],
+  ['late', 'Late night', /\b(late ?night|late show)\b/i],
+  ['overnight', 'Overnight', /\b(overnight|all ?night)\b/i],
+  ['any', 'Any time', null],
+];
+
+/**
+ * The daypart a tape's name says it is from ("Thursday night as aired" is prime time), or 'any'.
+ * @param {string} text The tape's name (or path).
+ * @returns {string} A DAYPARTS id.
+ */
+export function daypartOf(text) {
+  const words = String(text || '').replace(/[._]+/g, ' ');
+  // "Late night" and "overnight" before plain "night".
+  for (const id of ['late', 'overnight', 'morning', 'daytime', 'afternoon', 'prime']) {
+    const row = DAYPARTS.find(([d]) => d === id);
+    if (row[2].test(words)) return id;
+  }
+  return 'any';
+}
+
+/**
+ * A daypart's label.
+ * @param {string} id A DAYPARTS id.
+ * @returns {string} Its label.
+ */
+export function daypartLabel(id) {
+  const row = DAYPARTS.find(([d]) => d === id);
+  return row ? row[1] : 'Any time';
+}
+
+const round1 = (x) => Math.round(x * 10) / 10;
+
+/**
+ * The measured break pattern of each whole slot on a recording (a station's real format, C13.3): for
+ * every episode whose last break is on the tape too, its acts' lengths and the breaks after each act, to
+ * a tenth of a second. An episode cut off by the end of the tape isn't measured.
+ * @param {Array<object>} pieces The recording's pieces in time order (`startS`, `endS`, `use` or `kind`,
+ *   program ones with `episode`).
+ * @param {object} [opts] Options.
+ * @param {number} [opts.durationS] The tape's length (the last break may run to its end).
+ * @returns {Array<{slotMinutes: number, programS: number, actsS: Array<number>, breaksS: Array<number>}>}
+ *   One pattern a slot: `breaksS[i]` follows act `i`; the last follows the program.
+ */
+export function breakPatterns(pieces, { durationS = null } = {}) {
+  const list = (pieces || []).filter((p) => (p.use || p.kind) !== 'skip').slice().sort((a, b) => a.startS - b.startS);
+  const isProgram = (p) => (p.use || p.kind) === 'program';
+  const episodes = [...new Set(list.filter(isProgram).map((p) => p.episode ?? 0))];
+  const out = [];
+  episodes.forEach((ep) => {
+    const acts = list.filter((p) => isProgram(p) && (p.episode ?? 0) === ep);
+    const last = acts[acts.length - 1];
+    const next = list.find((p) => isProgram(p) && p.startS >= last.endS && (p.episode ?? 0) !== ep);
+    const adsAfter = list.filter((p) => !isProgram(p) && p.startS >= last.endS && (!next || p.endS <= next.startS));
+    const tailEnd = next ? next.startS : (adsAfter.length ? Math.min(Number(durationS) || Infinity, adsAfter[adsAfter.length - 1].endS) : null);
+    if (tailEnd == null || tailEnd - last.endS < 10) return;
+    const breaksS = [];
+    const actsS = [];
+    let act = 0;
+    acts.forEach((a, i) => {
+      act += a.endS - a.startS;
+      const gap = i + 1 < acts.length ? acts[i + 1].startS - a.endS : tailEnd - a.endS;
+      // Acts with no real break between them (a gap of black) are one act.
+      if (i + 1 < acts.length && gap < 10) { act += gap; return; }
+      actsS.push(act);
+      breaksS.push(gap);
+      act = 0;
+    });
+    const programS = actsS.reduce((x, y) => x + y, 0);
+    const totalMin = (programS + breaksS.reduce((x, y) => x + y, 0)) / 60;
+    out.push({ slotMinutes: Math.max(30, Math.round(totalMin / 30) * 30), programS: round1(programS), actsS: actsS.map(round1), breaksS: breaksS.map(round1) });
+  });
+  return out;
+}
+
+/**
+ * A format "as recorded from this station" (C13.3): the average of a station's measured slots. The slot
+ * length most of them share is kept, then the break count most of those have; each break's length, the
+ * program and a cold open are averaged. Its break shares are the breaks' own lengths to the second, so a
+ * slot with the same break time reproduces them exactly.
+ * @param {Array<object>} patterns breakPatterns rows (a station's samples).
+ * @param {object} opts Options.
+ * @param {string} opts.id The new format's id.
+ * @param {string} opts.label Its name.
+ * @param {?string} [opts.station] The station's name, kept on the format.
+ * @param {?string} [opts.daypart] The daypart it is for.
+ * @param {?string} [opts.decade] The decade it is for ("1990s").
+ * @returns {?object} The format (a user format), or null when there is nothing to measure.
+ */
+export function formatFromPatterns(patterns, { id, label, station = null, daypart = null, decade = null } = {}) {
+  const rows = (patterns || []).filter((p) => p && Array.isArray(p.breaksS) && p.breaksS.length && p.programS > 0);
+  if (!rows.length) return null;
+  const mostCommon = (values) => {
+    const counts = new Map();
+    values.forEach((v) => counts.set(v, (counts.get(v) || 0) + 1));
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+  };
+  const slotMinutes = mostCommon(rows.map((p) => p.slotMinutes));
+  const inSlot = rows.filter((p) => p.slotMinutes === slotMinutes);
+  const count = mostCommon(inSlot.map((p) => p.breaksS.length));
+  const used = inSlot.filter((p) => p.breaksS.length === count);
+  const avg = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+  const breaksS = Array.from({ length: count }, (_, i) => Math.round(avg(used.map((p) => p.breaksS[i]))));
+  const programS = avg(used.map((p) => p.programS));
+  const firstS = avg(used.map((p) => p.actsS[0] || 0));
+  const programMinutes = Math.min(slotMinutes - 1, Math.round((programS / 60) * 100) / 100);
+  return {
+    id, label, type: 'other', era: decade || null, year: decade ? Number(String(decade).slice(0, 4)) + 5 : null,
+    slotMinutes, programMinutes, gridMinutes: slotMinutes >= 60 ? 60 : 30,
+    breaksPerHalfHour: Math.max(1, Math.round(count / (slotMinutes / 30))),
+    breakShares: breaksS.map((s) => Math.max(1, s) / 60),
+    coldOpenMinutes: count > 1 && firstS / 60 <= COLD_OPEN_MAX_MIN ? Math.round(firstS) / 60 : 0,
+    maxSpeedupPct: 3, ...eraLimits(slotMinutes, programMinutes),
+    stationIdBreak: 'last', localSeconds: 60, credits: 'speedUp', kidsBumpers: false, adLimitMinutesPerHour: 0,
+    fromRecording: true, fromStation: { station, daypart, decade, samples: used.length, breaksS },
+  };
 }

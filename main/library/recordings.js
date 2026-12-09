@@ -251,6 +251,83 @@ function stationOf(pieces) {
   return best;
 }
 
+// A station keeps at most this many measured slots.
+const STATION_SAMPLES_MAX = 300;
+
+/**
+ * A station memory row's id from the station's name.
+ * @param {string} name The station's name.
+ * @returns {?string} The id, or null for no name.
+ */
+function stationIdOf(name) {
+  const clean = stationName(name);
+  if (!clean) return null;
+  return `station-${clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'x'}`;
+}
+
+/**
+ * A station memory row with a recording's measured slots added (its real format, C13.3). A tape measured
+ * before replaces its own earlier slots, so importing it again doesn't count it twice.
+ * @param {?object} station The row so far, or null.
+ * @param {object} add What was measured.
+ * @param {string} add.name The station's name.
+ * @param {string} add.file The recording.
+ * @param {string} [add.daypart='any'] When in the day it was recorded.
+ * @param {?string} [add.decade] Its decade ("1990s"), when known.
+ * @param {Array<object>} add.patterns The tape's slots (core/formats.js breakPatterns rows).
+ * @param {number} [add.now] Clock in ms.
+ * @returns {object} The row.
+ */
+function addStationPatterns(station, { name, file, daypart = 'any', decade = null, patterns, now = Date.now() }) {
+  const id = stationIdOf(name);
+  const num = (x) => Math.round((Number(x) || 0) * 10) / 10;
+  const fresh = (patterns || []).filter((p) => p && Array.isArray(p.breaksS) && p.breaksS.length && p.programS > 0).slice(0, 24).map((p) => ({
+    file: String(file).slice(0, 500), daypart: String(daypart || 'any').slice(0, 20), decade: /^\d{4}s$/.test(String(decade)) ? decade : null,
+    slotMinutes: Number(p.slotMinutes) || 30, programS: num(p.programS),
+    actsS: (p.actsS || []).slice(0, 24).map(num), breaksS: p.breaksS.slice(0, 24).map(num), at: now,
+  }));
+  const kept = ((station && station.samples) || []).filter((s) => s.file !== String(file));
+  return {
+    // The name as first typed (later tapes may spell it in another case).
+    ...(station || {}), id, name: (station && station.name) || stationName(name),
+    samples: [...kept, ...fresh].slice(-STATION_SAMPLES_MAX),
+    firstSeenAt: (station && station.firstSeenAt) || now, updatedAt: now,
+  };
+}
+
+/**
+ * The slots of a station's that a format for a daypart and decade is made from: the daypart's (all of
+ * them for 'any'), narrowed to the decade when some are from it.
+ * @param {?object} station The station memory row.
+ * @param {object} [want] What the format is for.
+ * @param {string} [want.daypart='any'] The daypart.
+ * @param {?string} [want.decade] The decade.
+ * @returns {Array<object>} The samples.
+ */
+function stationSamples(station, { daypart = 'any', decade = null } = {}) {
+  const all = (station && station.samples) || [];
+  const inPart = daypart && daypart !== 'any' ? all.filter((s) => s.daypart === daypart) : all;
+  const inDecade = decade ? inPart.filter((s) => s.decade === decade) : [];
+  return inDecade.length ? inDecade : inPart;
+}
+
+/**
+ * A station memory row in a list: its name and what was measured, by daypart and decade.
+ * @param {object} station The row.
+ * @returns {object} `{ id, name, samples, kinds: [{ daypart, decade, samples }] }`.
+ */
+function summarizeStation(station) {
+  const counts = new Map();
+  (station.samples || []).forEach((s) => {
+    const key = `${s.daypart}|${s.decade || ''}`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  });
+  return {
+    id: station.id, name: station.name, samples: (station.samples || []).length,
+    kinds: [...counts.entries()].map(([key, n]) => ({ daypart: key.split('|')[0], decade: key.split('|')[1] || null, samples: n })),
+  };
+}
+
 /**
  * Whether a new copy of a known ad is better: a wider picture than every copy kept.
  * @param {object} ad The memory row.
@@ -274,5 +351,5 @@ function widthFromHeader(header) {
 
 module.exports = {
   piecesFromPass, looksLikeRecording, namedLikeRecording, groupEpisodes, spreadShows, adRecord, matchAd, isBetterCopy, widthFromHeader,
-  kindOfLength, stationName, stationOf, pictureOf, promotedShow, matchPicture, BUMPER_MAX_S, COMMERCIAL_MAX_S, PICTURE_MAX_S,
+  kindOfLength, stationName, stationOf, stationIdOf, addStationPatterns, stationSamples, summarizeStation, pictureOf, promotedShow, matchPicture, BUMPER_MAX_S, COMMERCIAL_MAX_S, PICTURE_MAX_S,
 };

@@ -52,7 +52,7 @@ function idMap(source) {
  * @returns {object} The empty index.
  */
 function emptyIndex() {
-  return { schemaVersion: SCHEMA_VERSION, roots: [], items: idMap(), series: idMap(), queries: idMap(), presets: idMap(), shows: idMap(), ads: idMap() };
+  return { schemaVersion: SCHEMA_VERSION, roots: [], items: idMap(), series: idMap(), queries: idMap(), presets: idMap(), shows: idMap(), ads: idMap(), stations: idMap() };
 }
 
 /**
@@ -100,6 +100,9 @@ function normalize(raw) {
     shows: idMap(raw.shows && typeof raw.shows === 'object' && !Array.isArray(raw.shows) ? raw.shows : null),
     // Ad memory (docs/design/20 C13.2): every confirmed commercial's fingerprint, keyed by its id.
     ads: idMap(raw.ads && typeof raw.ads === 'object' && !Array.isArray(raw.ads) ? raw.ads : null),
+    // Station memory's break patterns (docs/design/20 C13.3): each station's measured slots, keyed by the
+    // station's id. Its bumpers and IDs stay in ad memory under its name.
+    stations: idMap(raw.stations && typeof raw.stations === 'object' && !Array.isArray(raw.stations) ? raw.stations : null),
   };
 }
 
@@ -123,7 +126,7 @@ function migrate(index) {
 }
 
 // The id-keyed sections, each stored as one row per entry.
-const KINDS = ['items', 'series', 'queries', 'presets', 'shows', 'ads'];
+const KINDS = ['items', 'series', 'queries', 'presets', 'shows', 'ads', 'stations'];
 /**
  * Row key for the `saved` snapshot: kind and id, NUL-separated.
  * @param {string} kind Section name, or `meta`.
@@ -496,6 +499,23 @@ function createLibraryStore({ dir, dbDir = dir, now = () => Date.now() }) {
     return true;
   }
 
+  // ---------- Station memory ----------
+  function upsertStation(station) {
+    const current = load();
+    const id = String(station.id);
+    Object.defineProperty(current.stations, id, { value: { ...station, id }, enumerable: true, configurable: true, writable: true });
+    touch();
+    return current.stations[id];
+  }
+
+  function removeStation(stationId) {
+    const current = load();
+    if (!has(current.stations, stationId)) return false;
+    delete current.stations[stationId];
+    touch();
+    return true;
+  }
+
   return {
     SCHEMA_VERSION,
     indexPath,
@@ -518,11 +538,12 @@ function createLibraryStore({ dir, dbDir = dir, now = () => Date.now() }) {
         presets: Object.keys(current.presets).length,
         shows: Object.keys(current.shows || {}).length,
         ads: Object.keys(current.ads || {}).length,
+        stations: Object.keys(current.stations || {}).length,
       };
     },
     addRoot, removeRoot, getRoot, orphanedItems,
     getItem, findByRef, itemsInRoot, allItems, addItem, updateItem, removeItem,
-    upsertSeries, upsertQuery, removeQuery, upsertPreset, removePreset, upsertShow, removeShow, upsertAd, removeAd,
+    upsertSeries, upsertQuery, removeQuery, upsertPreset, removePreset, upsertShow, removeShow, upsertAd, removeAd, upsertStation, removeStation,
   };
 }
 

@@ -505,3 +505,22 @@ test('after the marks editor: unchanged pieces keep their recognitions, a split 
   assert.deepEqual([after[2].ad.id, after[2].type, after[2].name], ['ad-1', 'promo', 'Next week'], 'the ad keeps its memory match');
   assert.equal(after[3].show, undefined, 'left out: no longer that show');
 });
+
+test('station memory keeps each tape’s measured slots by daypart and decade; a tape again replaces its own', () => {
+  const { svc } = service();
+  const slot = (b) => ({ slotMinutes: 30, programS: 1320, actsS: [600, 720], breaksS: [b, 240] });
+  svc.api.learnStation({ name: ' Channel  9 ', file: '/tapes/a.mkv', daypart: 'prime', decade: '1990s', patterns: [slot(200), slot(210)] });
+  svc.api.learnStation({ name: 'Channel 9', file: '/tapes/b.mkv', daypart: 'prime', decade: '1980s', patterns: [slot(150)] });
+  svc.api.learnStation({ name: 'Channel 9', file: '/tapes/c.mkv', daypart: 'late', patterns: [slot(300)] });
+  const again = svc.api.learnStation({ name: 'channel 9', file: '/tapes/a.mkv', daypart: 'prime', decade: '1990s', patterns: [slot(220)] });
+  assert.equal(again.samples, 3, 'tape a counted once, as measured the second time');
+  assert.deepEqual(svc.api.listStations().map((s) => [s.id, s.name]), [['station-channel-9', 'Channel 9']]);
+  const take = (want) => svc.api.stationSamples({ name: 'Channel 9', ...want }).samples.map((x) => x.breaksS[0]);
+  assert.deepEqual(take({ daypart: 'prime', decade: '1990s' }), [220]);
+  assert.deepEqual(take({ daypart: 'prime', decade: '1970s' }), [150, 220], 'no tape from that decade: the daypart’s');
+  assert.deepEqual(take({ daypart: 'any' }).sort(), [150, 220, 300]);
+  assert.equal(svc.api.stationSamples({ name: 'Elsewhere' }).known, false);
+  assert.throws(() => svc.api.learnStation({ name: ' ', file: 'x', patterns: [] }), /station name/);
+  assert.equal(svc.api.forgetStation({ id: 'station-channel-9' }).removed, true);
+  assert.equal(svc.store.stats().stations, 0);
+});

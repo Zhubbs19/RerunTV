@@ -20,12 +20,12 @@ import { renderShowMemory, renderTeach, startTeaching, teaching } from './show-m
 import { call, probeDurations, readItemDetails } from './library.js';
 import { acceptGroup, analyzeItem, suggestGroups } from '../library/tagging.js';
 import {
-  TAPE_AIRING, adEntriesFromImport, applyRecognitions, findCleanup, importCommands, importKind, needsRecognition, piecesAfterEdit, piecesAsClips,
+  TAPE_AIRING, adEntriesFromImport, applyRecognitions, decadeOf, findCleanup, importCommands, importKind, needsRecognition, piecesAfterEdit, piecesAsClips,
   recordingCandidate, recordingSuggestions, suggestChannels, tapeChannel,
 } from '../library/importer.js';
 import { modelFromPieces, piecesFromModel } from '../library/splice-plan.js';
 import { openMarksEditor } from './marks-editor.js';
-import { formatFromRecording } from '../core/formats.js';
+import { DAYPARTS, breakPatterns, daypartLabel, daypartOf, formatFromPatterns, formatFromRecording } from '../core/formats.js';
 import { splitRecordingPieces } from './splicer.js';
 import { kickAnalysisQueue } from '../library/analysis-queue.js';
 import { addJob, finishJob } from '../library/jobs.js';
@@ -197,6 +197,8 @@ async function lookAtRecording(item, task, sure) {
     I.recordings.set(item.ref, {
       pieces: result.pieces.map((p) => ({ ...p, use: p.kind })), airAs: prefs().tapeAirs, open: false, itemId: item.id,
       duration: result.duration, station: result.station ? result.station.name : '', stationFound: result.station || null,
+      // When it was recorded, for the station's real format: guessed from the name, changeable on the row.
+      daypart: daypartOf(basename(item.ref)), decade: decadeOf(item.ref) || '',
     });
     I.skip.add(item.id);
     replanChannels();
@@ -207,10 +209,32 @@ async function lookAtRecording(item, task, sure) {
   }
 }
 
+// Decades a tape can be from, for the station's real format.
+const TAPE_DECADES = ['1950s', '1960s', '1970s', '1980s', '1990s', '2000s', '2010s', '2020s'];
+
+/**
+ * A format "as recorded from this station" (C13.3): the slots station memory measured from its tapes for
+ * this tape's daypart and decade, with this tape's own added when they aren't kept yet.
+ * @param {string} ref The recording.
+ * @param {object} rec Its entry in `I.recordings` (`station`, `daypart`, `decade`, `pieces`).
+ * @returns {Promise<?object>} The format, or null when nothing could be measured.
+ */
+async function stationFormat(ref, rec) {
+  const daypart = rec.daypart || 'any';
+  const decade = rec.decade || null;
+  const known = await call('stationSamples', { name: rec.station, daypart, decade });
+  const own = (known.samples || []).some((x) => x.file === ref) ? [] : breakPatterns(rec.pieces, { durationS: rec.duration });
+  const name = known.name || rec.station;
+  const when = [daypart !== 'any' ? daypartLabel(daypart).toLowerCase() : '', decade || ''].filter(Boolean).join(', ');
+  return formatFromPatterns([...(known.samples || []), ...own], {
+    id: `format-${randomInterstitialId()}`, label: `${name}${when ? `, ${when}` : ''}, as recorded`, station: name, daypart, decade,
+  });
+}
+
 /**
  * A recording's second row: the station it's from (station memory: its bumpers and IDs are remembered
- * under it, and a later tape is recognised by them), a format measured from its breaks, and its pieces
- * written out as files through the Splicer.
+ * under it, and a later tape is recognised by them), when it was recorded, a format measured from its
+ * breaks or from all the station's tapes, and its pieces written out as files through the Splicer.
  * @param {string} ref The recording.
  * @param {object} rec Its entry in `I.recordings`.
  * @returns {HTMLElement} The row.
@@ -224,8 +248,17 @@ function recordingTools(ref, rec) {
     : null;
   const item = { id: rec.itemId, ref, duration: rec.duration };
   const remember = prefs().adMemory && prefs().stationMemory;
+  const daypart = h('select', { attrs: { 'aria-label': 'When it was recorded' } });
+  DAYPARTS.forEach(([id, label]) => daypart.appendChild(new Option(label, id)));
+  daypart.value = rec.daypart || 'any';
+  daypart.addEventListener('change', () => { rec.daypart = daypart.value; });
+  const decade = h('select', { attrs: { 'aria-label': 'The decade it was recorded in' } });
+  decade.appendChild(new Option('Decade not known', ''));
+  TAPE_DECADES.forEach((d) => decade.appendChild(new Option(d, d)));
+  decade.value = rec.decade || '';
+  decade.addEventListener('change', () => { rec.decade = decade.value; });
   return h('div', { className: 'import-row import-recording-tools', attrs: { 'data-nav-zone': 'import-recordings' } },
-    remember ? station : null, remember ? found : null,
+    remember ? station : null, remember ? daypart : null, remember ? decade : null, remember ? found : null,
     Button({
       label: 'MAKE A FORMAT', variant: 'quiet',
       onPress: () => {
@@ -233,9 +266,23 @@ function recordingTools(ref, rec) {
         if (!format) { alertDialog('No episode on this tape has a break after it to measure.'); return; }
         dispatch({ type: 'item.insert', collection: 'formats', item: format }, { label: `Make format ${format.label}` });
         rec.formatMade = format.label;
+        rec.formatFrom = null;
         renderImporter();
       },
     }),
+    remember ? Button({
+      label: 'STATION’S FORMAT', variant: 'quiet',
+      onPress: () => {
+        if (!rec.station) { alertDialog('Type the station this tape is from first.'); return; }
+        stationFormat(ref, rec).then((format) => {
+          if (!format) { alertDialog(`Nothing on ${rec.station}’s tapes has a whole slot to measure yet.`); return; }
+          dispatch({ type: 'item.insert', collection: 'formats', item: format }, { label: `Make format ${format.label}` });
+          rec.formatMade = format.label;
+          rec.formatFrom = plural(format.fromStation.samples, 'measured slot');
+          renderImporter();
+        }).catch((e) => alertDialog(e.message));
+      },
+    }) : null,
     Button({
       label: 'EXPORT PIECES', variant: 'quiet',
       onPress: () => {
@@ -250,7 +297,7 @@ function recordingTools(ref, rec) {
       },
       disabled: !!rec.exporting,
     }),
-    rec.formatMade ? h('span', { className: 'library-reason', text: ` Added the format “${rec.formatMade}” (BREAKS › FORMATS).` }) : null,
+    rec.formatMade ? h('span', { className: 'library-reason', text: ` Added the format “${rec.formatMade}”${rec.formatFrom ? ` from ${rec.formatFrom}` : ''} (BREAKS › FORMATS).` }) : null,
     rec.exporting ? h('span', { className: 'library-reason', text: ' Writing the pieces (see JOBS below)…' }) : null,
     rec.exported ? h('span', { className: 'library-reason', text: ` Pieces written to ${rec.exported}.` }) : null);
 }
@@ -456,6 +503,12 @@ async function applyImport() {
           const ad = planned.ads.find((a) => a.id === row.adId);
           if (ad && learned[i]) ad.memoryId = learned[i].id;
         });
+      }
+      // Station memory's real format: the tape's whole slots, kept under its station by daypart and decade.
+      const slots = rec.station && prefs().adMemory && prefs().stationMemory ? breakPatterns(rec.pieces, { durationS: rec.duration }) : [];
+      if (slots.length) {
+        // eslint-disable-next-line no-await-in-loop -- one recording at a time
+        await call('learnStation', { name: rec.station, file: ref, daypart: rec.daypart || 'any', decade: rec.decade || null, patterns: slots });
       }
       recChannels.push(...planned.channels);
       recAds.push(...planned.ads);
