@@ -26,7 +26,7 @@ import { applyMuteState, applyVolume } from './power.js';
 import { getThemePack, registerCoreHook } from '../plugin/host.js';
 import { bugInPictureBox } from '../cable-guide/model.js';
 import { pictureBox } from '../cable-guide/picture-box.js';
-import { pickDeterministic, poolFor } from '../core/interstitials.js';
+import { airingSetting, pickDeterministic, poolFor } from '../core/interstitials.js';
 import { S, viewNow, breakHasPlayer } from '../core/state.js';
 import { daypartValue } from '../core/dayparts.js';
 import { autoHideAfter, formatClock, formatHourLabel, getDisplayTitle } from '../core/util.js';
@@ -854,10 +854,13 @@ export function updateMediaSession(ch, file) {
  * Redraws the logo bug for a channel: icon or coloured number, ghost and motion.
  * @param {?object} ch The channel config; `null` hides it.
  */
-export function updateLogoBug(ch) {
+export function updateLogoBug(chIn) {
   logoBugEl.innerHTML = '';
   logoBugEl.style.background = '';
-  applyLogoBugPlacement(ch);
+  applyLogoBugPlacement(chIn);
+  // Placement stays the tuned channel's; the logo itself may be the carried channel's (docs/design/19 §5).
+  const ch = chIn && logoOwnerAt(chIn, viewNow());
+  S.logoBugOwner = ch ? ch.number : null;
   const effectiveIcon = ch && resolveEffectiveIcon(ch, viewNow());
   if (!ch) {
     logoBugEl.classList.add('hidden');
@@ -893,6 +896,33 @@ export function updateLogoBug(ch) {
   }
   applyLogoBugGhost(ch);
   applyLogoBugMotion();
+}
+
+/**
+ * Whose logo shows on a channel at an instant: the channel's own, or, while it carries another channel and
+ * "While carrying another channel, the logo is" says the carried channel's, that channel.
+ * @param {object} ch The tuned channel.
+ * @param {number} atMs The instant.
+ * @returns {object} The channel whose logo shows.
+ */
+export function logoOwnerAt(ch, atMs) {
+  try {
+    const source = resolveActiveSource(ch, atMs);
+    if (source && source.simulcast != null && airingSetting('carry-logo', ch, source.block || null, atMs) === 'carried') {
+      return getChannel(Number(source.simulcast)) || ch;
+    }
+  } catch { /* fall back to the channel's own */ }
+  return ch;
+}
+
+/**
+ * Redraws the logo bug when the channel whose logo shows has changed (a carry block starting or ending).
+ * @param {object} ch The tuned channel.
+ */
+export function refreshCarriedLogo(ch) {
+  if (!ch) return;
+  const owner = logoOwnerAt(ch, viewNow());
+  if ((owner ? owner.number : null) !== S.logoBugOwner) updateLogoBug(ch);
 }
 
 /**

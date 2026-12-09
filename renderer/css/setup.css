@@ -6461,3 +6461,12 @@ html.desk-setup-open:not(.desk-setup-window) .setup-desk-note { display: inline-
 .format-bar-part.is-program { background: var(--accent-2, #3a6fd8); color: #fff; }
 .format-bar-part.is-break { background: var(--warn, #e0a33a); }
 .format-editor { margin-top: 10px; }
+
+/* AFFILIATE SETUP (Channel tools, docs/design/19 §5) */
+.affiliate-setup { display: flex; flex-direction: column; gap: 10px; min-width: 360px; }
+.affiliate-field { display: flex; flex-direction: column; gap: 4px; }
+.affiliate-field-label { font-size: 0.75em; font-weight: 700; letter-spacing: 0.04em; }
+.affiliate-hours { display: flex; gap: 12px; }
+.affiliate-hours .affiliate-field { flex: 1; }
+.affiliate-days { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.affiliate-day { white-space: nowrap; color: inherit; font-size: 0.85em; }

@@ -52,7 +52,7 @@ import {
   flashContentAdvisory, flashEpisodeStatusBug,
   flashFormatDisclaimer, flashRatingBug, genericNoSignalCopy, hideNoSignal, markStaticReady, resetCreditsSpeedup,
   scheduleCreditsSpeedup, scheduleFitCredits, showBlockedCard, showMovieRatingCard, showNoSignal, showSignOffCard, showStaticBurst,
-  updateLogoBug, updateMediaSession,
+  refreshCarriedLogo, updateLogoBug, updateMediaSession,
 } from './broadcast-fx.js';
 import { fitConfigFor, fitDisclaimerFor, playbackRateOf, seekOffsetOf } from '../core/fit.js';
 import { resolveBreakAt } from '../core/interstitials.js';
@@ -370,6 +370,7 @@ export async function playChannelLive(ch, opts) {
   window.__tuneT0 = performance.now();
   if (tuneTimingEnabled()) console.log(`[tune] CH${ch.number} start`);
   applyBlockTheme(resolveActiveSource(ch, viewNow()).block);
+  refreshCarriedLogo(ch);
   applyVhsQuality(ch);
   const pos = computeLiveContentPosition(ch);
   // pos.offset is captured here, before async IPC. Re-read it fresh inside

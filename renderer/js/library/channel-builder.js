@@ -492,3 +492,30 @@ export function slugify(text, fallback = 'preset') {
 }
 
 export const __test = { poolEntriesFor, contentSlotIds, matchFromFiles };
+
+/**
+ * A block that carries another channel (an affiliate taking the network, docs/design/19 §5) on chosen days and
+ * hours: the AFFILIATE SETUP dialog's result, as a block for `block.create`.
+ * @param {object} opts The choices.
+ * @param {number} opts.network The channel carried.
+ * @param {string} [opts.networkName] Its name, for the block's name.
+ * @param {number} opts.startHour 0-23.
+ * @param {number} opts.endHour 0-23 (equal to start = all day; less = past midnight).
+ * @param {Array<number>} opts.days Days of the week, 0 = Sunday.
+ * @param {Array<object>} [opts.existing] The channel's blocks, to keep the id unique.
+ * @returns {object} The block.
+ */
+export function carryBlock({ network, networkName, startHour, endHour, days, existing = [] }) {
+  const taken = new Set((existing || []).map((b) => b && b.id));
+  let id = `carry-${network}`;
+  for (let n = 2; taken.has(id); n += 1) id = `carry-${network}-${n}`;
+  const name = `${networkName ? String(networkName).trim() : `CH ${network}`} (network)`;
+  return {
+    id,
+    name,
+    trigger: { type: 'dayOfWeek', days: [...new Set((days || []).map(Number))].filter((d) => d >= 0 && d <= 6).sort((a, b) => a - b), startHour: Number(startHour) || 0, endHour: Number(endHour) || 0 },
+    files: [],
+    simulcast: Number(network),
+    priority: 5,
+  };
+}

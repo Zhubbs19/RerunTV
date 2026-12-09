@@ -468,6 +468,14 @@
               <div class="setting-row-control"><input type="checkbox" id="interstitials-no-repeat"></div>
               <p class="setting-row-help">Within one flow’s break sequence, a bumper, promo or ident clip airs at most once.</p>
             </div>
+            <div class="setting-row" data-setting="carry-ads" data-synonyms="affiliate network carry simulcast local ads own commercials">
+              <label class="setting-row-label" for="carry-ads">While carrying another channel, ads come from</label>
+              <div class="setting-row-control"><select id="carry-ads">
+                <option value="carried">The carried channel</option>
+                <option value="own">This channel’s own pool</option>
+              </select></div>
+              <p class="setting-row-help">This channel’s own pool fills each carried break to the second with its own ads, so the network’s schedule stays where it is.</p>
+            </div>
             <div class="setting-row" data-setting="break-fade-ms" data-synonyms="fade black cut transition commercial break">
               <label class="setting-row-label" for="break-fade-ms">Fade into and out of breaks</label>
               <div class="setting-row-control"><input type="number" id="break-fade-ms" min="0" max="1000" step="20" value="200"> <span class="setting-row-unit">ms</span></div>
@@ -601,6 +609,14 @@
                 <option value="between">Between programs</option>
               </select></div>
               <p class="setting-row-help">On the clock, over the show; or between programs, where the show waits for them.</p>
+            </div>
+            <div class="setting-row" data-setting="carry-ids" data-synonyms="affiliate network carry simulcast station id">
+              <label class="setting-row-label" for="carry-ids">While carrying another channel, station IDs are</label>
+              <div class="setting-row-control"><select id="carry-ids">
+                <option value="own">This channel’s</option>
+                <option value="carried">The carried channel’s</option>
+              </select></div>
+              <p class="setting-row-help">An affiliate keeps identifying itself over the network’s programs, or lets the network’s IDs through.</p>
             </div>
 <div class="setting-row" data-setting="trivia-enabled">
               <label class="setting-row-label" for="trivia-enabled">Trivia cards</label>
@@ -1673,6 +1689,14 @@
               <label class="setting-row-label" for="logo-bug-hide-number">Hide the channel number on the bug</label>
               <div class="setting-row-control"><input type="checkbox" id="logo-bug-hide-number"></div>
               <p class="setting-row-help">Leave off the small number chip that sits under a logo. Bugs with no logo are just the number, so they are unaffected.</p>
+            </div>
+            <div class="setting-row" data-setting="carry-logo" data-synonyms="affiliate network carry simulcast logo bug">
+              <label class="setting-row-label" for="carry-logo">While carrying another channel, the logo is</label>
+              <div class="setting-row-control"><select id="carry-logo">
+                <option value="own">This channel’s</option>
+                <option value="carried">The carried channel’s</option>
+              </select></div>
+              <p class="setting-row-help">Whose logo bug shows over a carried program.</p>
             </div>
             <div class="setting-row" data-setting="logo-motion" data-synonyms="logo bug animation">
               <label class="setting-row-label" for="logo-bug-motion-select">Logo motion</label>

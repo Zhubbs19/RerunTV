@@ -8,7 +8,7 @@ import { buildProgramFitChannelPanel } from './program-fit.js';
 import { buildCardRows, buildCreditsExtras, onlyChanged, onlyChangedFilter } from './break-cards.js';
 import { buildStationIdChannelPanel } from './station-ident.js';
 import { CHANNEL_ASPECT_OPTIONS } from '../playback/power.js';
-import { templateFromChannel } from '../library/channel-builder.js';
+import { carryBlock, templateFromChannel } from '../library/channel-builder.js';
 import { confirmDialog, alertDialog, promptDialog } from './dialogs.js';
 import { isFavorite, setFavorite } from '../personal/state.js';
 import {
@@ -31,7 +31,7 @@ import {
 } from './util.js';
 import { computeLivePosition } from '../core/schedule.js';
 import { BADGE_COLORS, S, dispatch, commitConfigPatch } from '../core/state.js';
-import { getDisplayTitle, randomInterstitialId, deepClone } from '../core/util.js';
+import { formatHourLabel, getDisplayTitle, randomInterstitialId, deepClone } from '../core/util.js';
 import { isSlideshowFile } from '../core/slideshow.js';
 import { CALL_LETTERS_MAX, abbreviateChannelName } from '../guide/model.js';
 import {
@@ -606,6 +606,50 @@ export function renderChannelList() {
         const src = S.config.channels.find((c) => c.number === parseChannelNumber(picker.value));
         if (src) await applyLook(normalizeIdentityBundle(buildIdentityBundle(src)), `CH ${src.number}’s look`);
       };
+      // AFFILIATE SETUP (docs/design/19 §5): carry a network on chosen days and hours, with whose ads, IDs and logo.
+      const affiliateSetup = async () => {
+        const others = allChannelsForCopyFrom.filter((other) => other.number !== ch.number && !other.isPlugin);
+        if (!others.length) { await alertDialog('There’s no other channel to carry yet.'); return; }
+        const hourOpts = Array.from({ length: 24 }, (_, hr) => ({ value: String(hr), label: formatHourLabel(hr) }));
+        const network = Select({ label: 'Network', id: `affiliate-${ch.number}-network`, options: others.map((other) => ({ value: String(other.number), label: `CH ${other.number} — ${other.name || 'UNNAMED'}` })) });
+        const from = Select({ label: 'From', id: `affiliate-${ch.number}-from`, options: hourOpts, value: '20' });
+        const to = Select({ label: 'Until', id: `affiliate-${ch.number}-to`, options: hourOpts, value: '23' });
+        const dayNames = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+        const dayBoxes = dayNames.map((label, d) => {
+          const box = h('input', { attrs: { type: 'checkbox', 'aria-label': label, id: `affiliate-${ch.number}-day-${d}` } });
+          box.checked = true;
+          return { d, box, row: h('label', { className: 'affiliate-day' }, box, ` ${label}`) };
+        });
+        const field = (text, el) => h('label', { className: 'affiliate-field', attrs: { for: el.id } }, h('span', { className: 'affiliate-field-label', text }), el);
+        const choice = (id, label, opts, value) => Select({ label, id: `affiliate-${ch.number}-${id}`, options: opts.map(([v, l]) => ({ value: v, label: l })), value });
+        const ads = choice('ads', 'Ads in its breaks', [['carried', 'The network’s'], ['own', 'This channel’s own']], 'own');
+        const ids = choice('ids', 'Station IDs', [['own', 'This channel’s'], ['carried', 'The network’s']], 'own');
+        const logo = choice('logo', 'Logo', [['own', 'This channel’s'], ['carried', 'The network’s']], 'own');
+        const ok = await Dialog({
+          title: 'AFFILIATE SETUP', kind: 'prompt', dismissValue: null,
+          message: `CH ${ch.number} carries a network’s programs at these times, keeping the network’s break times.`,
+          body: h('div', { className: 'affiliate-setup' },
+            field('NETWORK', network),
+            h('div', { className: 'affiliate-hours' }, field('FROM', from), field('UNTIL', to)),
+            h('div', { className: 'affiliate-days' }, ...dayBoxes.map((x) => x.row)),
+            field('ADS IN ITS BREAKS', ads), field('STATION IDS', ids), field('LOGO', logo)),
+          actions: [{ label: 'CANCEL', value: null }, { label: 'CARRY IT', variant: 'primary', value: true }],
+        }).result;
+        if (!ok) return;
+        const days = dayBoxes.filter((x) => x.box.checked).map((x) => x.d);
+        if (!days.length) { await alertDialog('Pick at least one day.'); return; }
+        const value = (sel) => sel.value;
+        const net = S.config.channels.find((c) => c.number === parseChannelNumber(value(network)));
+        if (!net) return;
+        const block = carryBlock({ network: net.number, networkName: net.name, startHour: Number(value(from)), endHour: Number(value(to)), days, existing: ch.blocks });
+        // One undo step: the block and how it carries.
+        dispatch([
+          { type: 'block.create', channel: ch.number, block },
+          { type: 'owner.setSettings', channel: ch.number, block: block.id, values: { 'carry-ads': value(ads), 'carry-ids': value(ids), 'carry-logo': value(logo) } },
+        ], { label: `CH ${ch.number} carries CH ${net.number}` });
+        renderChannelList();
+        showScanStatus(`CH ${ch.number} NOW CARRIES CH ${net.number}`, 3000);
+      };
       const toolsBtn = Button({
         label: 'CHANNEL TOOLS ▾',
         className: 'setup-advanced-channel-action',
@@ -620,6 +664,7 @@ export function renderChannelList() {
               { label: 'Save as a template…', run: saveTemplate, disabled: !(ch.blocks || []).length && !(ch.files || []).length },
             ],
             [{ label: 'Copy settings from another channel…', run: copySettingsFrom }],
+            [{ label: 'Carry a network (affiliate setup)…', run: affiliateSetup }],
             [
               { label: 'Export this channel’s look…', run: exportLook },
               { label: 'Apply a look…', run: applyLookFromFile },

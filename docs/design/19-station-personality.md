@@ -161,6 +161,19 @@ own ads.
 **Tests:** a carried break re-picked from the local pool keeps its length and the network's next show
 starts on time; local station IDs run over carried programs.
 
+**Built (2026-12-09):** the three settings above (registry rows; `carry-ads` in BREAKS › Presets › Which ads,
+`carry-ids` in Station breaks, `carry-logo` in On Screen › Logo, each with channel and block overrides).
+`resolveBreakAt` hands a carried source's break to `carriedBreak` (`core/interstitials.js`): with the network's
+IDs chosen, this channel's own ID gives way to the network's at the same instant; with this channel's own ads,
+`localizeCarriedPod` refills each run of commercials in the pod with `fillToLength` from this channel's pool,
+seeded by the run's start, so every lookup inside the break agrees and the run ends where the network's did (a
+remainder the ads can't make is a generated promo of that length). The logo bug follows `logoOwnerAt`
+(`playback/broadcast-fx.js`), rechecked each time content starts. CHANNEL TOOLS › "Carry a network (affiliate
+setup)…" picks the network, hours (any range, past midnight too) and days, and whose ads, IDs and logo, and
+adds the carry block with those settings as one undo step (`carryBlock`, `library/channel-builder.js`). Not
+built: daypart presets in the dialog, the overnight carry from the dialog, and the network page's list of
+affiliates. Tests: `tests/affiliates.test.js`; live: `tests/ui/verify-affiliates.mjs`.
+
 ## 6. Channel identity bundles
 
 **What:** save a channel's whole look as one file, apply it to other channels, or copy it across a

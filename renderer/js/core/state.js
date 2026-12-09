@@ -124,6 +124,7 @@ export const S = {
   // burn-in is a physical side effect of real elapsed screen-on time, not
   // simulated broadcast time.
   logoBugBurnKey: null,
+  logoBugOwner: null, // the channel whose logo the bug shows (a carried network's, docs/design/19 §5)
   logoBugBurnStartMs: null,
   logoBugBurnTimer: null,
   pictureRect: null,

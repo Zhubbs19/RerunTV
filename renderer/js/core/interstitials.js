@@ -20,7 +20,7 @@ import { fadeSnapWindowMs, fadesOf, snapOffsetsToFades } from './fades.js';
 import { overrideValue, settingById, settingFor, settingSource } from './settings-registry.js';
 import { daypartAt, daypartsFor, nextDaypartChange } from './dayparts.js';
 import { bookBreak, poolHasTraffic } from './traffic.js';
-import { poolEntriesOfType } from './config-index.js';
+import { channelByNumber, poolEntriesOfType } from './config-index.js';
 import { adAirs, entryAirs } from './ad-weights.js';
 import { fillToLength, reachableLengths } from './ad-fill.js';
 
@@ -2352,6 +2352,72 @@ export function signOffSequence(ch, block, boundaryMs, which = 'signOff') {
   });
 }
 
+// ---------- Carried breaks: a network and its affiliates (docs/design/19 §5) ----------
+
+/**
+ * A break on a channel that is carrying another: with "ads come from this channel's own pool" the pod's
+ * commercial time is refilled from this channel's own ads to the same length (so the network's next show
+ * starts on time); with "station IDs are the carried channel's" this channel's own IDs give way to the
+ * network's.
+ * @param {object} ch The affiliate.
+ * @param {object} source Its source (carried: `simulcast` set).
+ * @param {?object} brk The break breakAtSource found.
+ * @param {number} atMs The instant.
+ * @returns {?object} The break to air.
+ */
+function carriedBreak(ch, source, brk, atMs) {
+  const block = source.block || null;
+  let out = brk;
+  if (airingSetting('carry-ids', ch, block, atMs) === 'carried') {
+    if (out && out.type === 'channelId') out = null;
+    if (!out) {
+      const other = channelByNumber(Number(source.simulcast));
+      const theirs = other ? breakAtSource(other, source, atMs) : null;
+      if (theirs && theirs.type === 'channelId') out = theirs;
+    }
+  }
+  if (out && out.segments && airingSetting('carry-ads', ch, block, atMs) === 'own') out = localizeCarriedPod(ch, block, out, atMs);
+  return out;
+}
+
+/**
+ * Refills a carried pod's commercial run from the affiliate's own pool to the second (core/ad-fill.js), seeded
+ * by the pod's start so every lookup inside it agrees. A remainder the ads can't make goes to a generated network
+ * promo. Bumpers and IDs in the pod stay as they are.
+ * @param {object} ch The affiliate.
+ * @param {?object} block Its carry block, or null (overnight).
+ * @param {object} brk The carried break (with its pod's `segments`).
+ * @param {number} atMs The instant.
+ * @returns {object} The break, from the refilled pod.
+ */
+function localizeCarriedPod(ch, block, brk, atMs) {
+  const isAd = (x) => x && (x.type === 'commercial' || x.type === 'fitPlaceholder');
+  const segs = brk.segments.slice().sort((a, b) => a.windowStart - b.windowStart);
+  const out = [];
+  let i = 0;
+  const pool = (S.config.interstitials && S.config.interstitials.pool) || [];
+  const own = poolFor(pool, 'commercial', ch, block, []);
+  while (i < segs.length) {
+    if (!isAd(segs[i])) { out.push(segs[i]); i += 1; continue; }
+    const from = segs[i].windowStart;
+    let to = segs[i].windowEnd;
+    let j = i + 1;
+    while (j < segs.length && isAd(segs[j]) && Math.abs(segs[j].windowStart - to) < 5) { to = segs[j].windowEnd; j += 1; }
+    const fill = fillToLength(own, to - from, { lengthOf: (e) => entryDurationS(e, 0) * 1000, seed: `local:${ch.number}:${Math.round(from)}`, toleranceMs: 500 });
+    let cursor = from;
+    fill.picks.forEach((e) => {
+      const ms = entryDurationS(e, 0) * 1000;
+      out.push({ type: 'commercial', entry: e, windowStart: cursor, windowEnd: cursor + ms, local: true });
+      cursor += ms;
+    });
+    if (to - cursor >= 500) out.push({ type: 'commercial', entry: generatedBumperEntry('promo', Math.round((to - cursor) / 100) / 10), windowStart: cursor, windowEnd: to, local: true });
+    else if (out.length && cursor < to) out[out.length - 1] = { ...out[out.length - 1], windowEnd: to };
+    i = j;
+  }
+  const seg = out.find((x) => atMs >= x.windowStart && atMs < x.windowEnd) || out[out.length - 1];
+  return { ...brk, type: seg.type, entry: seg.entry, windowStart: seg.windowStart, windowEnd: seg.windowEnd, segments: out, ...(seg.local ? { local: true } : {}) };
+}
+
 /**
  * Is a break showing on this channel at this exact instant? Checks
  * commercial (per its resolved timing mode), channelId, trivia, then upNext,
@@ -2368,7 +2434,10 @@ export function signOffSequence(ch, block, boundaryMs, which = 'signOff') {
  */
 export function resolveBreakAt(ch, atMs) {
   const source = resolveActiveSource(ch, atMs);
-  const brk = breakAtSource(ch, source, atMs);
+  let brk = breakAtSource(ch, source, atMs);
+  // Carrying another channel (an affiliate, docs/design/19 §5): its breaks keep the network's times, and may
+  // carry this channel's own ads, and its station IDs may be the network's.
+  if (source.simulcast != null) brk = carriedBreak(ch, source, brk, atMs);
   // On a planned source a break tied to the clock (a station ID, trivia, a
   // promo) still runs over the program, but it isn't credited back live
   // either (fit: true, breaks.js): with breaks in the schedule, any lag would
