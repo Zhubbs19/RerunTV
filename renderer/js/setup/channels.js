@@ -2,7 +2,8 @@
 // bulk-select actions), per-channel folder scanning, the channel EDIT
 // panel's tab bar (wiring together the panels built in setup-panels.js and
 // setup-schedule.js), and the box-wide config export/import/done buttons.
-import { buildChannelPackage } from '../library/channel-package.js';
+import { IDENTITY_GROUPS, applyIdentityBundle, buildChannelPackage, buildIdentityBundle, normalizeIdentityBundle } from '../library/channel-package.js';
+import { channelCallLetters } from '../guide/model.js';
 import { buildProgramFitChannelPanel } from './program-fit.js';
 import { buildCardRows, buildCreditsExtras, onlyChanged, onlyChangedFilter } from './break-cards.js';
 import { buildStationIdChannelPanel } from './station-ident.js';
@@ -542,6 +543,72 @@ export function renderChannelList() {
         commitOwnerFields(ch, ['blocks', 'broadcastHours', 'adsEnabled', 'logoBugProfiles'], { label: `Copy CH ${src.number} settings to CH ${ch.number}` });
         renderChannelList();
       };
+      // A channel's look as a bundle (docs/design/19 §6): export it, apply one from a file, or copy another
+      // channel's. Never media paths or call letters; applying asks for this channel's letters and shows what
+      // changes first, then commits one labelled patch.
+      const exportLook = async () => {
+        const boxes = IDENTITY_GROUPS.map((g) => {
+          const box = h('input', { attrs: { type: 'checkbox', id: `look-${ch.number}-${g.id}` } });
+          box.checked = true;
+          return { g, box, row: h('label', { className: 'import-tick' }, box, h('span', { text: ` ${g.label}` })) };
+        });
+        const go = await Dialog({
+          title: 'EXPORT THIS CHANNEL’S LOOK',
+          message: 'Its logo, station ID look, identity and break settings, to apply to another channel or box. Media and call letters are never included.',
+          kind: 'prompt',
+          body: h('div', { className: 'look-groups' }, ...boxes.map((b) => b.row)),
+          dismissValue: null,
+          actions: [{ label: 'CANCEL', value: null }, { label: 'EXPORT', variant: 'primary', value: true }],
+        }).result;
+        if (!go) return;
+        const groups = boxes.filter((b) => b.box.checked).map((b) => b.g.id);
+        if (!groups.length) return;
+        try {
+          const name = `look-ch-${ch.number}-${(ch.name || 'untitled').trim().replace(/\s+/g, '-').toLowerCase()}`;
+          const filePath = await window.api.exportConfig(buildIdentityBundle(ch, groups), name);
+          if (filePath) showScanStatus(`LOOK EXPORTED TO ${filePath}`, 3000);
+        } catch (e) { alertDialog(`Export failed: ${e.message}`, { variant: 'error' }); }
+      };
+      const applyLook = async (bundle, from) => {
+        const preview = applyIdentityBundle(deepClone(ch), bundle);
+        const suggested = channelCallLetters({ ...ch, callLetters: undefined }) || '';
+        const letters = await promptDialog({ title: 'CALL LETTERS', message: `A look never brings call letters. What are CH ${ch.number}’s?`, defaultValue: ch.callLetters || suggested });
+        if (letters === null) return;
+        const clean = String(letters).trim().toUpperCase().slice(0, 6);
+        const clash = clean && S.config.channels.find((other) => other !== ch && String(other.callLetters || '').toUpperCase() === clean);
+        const lines = [...preview, ...(clean !== (ch.callLetters || '') ? ['call letters'] : [])];
+        if (!lines.length) { await alertDialog(`CH ${ch.number} already has this look.`); return; }
+        const ok = await confirmDialog({
+          title: `APPLY ${String(from).toUpperCase()}`,
+          message: `Changes on CH ${ch.number}: ${lines.slice(0, 12).join(', ')}${lines.length > 12 ? ` and ${lines.length - 12} more` : ''}.${clash ? ` CH ${clash.number} already uses ${clean}.` : ''} Undo puts it back.`,
+          confirmText: 'APPLY',
+          danger: false,
+        });
+        if (!ok) return;
+        applyIdentityBundle(ch, bundle, { callLetters: clean || null });
+        commitConfigPatch(`CH ${ch.number}: apply ${from}`);
+        renderChannelList();
+      };
+      const applyLookFromFile = async () => {
+        let imported;
+        try { imported = await window.api.importConfig(); } catch (e) { alertDialog(`Import failed: ${e.message}`, { variant: 'error' }); return; }
+        if (!imported) return;
+        let bundle;
+        try { bundle = normalizeIdentityBundle(imported); } catch (e) { await alertDialog(e.message, { title: 'NOT A CHANNEL LOOK', variant: 'error' }); return; }
+        await applyLook(bundle, `the look “${bundle.name}”`);
+      };
+      const copyLookFrom = async () => {
+        const others = allChannelsForCopyFrom.filter((other) => other.number !== ch.number);
+        if (!others.length) { await alertDialog('There’s no other channel to copy a look from yet.'); return; }
+        const picker = Select({ label: 'Channel', className: 'block-hour-select', options: others.map((other) => ({ value: String(other.number), label: `CH ${other.number} — ${other.name || 'UNNAMED'}` })) });
+        const chosen = await Dialog({
+          title: 'COPY THE LOOK FROM…', message: `Its logo, station ID look, identity, break settings and order, onto CH ${ch.number}.`, kind: 'prompt', body: picker, dismissValue: null,
+          actions: [{ label: 'CANCEL', value: null }, { label: 'NEXT', variant: 'primary', value: true }],
+        }).result;
+        if (!chosen) return;
+        const src = S.config.channels.find((c) => c.number === parseChannelNumber(picker.value));
+        if (src) await applyLook(normalizeIdentityBundle(buildIdentityBundle(src)), `CH ${src.number}’s look`);
+      };
       const toolsBtn = Button({
         label: 'CHANNEL TOOLS ▾',
         className: 'setup-advanced-channel-action',
@@ -556,6 +623,11 @@ export function renderChannelList() {
               { label: 'Save as a template…', run: saveTemplate, disabled: !(ch.blocks || []).length && !(ch.files || []).length },
             ],
             [{ label: 'Copy settings from another channel…', run: copySettingsFrom }],
+            [
+              { label: 'Export this channel’s look…', run: exportLook },
+              { label: 'Apply a look…', run: applyLookFromFile },
+              { label: 'Copy the look from another channel…', run: copyLookFrom },
+            ],
           ],
         }).open({ anchor: toolsBtn, align: 'end', openerEl: toolsBtn }),
       });

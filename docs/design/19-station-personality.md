@@ -184,6 +184,15 @@ then commits one labelled patch. Media paths are never included.
 **Tests:** export then apply to a blank channel reproduces every included field; unchecked groups are left
 alone; a package with paths in it is rejected (`normalizeChannelPackage`).
 
+**Built (2026-12-09, doc 20 phase 11)** in `library/channel-package.js`: `buildIdentityBundle(ch, groups)`
+(`kind: 'reruntv-identity'`, groups in `IDENTITY_GROUPS`), `normalizeIdentityBundle` (refuses a path anywhere, an
+unknown field, or a setting with no channel override) and `applyIdentityBundle(ch, bundle, { callLetters })`, which
+makes the channel's own settings in each carried group exactly the bundle's and says what changed. A field holding
+a media path (a custom icon file) is left out when the bundle is built. CHANNEL TOOLS has Export this channel's
+look… (a checkbox per group), Apply a look… and Copy the look from another channel…; applying asks for this
+channel's call letters (prefilled, warning when another channel has them), lists what changes, and commits one
+labelled patch. Not built: COPY LOOK FROM on the multi-select bar, and a schedule diff in the preview.
+
 ## 7. A simpler TV menu for overrides
 
 **What:** from the couch, see which channels differ from the box and put one back to the box defaults.
