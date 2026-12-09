@@ -144,6 +144,9 @@ A pack may also name a **layout**: `ui: 'cable-guide'` plus `guideLayout: 'hd' |
 switches `html[data-ui]` to the cable-guide layout (doc 13), whose structural CSS is core's
 (`renderer/css/cable-guide.css`), never the pack's. Those packs set the `--cg-*` tokens on top of
 the semantic set below.
+A pack may name its set's **screen shape**, `screenShape: '4:3' | '16:9'`. On Auto screen shape
+(Picture & Sound › Screen) the whole box keeps that shape while you change channels, the way an SD or
+HD box puts out one format whatever the show (display/mode.js `themeScreenShape`).
 
 ### 4.2 Semantic tokens (new, required)
 `--surface-0..3`, `--text`, `--text-muted`, `--accent`, `--accent-text`, `--selected-bg`,

@@ -119,7 +119,7 @@ const { registerDialogIpc } = require('./ui/dialogs');
 const { registerPickerIpc, showOpenDialog, showSaveDialog } = require('./ui/pickers');
 const { createBrowseService } = require('./ui/browse');
 const { registerFfmpegInstallIpc } = require('./media/ffmpeg-install');
-const { applyWindowUiScale, normalizeUiScalePreference } = require('./ui/scale');
+const { applyWindowUiScale, normalizeUiScaleMultiplier, normalizeUiScalePreference } = require('./ui/scale');
 const { registerStartupServerIpc } = require('./lan/startup-server');
 const { registerHistoryIpc, viewingHistory } = require('./diagnostics/history');
 const { createShutdownController, registerShutdownIpc } = require('./system/shutdown');
@@ -185,6 +185,8 @@ function createWindow(overrides = {}) {
     ? overrides.hideTitleBar
     : !!((bootConfig.display || {}).hideTitleBar);
   let uiScalePreference = normalizeUiScalePreference((bootConfig.display || {}).uiScale);
+  // Extra zoom while setup is open in TV mode (the renderer sends it; 1 otherwise).
+  let uiScaleMultiplier = 1;
 
   const mainWindow = new BrowserWindow({
     width: bounds.width,
@@ -226,7 +228,7 @@ function createWindow(overrides = {}) {
   // uses, so usage-mode.js has one place to read it from.
   mainWindow.loadURL(`app://bundle/renderer/index.html${LAUNCH_MODE ? `?mode=${LAUNCH_MODE}` : ''}`);
   mainWindow.webContents.on('did-finish-load', () => {
-    applyWindowUiScale(mainWindow, uiScalePreference);
+    applyWindowUiScale(mainWindow, uiScalePreference, uiScaleMultiplier);
     // Fullscreen restored above happened before the page could hear about it.
     sendFullscreenState();
     // Setup › "Keep it open at launch" (docs/design/16): once per run, after the TV is up.
@@ -258,7 +260,7 @@ function createWindow(overrides = {}) {
   mainWindow.on('resize', () => {
     if (uiScalePreference !== 'auto') return;
     clearTimeout(uiScaleTimer);
-    uiScaleTimer = setTimeout(() => applyWindowUiScale(mainWindow, uiScalePreference), 100);
+    uiScaleTimer = setTimeout(() => applyWindowUiScale(mainWindow, uiScalePreference, uiScaleMultiplier), 100);
   });
 
   // Covers every way fullscreen can be entered/left — the F-key toggle
@@ -277,9 +279,12 @@ function createWindow(overrides = {}) {
   // restart. Kept on the BrowserWindow so automatic mode can also reapply
   // after later resize/fullscreen changes without rereading a debounced
   // config file that may not have been flushed yet.
-  mainWindow.__setUiScalePreference = (preference) => {
+  // The multiplier is setup's TV-mode size while setup is open in TV mode; a
+  // call without one keeps the current multiplier.
+  mainWindow.__setUiScalePreference = (preference, multiplier) => {
     uiScalePreference = normalizeUiScalePreference(preference);
-    return applyWindowUiScale(mainWindow, uiScalePreference);
+    if (multiplier !== undefined) uiScaleMultiplier = normalizeUiScaleMultiplier(multiplier);
+    return applyWindowUiScale(mainWindow, uiScalePreference, uiScaleMultiplier);
   };
 }
 
@@ -905,11 +910,11 @@ const pcShutdown = createShutdownController({
 });
 registerShutdownIpc(ipcMain, pcShutdown);
 
-ipcMain.handle('window:setUiScale', async (event, preference) => {
+ipcMain.handle('window:setUiScale', async (event, preference, multiplier) => {
   if (fromDeskWindow(event)) return 1;
   const mainWindow = getMainWindow();
   if (!mainWindow || mainWindow.isDestroyed() || typeof mainWindow.__setUiScalePreference !== 'function') return 1;
-  return mainWindow.__setUiScalePreference(preference);
+  return mainWindow.__setUiScalePreference(preference, multiplier);
 });
 
 // PICTURE & SOUND's "Show on screen" (screen-placement.js). The choice lives

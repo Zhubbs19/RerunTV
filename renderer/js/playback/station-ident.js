@@ -21,6 +21,7 @@ import { formatClock, getDisplayTitle } from '../core/util.js';
 import { playConfiguredSound, playNoiseBurst, playTone } from '../core/audio.js';
 import { computeLivePosition, getChannelSchedule, resolveActiveSource } from '../core/schedule.js';
 import { savedOverlayLayout } from '../display/mode.js';
+import { readableInk } from '../display/contrast.js';
 import { nextBookedAiring, promoWhen } from '../core/grid.js';
 import { channelByNumber } from '../core/config-index.js';
 import { applyVolume } from './power.js';
@@ -177,6 +178,8 @@ export function drawStationIdent(host, ident, ch, { durationMs, elapsedMs = 0, a
   const vars = {
     '--si-main': colors.main,
     '--si-accent': colors.accent,
+    // The number chip's ink: dark on a light accent, white on a dark one.
+    '--si-accent-ink': readableInk(colors.accent),
     '--si-text': ident.textColor,
     '--si-dur': `${Math.max(1000, durationMs)}ms`,
     '--si-exit': `${ident.exit === 'cut' ? 40 : Math.round((ident.exit === 'tvoff' ? 650 : EXIT_MS) * speed)}ms`,

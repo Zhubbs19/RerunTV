@@ -297,6 +297,15 @@ export function openLearnMode() {
       <div class="remote-learn-status"></div>
       <button type="button" class="remote-learn-reset">RESET ALL BUTTONS</button>
     </div>`;
+  // Back (Escape on a keyboard) closes, as the help line says. TV mode routes
+  // it through the modal stack already; on a desktop the key reaches only this
+  // panel. Not while a capture is waiting: that press is the one being learned.
+  learnOverlay.addEventListener('keydown', (e) => {
+    if (cancelCapture || (e.key !== 'Escape' && e.key !== 'Backspace')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    closeLearnMode();
+  });
   learnOverlay.querySelector('.remote-learn-reset').addEventListener('click', () => {
     remoteProfile().resetOverrides();
     renderLearn();

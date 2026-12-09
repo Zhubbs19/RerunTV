@@ -8,8 +8,9 @@ import { checkThemesWhenIdle } from './theme-check.js';
 import { S } from '../core/state.js';
 import { player } from '../core/dom.js';
 import { getChannel } from '../core/channels.js';
-import { effectiveThemeId } from './identity.js';
+import { effectiveThemeId, profileThemeOverride as profileOverrideFor } from './identity.js';
 import { setUiMode } from '../cable-guide/mode.js';
+import { applyDisplayMode } from './mode.js';
 import { CABLE_GUIDE_UI, paintedThemeId, uiModeForPack } from '../cable-guide/model.js';
 import { companionThemeReport } from './companion-theme.js';
 
@@ -50,6 +51,15 @@ function reportCompanionTheme(boxThemeId, themeId, uiMode) {
 }
 
 /**
+ * The theme the active household profile puts in place of the box theme, if any
+ * (identity.js profileThemeOverride, for the live config and profile).
+ * @returns {?{profile: object, themeId: string}} The profile and its theme, or null for the box theme.
+ */
+export function profileThemeOverride() {
+  return profileOverrideFor(S.config, S.personalProfile);
+}
+
+/**
  * Applies the effective theme to the document.
  * Picks the box or channel theme (or the personal profile's), sets the UI layout, `data-theme`,
  * the guide layout, font overrides, and refreshes theme audio, CRT bias and the bezel.
@@ -57,7 +67,7 @@ function reportCompanionTheme(boxThemeId, themeId, uiMode) {
  * @param {boolean} [opts.boxOnly=false] Use the box theme even if the tuned channel has its own.
  */
 export function applyTheme({ boxOnly = false } = {}) {
-  const personalTheme = S.personalProfile?.state?.theme;
+  const personalTheme = profileThemeOverride()?.themeId;
   const themeConfig = personalTheme ? { ...S.config, theme: personalTheme } : S.config;
   const boxThemeId = effectiveThemeId(themeConfig, S.currentNumber, true);
   const uiMode = uiModeForPack(getThemePack(boxThemeId));
@@ -103,9 +113,10 @@ export function applyTheme({ boxOnly = false } = {}) {
   // applyCrtState() resolves the effective box/channel theme itself, so this
   // fires on every theme switch, not only when a slider moves.
   applyCrtState();
-  // Deliberately does NOT touch AUTO resolution/aspect (display-mode.js) —
-  // a theme switch should only change the FRAME around whatever the video
-  // already is, never the video's own simulated resolution/pixelation.
+  // On Auto screen shape a pack can name its set's shape (registerThemePack
+  // `screenShape`, display/mode.js), so the frame is re-fitted. The simulated
+  // resolution doesn't depend on the theme and comes out the same.
+  applyDisplayMode();
   if (player.videoWidth && player.videoHeight) {
     applyTvBezel(player.videoWidth, player.videoHeight, getChannel(S.currentNumber));
   }

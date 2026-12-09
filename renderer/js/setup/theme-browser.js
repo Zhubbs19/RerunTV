@@ -1,6 +1,7 @@
 // Theme picker pieces: theme group ordering, the inline theme font settings,
 // guide genre colours and the theme browser overlay. Split out of settings.js.
-import { applyTheme } from '../display/themes.js';
+import { applyTheme, profileThemeOverride } from '../display/themes.js';
+import { onPersonalStateChange, personalCommand } from '../personal/state.js';
 import { S, dispatch } from '../core/state.js';
 import { getThemePack, themePackEntries } from '../plugin/host.js';
 import { themeCheckBadge, themeCheckResult } from '../display/theme-check.js';
@@ -207,7 +208,32 @@ export function renderThemeBrowser() {
     themeBrowserGroups.appendChild(section);
   });
   themeBrowserEmpty.classList.toggle('hidden', groups.length > 0);
+  renderProfileThemeOverride(entries);
 }
+
+/**
+ * Says so under the theme row when the active household profile paints its own theme instead of
+ * this one (display/themes.js profileThemeOverride), with a button that hands it back to the box.
+ * Without it, picking a theme here would seem to do nothing.
+ * @param {Array<object>} [entries=themePackEntries()] The installed theme packs, for the label.
+ */
+function renderProfileThemeOverride(entries = themePackEntries()) {
+  const box = document.getElementById('theme-profile-override');
+  const text = document.getElementById('theme-profile-override-text');
+  if (!box || !text) return;
+  const override = profileThemeOverride();
+  box.classList.toggle('hidden', !override);
+  if (!override) return;
+  const pack = entries.find((entry) => entry.id === override.themeId);
+  text.textContent = `The ${override.profile.name} profile is watching with its own theme, ${pack ? pack.label : override.themeId}.`;
+}
+// A profile switch, or a profile theme set elsewhere (Household, another device), changes it.
+onPersonalStateChange(() => renderProfileThemeOverride());
+document.getElementById('theme-profile-override-clear')?.addEventListener('click', async () => {
+  await personalCommand({ type: 'state.set', key: 'theme', value: null });
+  applyTheme();
+  renderThemeBrowser();
+});
 document.getElementById('guide-genre-colors-enabled')?.addEventListener('change', (event) => {
   updateGuideGenreTheme((entry) => { entry.enabled = event.target.checked; });
 });

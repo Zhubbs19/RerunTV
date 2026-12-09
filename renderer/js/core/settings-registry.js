@@ -2217,9 +2217,9 @@ export const SETTINGS = [
     id: 'display-aspect',
     path: ['displayMode', 'aspect'],
     label: 'Screen shape',
-    help: 'The shape of the whole simulated box. A channel can choose its own.',
+    help: 'The shape of the whole simulated box. Auto keeps the theme’s TV shape on every channel. A channel can choose its own.',
     type: 'choice',
-    choices: [['16:9', '16:9 (Widescreen)'], ['4:3', '4:3 (Classic)'], ['auto', 'Auto (By Channel / File / Era)']],
+    choices: [['16:9', '16:9 (Widescreen)'], ['4:3', '4:3 (Classic)'], ['auto', 'Auto (By Theme)']],
     default: 'auto',
     home: 'display/screen',
     level: 'advanced',
@@ -2425,7 +2425,7 @@ export const SETTINGS = [
     id: 'cable-guide-scale',
     path: ['display', 'cableGuideScale'],
     label: 'Guide and menu size',
-    help: 'How big the cable-guide screens draw: the guide, menus, program info and search. 100% is the usual size for this screen.',
+    help: 'How big the cable-guide screens draw: the guide, menus, program info and search. 100% is the usual size for this screen. A size too big for the screen is drawn at the largest that fits.',
     type: 'number',
     range: { min: 50, max: 200, step: 5, unit: '%' },
     default: 100,
@@ -2892,6 +2892,24 @@ export const SETTINGS = [
     home: 'audio/device',
     level: 'advanced',
     synonyms: 'zoom scale text size',
+  },
+  // Setup is reachable from a remote in TV mode (docs/design/15), and its
+  // desk-sized type can't be read across a room: while it is open in TV mode
+  // the window zoom is this much bigger (app.js applyInterfaceScale).
+  {
+    id: 'setup-tv-scale',
+    path: ['display', 'setupTvScale'],
+    label: 'Setup size in TV mode',
+    help: 'How much bigger setup draws in TV mode, so it reads from the couch. On top of the interface size, as far as the screen allows.',
+    type: 'choice',
+    choices: [['100', '100%'], ['125', '125%'], ['150', '150%'], ['175', '175%'], ['200', '200%']],
+    default: '150',
+    fill: true,
+    home: 'audio/device',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'setup size tv mode couch remote read bigger text zoom scale',
+    tv: { section: 'controls', label: 'SETUP SIZE' },
   },
   // The RerunTV file picker (docs/design/15 §5, main/ui/pickers.js): which
   // picker opens for a folder or file, and how it behaves.

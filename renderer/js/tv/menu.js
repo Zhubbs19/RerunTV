@@ -290,7 +290,9 @@ function openImport() {
 function tvRootItems() {
   return [
     ...guideActions(),
-    { label: 'GUIDE', help: 'See what\'s on now and later on every channel.', guide: true, run: () => openGuideGrid() },
+    // The Main Menu's Guide is the full listings page, whatever GUIDE opens as
+    // for the G key and the Quick Menu (On Screen › Guide).
+    { label: 'GUIDE', help: 'See what\'s on now and later on every channel.', guide: true, run: () => openGuideGrid({ full: true }) },
     // Cable-guide pages of their own, as on the boxes the layout copies.
     ...(cableGuide() ? [
       { label: 'LISTINGS BY CHANNEL', help: 'One channel\'s day, a show at a time.', run: () => openByChannelPage() },

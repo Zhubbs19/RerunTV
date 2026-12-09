@@ -1004,6 +1004,12 @@ window.RCBPlugins.registerThemePack('wood-console-70s', {
                   // animation-duration to run longer than the shared
                   // default — otherwise the class removal would cut your
                   // animation short.
+  screenShape: '4:3',          // optional — '4:3' or '16:9': the shape of the TV
+                               // set this theme's box drives. While the box's
+                               // Screen shape is Auto, the whole screen (guide and
+                               // menus too) keeps this shape on every channel
+                               // instead of following each file. A channel's own
+                               // Screen shape still wins. Omit to follow the file.
   guidePreviewDefault: false,  // optional — default the full-page guide's
                                // live-picture preview box off for this theme
                                // (e.g. a pre-PIP era); the user's own DISPLAY

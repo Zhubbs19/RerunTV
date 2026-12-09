@@ -13,6 +13,9 @@ window.RCBPlugins.registerThemePack('cable-guide-classic-05', {
   preview: { background: '#001b84', accent: '#eaef8b', secondary: '#92b8dd' },
   ui: 'cable-guide',
   guideLayout: 'classic',
+  // An SD box: it puts out 4:3 whatever the show, so a widescreen show is
+  // letterboxed inside it (Auto screen shape, display/mode.js).
+  screenShape: '4:3',
   // A mid-2000s digital box on a tube set.
   crtBias: { scanlines: 0.7, vignette: 0.8, grain: 0.55, flicker: 0.4, curvatureFloor: 4 },
   staticStyle: 'quiet',

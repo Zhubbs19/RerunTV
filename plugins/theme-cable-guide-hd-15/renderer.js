@@ -12,6 +12,9 @@ window.RCBPlugins.registerThemePack('cable-guide-hd-15', {
   preview: { background: '#010101', accent: '#207baa', secondary: '#3a9ad6' },
   ui: 'cable-guide',
   guideLayout: 'hd',
+  // An HD box: it puts out 16:9 whatever the show, so a 4:3 show is
+  // pillarboxed inside it (Auto screen shape, display/mode.js).
+  screenShape: '16:9',
   // An HD flat panel: next to no CRT character.
   crtBias: { scanlines: 0.2, vignette: 0.3, grain: 0.15, flicker: 0.1, curvatureFloor: 0 },
   staticStyle: 'acquire',

@@ -570,6 +570,9 @@ html[data-ui="cable-guide"] .cg-flip-top .cg-chan-logo { align-self: center; hei
    its corner the bug rides along on it (broadcast-fx.js
    fitLogoBugToPictureBox); the Mini Guide still hides it. */
 html[data-ui="cable-guide"]:has(#guide-overlay:not(.hidden)) .logo-bug { visibility: hidden; }
+/* The hint bar sits in the same strip at the bottom and would read through
+   the Flip Bar's translucent panel. */
+html[data-ui="cable-guide"]:has(#guide-overlay:not(.hidden)) .hint-bar { visibility: hidden; }
 html[data-ui="cable-guide"][data-picture-box="on"] .crt.guide-active .logo-bug { display: flex; }
 html[data-ui="cable-guide"] .guide-grid .grc-text {
   flex: 1 1 auto;
@@ -1069,7 +1072,9 @@ html[data-ui="cable-guide"] .tm-scrub-lane { height: 1.1em; margin-top: .2em; }
 html[data-ui="cable-guide"] .tm-scrub-live-label {
   padding: 0 .35em;
   border-radius: var(--cg-btn-radius);
-  background: var(--cg-rec);
+  /* The record red taken darker: small white text on the plain red was
+     3.4-3.9:1. */
+  background: color-mix(in srgb, var(--cg-rec) 72%, #000);
   font-size: .75em;
   font-weight: var(--cg-weight-strong);
   line-height: 1.4;
@@ -1585,11 +1590,15 @@ html[data-ui="cable-guide"] .cg-header.cg-program .cg-where { color: var(--cg-hi
 html[data-ui="cable-guide"] .cg-header.cg-program .cg-name { color: var(--cg-text); }
 html[data-ui="cable-guide"][data-guide-layout="hd"] .cg-header.cg-program .cg-name { color: var(--cg-text-dim); }
 html[data-ui="cable-guide"] .cg-header.cg-program .cg-name .cg-badge { float: right; margin-top: .2em; }
+/* Between the header and the line above the Back tile; details-page.js sets
+   the line clamp to the whole lines that fit (top and bottom are in the
+   description's own 1.12em). */
 html[data-ui="cable-guide"] .cg-details-desc {
   position: absolute;
   left: 2.6em;
   right: 2.6em;
   top: 14.2em;
+  bottom: 8em;
   font-size: 1.12em;
   line-height: 1.4;
   display: -webkit-box;
@@ -1917,6 +1926,11 @@ html[data-ui="cable-guide"] #setup-screen .setup-view-label { color: var(--cg-te
 html[data-ui="cable-guide"] #setup-screen .setup-view-help { display: none; }
 @media (min-width: 1101px) {
   html[data-ui="cable-guide"] #setup-screen .setup-tab-btn::before { display: none; }
+}
+/* The icon rail hides each name with a transparent fill (setup.css); the
+   skin's text shadow (Classic) would still draw it behind the icon. */
+@media (max-width: 1100px) {
+  html[data-ui="cable-guide"][data-theme] #setup-screen .setup-tab-btn { text-shadow: none; }
 }
 
 /* Every button on the screen: a flat bar; hover, focus and the current

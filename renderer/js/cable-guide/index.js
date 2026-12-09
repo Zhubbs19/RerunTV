@@ -3,12 +3,13 @@
 // installCableGuide() once at boot.
 import { registerCoreHook } from '../plugin/host.js';
 import { S, onHistoryChange } from '../core/state.js';
-import { CABLE_GUIDE_UI, LEGACY_UI } from './model.js';
+import { CABLE_GUIDE_UI, LEGACY_UI, effectiveGridScale } from './model.js';
 import { currentUiMode } from './mode.js';
 import { wholeRows } from './page.js';
 import { syncListingsPicture } from './listings.js';
 import { hidePictureBox, pictureBox, showPictureBox } from './picture-box.js';
 import { installSetupShell } from './setup-shell.js';
+import { resolveEffectiveDisplayMode } from '../display/mode.js';
 
 export { createGuideHeader } from './header.js';
 export { hidePictureBox, pictureBox, showPictureBox } from './picture-box.js';
@@ -29,12 +30,15 @@ function resyncPicture() {
 }
 
 /**
- * Reads the cable-guide size setting (display.cableGuideScale, percent) into --grid-scale, re-fitting the picture when it changed.
+ * Reads the cable-guide size setting into --grid-scale (capped by effectiveGridScale for this
+ * usage mode's grid and the box's screen shape), re-fitting the picture when it changed.
  */
 export function applyGridScale() {
   const pct = Number(S.config && S.config.display && S.config.display.cableGuideScale);
-  const scale = Number.isFinite(pct) && pct > 0 ? Math.min(200, Math.max(50, pct)) / 100 : 1;
   const root = document.documentElement;
+  const base = parseFloat(getComputedStyle(root).getPropertyValue('--grid-base'));
+  const aspect = resolveEffectiveDisplayMode().aspect === '4:3' ? 4 / 3 : 16 / 9;
+  const scale = effectiveGridScale(pct, base, aspect);
   if (parseFloat(root.style.getPropertyValue('--grid-scale') || '1') === scale) return;
   if (scale === 1) root.style.removeProperty('--grid-scale');
   else root.style.setProperty('--grid-scale', String(scale));
@@ -53,9 +57,13 @@ export function installCableGuide() {
   // Switching TV / desktop mode changes the grid (--grid-units) without
   // resizing the screen, so the pages' resize watches never fire: put the
   // picture back where the header now leaves room for it.
-  window.addEventListener('usage-mode-change', resyncPicture);
-  // The On Screen size setting rescales the same grid.
+  window.addEventListener('usage-mode-change', () => { applyGridScale(); resyncPicture(); });
+  // The On Screen size setting rescales the same grid. Its cap depends on the
+  // base grid, which follows the layout (a theme switch) and the usage mode.
   applyGridScale();
+  registerCoreHook('ui-mode-change', applyGridScale);
+  // The cap depends on the screen shape too (4:3 leaves more room below the header).
+  window.addEventListener('reruntv:display-mode', applyGridScale);
   onHistoryChange(applyGridScale);
   // The full guide shows whole channel rows above its hint line; the Mini
   // Guide already sizes itself to three.

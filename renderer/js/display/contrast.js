@@ -300,3 +300,18 @@ export function worstContrast(fg, backgrounds) {
 export function toHex({ r, g, b }) {
   return `#${[r, g, b].map((v) => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('')}`;
 }
+
+/**
+ * The near-black or white ink that reads better on a colour, for text drawn on a colour someone
+ * picked (a channel's accent, a station ID's number chip).
+ * @param {*} background A CSS colour string.
+ * @param {string} [dark='#111111'] The dark ink.
+ * @param {string} [light='#ffffff'] The light ink.
+ * @returns {string} `dark` or `light`; `dark` when the colour can't be read.
+ */
+export function readableInk(background, dark = '#111111', light = '#ffffff') {
+  const bg = parseColor(background);
+  if (!bg) return dark;
+  const opaque = { r: bg.r, g: bg.g, b: bg.b };
+  return contrastRatio(parseColor(dark), opaque) >= contrastRatio(parseColor(light), opaque) ? dark : light;
+}

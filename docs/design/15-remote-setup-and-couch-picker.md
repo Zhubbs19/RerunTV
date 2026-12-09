@@ -18,6 +18,10 @@ Status: steps 1–4 built (2026-12-01); steps 5–7 not yet.
   from the couch; §5.3's layout below is superseded by the one-column couch picker.
 - The remote's DIALOG table gained MENU (`dialog-menu` event) and CH ▲▼ (Page Up/Down to the dialog).
 - Verified live on a 4K TV at 300 % with the phone, a controller and IR receiver keys: setup 37/37, picker 21/21.
+- **Setup size in TV mode** (2026-12-09, System › This Device, TV menu SETUP SIZE, default 150 %): while setup
+  is open in TV mode the window zoom is the Interface size times this (`app.js` `applyInterfaceScale`,
+  `main/ui/scale.js` `zoomWithMultiplier`), so its desk-sized type reads from the couch. It never makes the page
+  narrower than 1100 px (where setup folds its sidebar) or zooms past 3x; leaving setup puts the zoom back.
 
 The TV-mode audit of 2026-11-29 (`docs/audits/tv-mode-audit-2026-11-29.md`, run on a 4K TV driven by a
 PC over HDMI and controlled from the companion app) found that watching, the guide and the TV menu work

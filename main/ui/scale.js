@@ -52,16 +52,54 @@ function normalizeUiScalePreference(preference) {
     : 'auto';
 }
 
+// The largest page zoom ever applied, whatever the preference and multiplier:
+// a 4K TV on Auto (2x) with setup's TV-mode size (1.5x) stays at 3x, which is
+// still a 1280-pixel-wide page.
+const MAX_ZOOM_FACTOR = 3;
+
 /**
- * Sets a window's page zoom to match the scale preference.
+ * Coerces an extra zoom multiplier (setup's TV-mode size, docs/design/15) to 1-2.
+ * @param {*} multiplier The requested multiplier.
+ * @returns {number} The multiplier, 1 when missing or out of range.
+ */
+function normalizeUiScaleMultiplier(multiplier) {
+  const value = Number(multiplier);
+  return Number.isFinite(value) && value >= 1 && value <= 2 ? value : 1;
+}
+
+// The narrowest page setup keeps when the multiplier enlarges it: setup.css
+// folds the sidebar to an icon rail below 1100 px, so a remote user on a
+// small canvas (a 4K TV at 300 % Windows scaling is 1280 wide) still gets
+// the full setup, only as big as that allows.
+const MIN_SETUP_PAGE_WIDTH = 1100;
+
+/**
+ * The zoom with an extra multiplier on top of the base scale: never more than leaves the page
+ * MIN_SETUP_PAGE_WIDTH wide (but never less than the base), and never more than MAX_ZOOM_FACTOR.
+ * @param {number} base The interface scale.
+ * @param {number} multiplier The extra multiplier, 1-2.
+ * @param {number} width The window's content width in device-independent pixels.
+ * @returns {number} The zoom factor.
+ */
+function zoomWithMultiplier(base, multiplier, width) {
+  if (multiplier <= 1) return Math.min(MAX_ZOOM_FACTOR, base);
+  const widest = width > 0 ? width / MIN_SETUP_PAGE_WIDTH : base * multiplier;
+  return Math.min(MAX_ZOOM_FACTOR, Math.max(base, Math.min(base * multiplier, widest)));
+}
+
+/**
+ * Sets a window's page zoom to match the scale preference, times an extra multiplier.
  * @param {?BrowserWindow} window The window.
  * @param {string} [preference='auto'] The scale preference.
+ * @param {number} [multiplier=1] Extra zoom on top of it, 1-2 (setup's TV-mode size while it is open).
  * @returns {number} The zoom factor applied (1 for a missing window).
  */
-function applyWindowUiScale(window, preference = 'auto') {
+function applyWindowUiScale(window, preference = 'auto', multiplier = 1) {
   if (!window || window.isDestroyed()) return 1;
   const normalized = normalizeUiScalePreference(preference);
-  const factor = resolveUiScale(normalized, window.getContentBounds());
+  const bounds = window.getContentBounds();
+  const base = resolveUiScale(normalized, bounds);
+  const factor = zoomWithMultiplier(base, normalizeUiScaleMultiplier(multiplier), bounds.width);
   if (window.webContents.getZoomFactor() !== factor) window.webContents.setZoomFactor(factor);
   return factor;
 }
@@ -70,6 +108,8 @@ module.exports = {
   UI_SCALE_FACTORS,
   applyWindowUiScale,
   autoUiScaleForBounds,
+  normalizeUiScaleMultiplier,
   normalizeUiScalePreference,
   resolveUiScale,
+  zoomWithMultiplier,
 };

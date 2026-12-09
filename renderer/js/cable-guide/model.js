@@ -475,3 +475,28 @@ export function groupResultsByTitle(results) {
   }
   return Array.from(groups.values());
 }
+
+// The narrowest grid a page can be laid out on: the header's logo, two text
+// lines, clock and corner picture need this many grid units across. A bigger
+// size setting than that is drawn at this size instead of overlapping.
+export const MIN_GRID_UNITS = 48;
+// The shortest page, in grid units, that still leaves the program info page
+// three lines of description under its header (and its Back tile below).
+export const MIN_GRID_HEIGHT = 29.6;
+
+/**
+ * The size factor actually drawn: the cable-guide size setting (display.cableGuideScale, percent),
+ * capped so the grid never gets narrower than MIN_GRID_UNITS, nor (on a wide screen) shorter than
+ * MIN_GRID_HEIGHT, for this usage mode's base grid.
+ * @param {number} pct The setting, in percent.
+ * @param {number} base The usage mode's base grid (`--grid-base`: 60 in TV mode, 84 on a desktop).
+ * @param {number} [aspect=16 / 9] The screen's width over its height.
+ * @returns {number} The factor, 1 for 100 %.
+ */
+export function effectiveGridScale(pct, base, aspect = 16 / 9) {
+  const wanted = Number.isFinite(pct) && pct > 0 ? Math.min(200, Math.max(50, pct)) / 100 : 1;
+  if (!(base > 0)) return wanted;
+  const ratio = aspect > 0 ? aspect : 16 / 9;
+  const minUnits = Math.max(MIN_GRID_UNITS, MIN_GRID_HEIGHT * ratio);
+  return Math.min(wanted, Math.max(1, base / minUnits));
+}

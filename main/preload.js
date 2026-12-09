@@ -137,7 +137,7 @@ contextBridge.exposeInMainWorld('api', {
   setAspectLock: (aspect) => ipcRenderer.invoke('window:setAspectLock', { aspect }),
   // Enlarges the complete interface through Chromium's page zoom so core,
   // plugin UI, themes, dialogs, and the program guide remain in lockstep.
-  setUiScale: (preference) => ipcRenderer.invoke('window:setUiScale', preference),
+  setUiScale: (preference, multiplier) => ipcRenderer.invoke('window:setUiScale', preference, multiplier),
   // PICTURE & SOUND's "Show on screen": the connected screens, and which one
   // the window should live on ({ id, label }, or null for the last one used).
   listScreens: () => ipcRenderer.invoke('window:listScreens'),

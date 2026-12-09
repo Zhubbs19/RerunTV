@@ -154,7 +154,10 @@ test('companion remote exposes explicit setup exit and interface scale choices',
   assert.match(remoteJs, /action: 'watch-tv'/);
   assert.match(pluginMain, /body\?\.action === 'watch-tv'/);
   assert.match(appJs, /cmd\?\.action === 'watch-tv'/);
-  assert.match(appJs, /setUiScale\?\./);
+  // A companion edit to the interface size reaches the window through
+  // applyInterfaceScale (which adds setup's TV-mode size while setup is open).
+  assert.match(appJs, /changedSections\.has\('display'\)\) applyInterfaceScale\(\)/);
+  assert.match(appJs, /window\.api\.setUiScale\(preference, multiplier\)/);
 });
 
 test('packaged installs include launchers that target the installed executable', () => {

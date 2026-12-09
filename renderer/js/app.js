@@ -1,5 +1,5 @@
 import { HOST_ONLY_SECTIONS, coerceSettingValue, remoteEditable, settingAtPath } from './core/settings-registry.js';
-import { S, setConfigNormalizer, viewNow, saveConfigNow, resetUndoBaseline, bumpConfigGeneration, POWER_ON_ANIM_MS, commitConfigPatch, commitInPlace, dispatch, canPlay } from './core/state.js';
+import { S, setConfigNormalizer, viewNow, saveConfigNow, resetUndoBaseline, bumpConfigGeneration, POWER_ON_ANIM_MS, commitConfigPatch, commitInPlace, dispatch, canPlay, onHistoryChange } from './core/state.js';
 import { runConfigMigrations } from './core/config-schema.js';
 import { randomInterstitialId, getDisplayTitle, settingNumber, isBackgroundOwner } from './core/util.js';
 import {
@@ -807,7 +807,7 @@ function applyCompanionSettingsLive(changedSections) {
   if (!changedSections.size) return;
 
   // Resize the layout canvas before recomputing picture/overlay geometry.
-  if (changedSections.has('display')) window.api.setUiScale?.(S.config.display?.uiScale || 'auto');
+  if (changedSections.has('display')) applyInterfaceScale();
 
   // A desktop settings control normally performs both halves of an edit:
   // mutate S.config and immediately refresh the live surface that consumes
@@ -1087,6 +1087,27 @@ guideSearchEl.addEventListener('input', () => {
   renderGuideGrid();
 });
 
+// The interface scale last sent to the window, as "preference|multiplier".
+let sentInterfaceScale = null;
+
+/**
+ * Sends the window its page zoom: the Interface size setting, times Setup size in TV mode
+ * (display.setupTvScale) while setup is open in TV mode, so setup reads from the couch. Sends
+ * only a change. Not for a LAN viewer (its own CSS zoom) or the desk setup window (its own zoom).
+ */
+export function applyInterfaceScale() {
+  if (window.__isViewer || window.__deskSetup || !window.api || !window.api.setUiScale) return;
+  const display = (S.config && S.config.display) || {};
+  const pct = Number(display.setupTvScale);
+  const setupOpen = !setupScreen.classList.contains('hidden');
+  const multiplier = setupOpen && isTvMode() && pct >= 100 && pct <= 200 ? pct / 100 : 1;
+  const preference = display.uiScale || 'auto';
+  const key = `${preference}|${multiplier}`;
+  if (key === sentInterfaceScale) return;
+  sentInterfaceScale = key;
+  window.api.setUiScale(preference, multiplier);
+}
+
 // ================= SCREEN SWITCHING =================
 /**
  * Leaves the TV screen for Channel Setup.
@@ -1137,6 +1158,7 @@ export async function showSetupScreen() {
   clearTimeout(S.idleTimer); S.idleTimer = null;
   tvScreen.classList.add('hidden');
   setupScreen.classList.remove('hidden');
+  applyInterfaceScale();
   applyTheme({ boxOnly: true });
   applyDisplayModeSettled();
   resetSetupTabs();
@@ -1181,6 +1203,7 @@ export async function showTvScreen() {
   setupScreen.classList.add('hidden');
   tvScreen.classList.remove('hidden');
   S.isSetupOpen = false;
+  applyInterfaceScale();
   // Setup's video thumbnails would otherwise stay decoded behind live TV.
   import('./setup/util.js').then((m) => m.releaseMediaThumbnails()).catch(() => {});
   applyCrtState();
@@ -1678,6 +1701,10 @@ async function init() {
   await initPersonalState();
   if (window.__isViewer) window.api.setUiScale(S.config.display.uiScale);
   resetUndoBaseline();
+  // Setup size in TV mode follows its setting, the usage mode and the screen
+  // (showSetupScreen / showTvScreen call it too).
+  onHistoryChange(applyInterfaceScale);
+  window.addEventListener('usage-mode-change', applyInterfaceScale);
   if (!configLoadFailedThisSession && beforeMigration !== JSON.stringify(S.config)) {
     showMigrationToast();
   }

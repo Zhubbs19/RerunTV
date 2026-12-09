@@ -4,7 +4,8 @@
 // affects object-fit on #player.
 import { getChannel } from '../core/channels.js';
 import { crtContainer, displayFrameEl, player, setupScreen } from '../core/dom.js';
-import { getPluginChannelDisplaySettings, getPluginChannelEntryForNumber } from '../plugin/host.js';
+import { getPluginChannelDisplaySettings, getPluginChannelEntryForNumber, getThemePack } from '../plugin/host.js';
+import { paintedBoxThemeId } from './identity.js';
 import { computeLivePosition } from '../core/schedule.js';
 import { S } from '../core/state.js';
 
@@ -317,7 +318,20 @@ function resolveEffectiveAspect(dm) {
   if (override === 'auto') return autoDetectAspect(ch);
   if (override) return override;
   const boxWide = dm.aspect || '16:9';
-  return boxWide === 'auto' ? autoDetectAspect(ch) : boxWide;
+  if (boxWide !== 'auto') return boxWide;
+  return themeScreenShape() || autoDetectAspect(ch);
+}
+
+/**
+ * The screen shape the box theme's set has, if the pack names one (registerThemePack
+ * `screenShape`): an SD box puts out 4:3 and an HD box 16:9 whatever the show, so on Auto the
+ * guide and menus keep one shape while you change channels and a show of the other shape is
+ * boxed inside it. Packs without one leave Auto following each file.
+ * @returns {?string} `4:3`, `16:9`, or null.
+ */
+function themeScreenShape() {
+  const shape = getThemePack(paintedBoxThemeId(S.config, S.personalProfile))?.screenShape;
+  return shape === '4:3' || shape === '16:9' ? shape : null;
 }
 
 /**
@@ -704,11 +718,27 @@ function applyExtendLayerBounds({
   applyPictureInsets();
 }
 
+// The screen shape last announced with the 'reruntv:display-mode' window event.
+let announcedAspect = null;
+
+/**
+ * Applies the effective display mode (applyDisplayModeNow) and, when the screen shape changed,
+ * fires a 'reruntv:display-mode' window event. The cable-guide size cap listens: a 4:3 screen
+ * leaves more room under the header than a 16:9 one (cable-guide/index.js applyGridScale).
+ */
+export function applyDisplayMode() {
+  applyDisplayModeNow();
+  const { aspect } = resolveEffectiveDisplayMode();
+  if (aspect === announcedAspect) return;
+  announcedAspect = aspect;
+  window.dispatchEvent(new CustomEvent('reruntv:display-mode', { detail: { aspect } }));
+}
+
 /**
  * Applies the effective display mode: the window aspect lock, the display frame's simulated size
  * and resolution, the overlay layer bounds and the overlay layouts.
  */
-export function applyDisplayMode() {
+function applyDisplayModeNow() {
   if (!displayFrameEl) return;
   const { aspect, windowMode, resolution } = resolveEffectiveDisplayMode();
   const ratio = ASPECT_RATIOS[aspect] || ASPECT_RATIOS['16:9'];

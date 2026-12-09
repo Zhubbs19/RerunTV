@@ -10,6 +10,9 @@ window.RCBPlugins.registerThemePack('cloud-guide-16', {
   label: "CLOUD GUIDE '16",
   group: 'REAL CABLE-BOX UI',
   preview: { background: '#080b12', accent: '#4f83ff', secondary: '#48d17a' },
+  // An HD box: it puts out 16:9 whatever the show, so a 4:3 show is
+  // pillarboxed inside it (Auto screen shape, display/mode.js).
+  screenShape: '16:9',
   // A modern flat panel rendering a cloud-composited guide — minimal CRT
   // character.
   crtBias: { scanlines: 0.3, vignette: 0.4, grain: 0.2, flicker: 0.2, curvatureFloor: 0 },

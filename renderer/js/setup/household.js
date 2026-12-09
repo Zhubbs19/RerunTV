@@ -119,7 +119,9 @@ function renderProfiles() {
       catch (e) { await alertDialog(e.message, { variant: 'error' }); }
     }));
     // The pack's name, not its id ("CABLE GUIDE CLASSIC '05", not "cable-guide-classic-05").
-    if (profile.id === active?.id) row.appendChild(button(`THEME: ${profileThemeName(active.state.theme).toUpperCase()}`, async () => {
+    // Everyone is the box itself: its theme is the box theme (Setup › On Screen › Theme), so it
+    // gets no theme of its own here (display/themes.js profileThemeOverride).
+    if (profile.id === active?.id && profile.id !== 'everyone') row.appendChild(button(`THEME: ${profileThemeName(active.state.theme).toUpperCase()}`, async () => {
       const ids = [null, ...themePackEntries().map((entry) => entry.id)];
       const current = ids.indexOf(active.state.theme || null);
       await personalCommand({ type: 'state.set', key: 'theme', value: ids[(current + 1) % ids.length] });

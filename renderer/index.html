@@ -1525,14 +1525,14 @@
 <div class="panel" data-card="size">
           <div class="panel-toggle">APP DISPLAY MODE</div>
           <div class="panel-body setting-rows">
-            <div class="setting-row" data-setting="display-aspect" data-synonyms="aspect 4:3 16:9" title="AUTO picks a shape from the playing file’s real aspect ratio, else its ERA tag, else 16:9.">
+            <div class="setting-row" data-setting="display-aspect" data-synonyms="aspect 4:3 16:9" title="AUTO uses the theme’s TV: 4:3 for an SD-era theme, 16:9 for an HD one. With a theme that has none, it follows the playing file’s real aspect ratio, else its ERA tag, else 16:9.">
               <label class="setting-row-label" for="display-mode-aspect-select">Screen shape</label>
               <div class="setting-row-control"><select id="display-mode-aspect-select">
                 <option value="16:9">16:9 (WIDESCREEN)</option>
                 <option value="4:3">4:3 (CLASSIC)</option>
-                <option value="auto">AUTO (BY CHANNEL / FILE / ERA)</option>
+                <option value="auto">AUTO (BY THEME)</option>
               </select></div>
-              <p class="setting-row-help">The shape of the whole simulated box. A channel can choose its own.</p>
+              <p class="setting-row-help">The shape of the whole simulated box. Auto keeps the theme’s TV shape on every channel. A channel can choose its own.</p>
             </div>
             <div class="setting-row" data-setting="display-window">
               <label class="setting-row-label" for="display-mode-window-select">Window mode</label>
@@ -1623,6 +1623,10 @@
               </div>
               </div>
               <p class="setting-row-help">The whole look of the guide, menus and on-screen cards.</p>
+              <div id="theme-profile-override" class="theme-profile-override hidden" role="status">
+                <span id="theme-profile-override-text"></span>
+                <button id="theme-profile-override-clear" class="btn" type="button">Use the box theme</button>
+              </div>
             </div>
           </div>
           <div id="display-theme-font-settings" class="plugin-settings-section"></div>
@@ -1902,7 +1906,7 @@
             <div class="setting-row" data-setting="cable-guide-scale" data-synonyms="scale scaling size zoom bigger smaller text guide menu percent percentage">
               <label class="setting-row-label" for="cable-guide-scale">Guide and menu size</label>
               <div class="setting-row-control"><input type="number" id="cable-guide-scale" min="50" max="200" step="5" value="100"> <span class="setting-row-unit">%</span></div>
-              <p class="setting-row-help">How big the cable-guide screens draw: the guide, menus, program info and search. 100% is the usual size for this screen.</p>
+              <p class="setting-row-help">How big the cable-guide screens draw: the guide, menus, program info and search. 100% is the usual size for this screen. A size too big for the screen is drawn at the largest that fits.</p>
             </div>
 
 
@@ -2327,6 +2331,17 @@
                 <option value="200">200%</option>
               </select></div>
               <p class="setting-row-help">AUTO enlarges everything on high-resolution displays.</p>
+            </div>
+            <div class="setting-row" data-setting="setup-tv-scale" data-synonyms="setup size tv mode couch remote read bigger text zoom scale">
+              <label class="setting-row-label" for="setup-tv-scale">Setup size in TV mode</label>
+              <div class="setting-row-control"><select id="setup-tv-scale">
+                <option value="100">100%</option>
+                <option value="125">125%</option>
+                <option value="150">150%</option>
+                <option value="175">175%</option>
+                <option value="200">200%</option>
+              </select></div>
+              <p class="setting-row-help">How much bigger setup draws in TV mode, so it reads from the couch. On top of the interface size, as far as the screen allows.</p>
             </div>
           </div>
         </div>

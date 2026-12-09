@@ -1908,7 +1908,9 @@ body.theme-browser-open #setup-screen { overflow: hidden; }
   padding: 2px 7px;
 }
 .plugin-row-status.is-off { color: var(--text-muted); background: rgba(255, 255, 255, 0.09); }
-.plugin-row-status.needs-attention { color: #fff; background: var(--danger); }
+/* White on the theme's red failed contrast in several themes (2.3-3.9:1);
+   the fill is that red taken darker so white reads on it. */
+.plugin-row-status.needs-attention { color: #fff; background: color-mix(in srgb, var(--danger) 72%, #000); }
 /* A calmer badge for "just needs its one-time permission review" — the
    routine case every capable plugin goes through once, including ones
    RerunTV ships itself — kept visually distinct from needs-attention's red,
@@ -5398,6 +5400,18 @@ html[data-theme] .btn[aria-disabled="true"] {
   text-align: right;
 }
 #setup-screen .setting-row-unit { color: var(--text-muted); font-size: 12px; }
+/* Under the theme row when a household profile paints its own theme
+   (theme-browser.js renderProfileThemeOverride). */
+#setup-screen .theme-profile-override {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--warning);
+}
+#setup-screen .theme-profile-override.hidden { display: none; }
 #setup-screen .setting-row-help {
   grid-area: help;
   margin: 0;
@@ -5502,7 +5516,10 @@ html[data-theme] .btn[aria-disabled="true"] {
 }
 #setup-screen .list-detail-list .interstitial-card-chevron { display: none; }
 #setup-screen .list-detail-detail .interstitial-card-chevron { display: none; }
-#setup-screen .list-detail-detail .interstitial-card-summary { cursor: default; }
+#setup-screen .list-detail-detail .interstitial-card-summary { cursor: default; flex-wrap: wrap; row-gap: 6px; }
+/* On a narrow editor the name gives way first; REMOVE stays whole, at the
+   right end of its line. */
+#setup-screen .list-detail-detail .interstitial-card-summary .remove-btn { flex-shrink: 0; margin-left: auto; }
 @media (max-width: 1000px) {
   #setup-screen .list-detail { grid-template-columns: minmax(0, 1fr); }
   #setup-screen .list-detail-detail { position: static; max-height: none; }
@@ -6458,8 +6475,10 @@ html.desk-setup-open:not(.desk-setup-window) .setup-desk-note { display: inline-
 .format-item-meta { display: block; font-size: 0.85em; opacity: 0.8; margin: 4px 0 6px; }
 .format-bar { display: flex; height: 22px; border-radius: 4px; overflow: hidden; font-size: 0.7em; }
 .format-bar-part { display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; min-width: 2px; }
-.format-bar-part.is-program { background: var(--accent-2, #3a6fd8); color: #fff; }
-.format-bar-part.is-break { background: var(--warn, #e0a33a); }
+/* Labels in the page's darkest ink: the accent fills are bright in most
+   themes, and white on them failed contrast (Cloud's green was 2:1). */
+.format-bar-part.is-program { background: var(--accent-2, #3a6fd8); color: var(--surface-0, #000); font-weight: 700; }
+.format-bar-part.is-break { background: var(--warn, #e0a33a); color: var(--surface-0, #000); }
 .format-editor { margin-top: 10px; }
 
 /* AFFILIATE SETUP (Channel tools, docs/design/19 §5) */

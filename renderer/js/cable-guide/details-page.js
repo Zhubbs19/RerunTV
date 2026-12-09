@@ -88,15 +88,38 @@ export function showDetailsPage(overlay, { title, file, ctx, onBack }) {
   desc.textContent = description || 'No description available.';
   desc.classList.toggle('cg-info-desc-empty', !description);
   // "Why it's on" is written in caps for the legacy card.
-  const extra = [adLine(), ctx.why && menuLabel(ctx.why), ((file && file.tags) || []).join(', ')].filter(Boolean).join('  ·  ');
+  // Tags are ids people type (movie_channel); show them as words.
+  const tags = ((file && file.tags) || []).map((tag) => String(tag).replace(/_+/g, ' ').trim()).filter(Boolean).join(', ');
+  const extra = [adLine(), ctx.why && menuLabel(ctx.why), tags].filter(Boolean).join('  ·  ');
   page.querySelector('.cg-details-extra').textContent = extra;
   overlay.classList.add('cg-details-open');
   const crt = overlay.closest('.crt');
   showPictureBox(crt);
+  fitDescription();
   if (!resizeWatch && typeof ResizeObserver !== 'undefined' && crt) {
-    resizeWatch = new ResizeObserver(() => { if (page) showPictureBox(crt); });
+    resizeWatch = new ResizeObserver(() => { if (page) { showPictureBox(crt); fitDescription(); } });
     resizeWatch.observe(crt);
   }
+}
+
+/**
+ * Clamps the description to the whole lines that fit between the header and the line under it, so
+ * a long description at a big guide size ends in an ellipsis instead of running under the Back tile.
+ */
+function fitDescription() {
+  const desc = page && page.querySelector('.cg-details-desc');
+  if (!desc) return;
+  // Measure the room between the CSS top and bottom, then shrink the box to
+  // exactly the lines shown, so no part of the next line peeks out below.
+  desc.style.webkitLineClamp = 'none';
+  desc.style.height = '';
+  desc.style.bottom = '';
+  const lineHeight = parseFloat(getComputedStyle(desc).lineHeight);
+  if (!(lineHeight > 0)) return;
+  const lines = Math.max(1, Math.floor((desc.clientHeight + 1) / lineHeight));
+  desc.style.webkitLineClamp = String(lines);
+  desc.style.bottom = 'auto';
+  desc.style.height = `${lines * lineHeight}px`;
 }
 
 /**
