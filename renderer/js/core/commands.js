@@ -505,7 +505,7 @@ const CHANNEL_FIELDS = {
   iconOverrides: 'seasonal icons', logoBugProfiles: 'logo bug placement', dynamicOverlays: 'dynamic overlays',
   anchor: 'schedule anchor', callLetters: 'call letters', logoBugHideNumber: 'logo number', logoBugHidesOnBreak: 'logo in breaks',
   onUnplayable: 'when a file won’t play', pauseForBreaks: 'pause for ad breaks', adIntervalMinutes: 'ad break interval',
-  stationIdAuto: 'generated station ID', dayparts: 'dayparts', daypartSettings: 'daypart settings',
+  stationIdAuto: 'generated station ID', dayparts: 'dayparts', daypartSettings: 'daypart settings', grid: 'grid',
 };
 
 registerCommand('channel.set', {

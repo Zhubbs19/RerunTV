@@ -6,6 +6,7 @@ import { applyBreakPlan } from './interstitials.js';
 import { applyPlayOrder, restartHourFor } from './play-order.js';
 import { settingFor } from './settings-registry.js';
 import { channelByNumber as indexedChannel } from './config-index.js';
+import { gridSourceAt, nextGridEdge } from './grid.js';
 
 const DAY_MS = 86400000;
 const DAILY_SAFETY_CAP = 400;
@@ -703,6 +704,10 @@ export function resolveActiveSource(ch, atMs, depth = 0) {
     const carried = resolveActiveSource(other, atMs, depth + 1);
     return { ...carried, block: null, key: `overnight:${carried.key}`, simulcast: other.number };
   }
+  // A booked slot of the grid (docs/design/20 C2) wins over blocks and the loop; hours no slot covers
+  // fall through to them as before.
+  const slotted = gridSourceAt(ch, atMs);
+  if (slotted) return finishSource(ch, slotted, atMs);
   const candidates = matchingBlocks(ch, atMs);
   for (let i = 0; i < candidates.length; i++) {
     const b = candidates[i];
@@ -778,7 +783,10 @@ const BOUNDARY_SCAN_HOURS = 24 * 35;
  * @returns {number} The boundary in ms, or Infinity when none is found.
  */
 export function nextSourceBoundary(ch, fromMs, capMs) {
-  if ((!ch.blocks || ch.blocks.length === 0) && restartHourFor(ch, null) == null && !overnightCarry(ch)) return Infinity;
+  // A grid's slots start and end on any minute; the hourly scan below wouldn't see a :30 edge.
+  const gridEdge = nextGridEdge(ch, fromMs);
+  if ((!ch.blocks || ch.blocks.length === 0) && restartHourFor(ch, null) == null && !overnightCarry(ch)) return gridEdge;
+  if (Number.isFinite(gridEdge)) capMs = capMs != null ? Math.min(capMs, gridEdge) : gridEdge;
   const from = resolveActiveSource(ch, fromMs);
   const b = from.block;
   const isDailyRollover = b && b.trigger.type === 'dateRange' && (b.mode === 'daily' || b.mode === 'weekly') &&
@@ -811,10 +819,10 @@ export function nextSourceBoundary(ch, fromMs, capMs) {
     const hourStart = d.getTime() + i * 3600000;
     if (scanCap != null && hourStart > scanCap) break;
     if (hourStart > fromMs && resolveActiveSource(ch, hourStart).key !== from.key) {
-      return fast != null ? Math.min(hourStart, fast) : hourStart;
+      return Math.min(fast != null ? Math.min(hourStart, fast) : hourStart, gridEdge);
     }
   }
-  return fast != null ? fast : Infinity;
+  return Math.min(fast != null ? fast : Infinity, gridEdge);
 }
 
 /**
@@ -1360,6 +1368,8 @@ export function computeSourcePosition(source, atMs, opts) {
  * @returns {string} 'NEW EPISODE' or 'REPEAT'.
  */
 export function episodeStatusAt(pos, atMs, seasonStart) {
+  // A grid slot's rotation knows: its first time round is NEW (core/grid.js).
+  if (pos && pos.file && typeof pos.file.gridNew === 'boolean') return pos.file.gridNew ? 'NEW EPISODE' : 'REPEAT';
   if (!pos || typeof pos.loopCount !== 'number') return 'NEW EPISODE';
   if (pos.loopCount === 0) return 'NEW EPISODE';
   // An episode added to a running channel (an import, docs/design/20 C12.1) is NEW on its first airing

@@ -345,7 +345,10 @@ const NO_BREAKS_PRESET_ID = 'preset-no-breaks';
  * @returns {?object} `{ block, file }`: the owning block id (undefined for the channel) and the file entry, or null.
  */
 function fileAddress(ch, program) {
-  const owner = program.block && (program.block.files || []).some((f) => f.path === program.file.path) ? program.block : null;
+  // A grid slot's stand-in block (core/grid.js) isn't in ch.blocks: its files are the slot's copies, so an
+  // edit goes to the channel's own entry for the file, when it has one.
+  const real = program.block && !program.block.grid ? program.block : null;
+  const owner = real && (real.files || []).some((f) => f.path === program.file.path) ? real : null;
   const pool = owner ? owner.files : (ch.files || []);
   const file = pool.find((f) => f.path === program.file.path);
   return file ? { block: owner ? owner.id : undefined, file } : null;

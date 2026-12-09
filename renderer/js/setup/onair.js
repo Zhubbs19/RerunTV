@@ -845,7 +845,7 @@ export function buildOnAirPanel(ch, panelEl, opts = {}) {
         },
       ],
       [
-        ...(entry.block && opts.onEditBlock ? [{ label: `Edit block "${blockLabel(entry.block)}"`, run: () => opts.onEditBlock(entry.block) }] : []),
+        ...(entry.block && !entry.block.grid && opts.onEditBlock ? [{ label: `Edit block "${blockLabel(entry.block)}"`, run: () => opts.onEditBlock(entry.block) }] : []),
         { label: 'Watch from here', run: () => watchFrom(entry, day) },
       ],
     ];

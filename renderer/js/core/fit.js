@@ -803,8 +803,15 @@ export function creditsStartSummary(ch, file) {
  * @returns {?object} The file without its plan and with its real duration, or the file itself when it has no plan.
  */
 export function plainFileEntry(file) {
+  if (file && !file.fit && typeof file.gridNew === 'boolean') {
+    // A grid airing's NEW mark (core/grid.js) is the airing's, not the file's.
+    const { gridNew, ...plain } = file;
+    void gridNew;
+    return plain;
+  }
   if (!file || !file.fit) return file;
-  const { fit, ...rest } = file;
+  const { fit, gridNew, ...rest } = file;
+  void gridNew;
   // The file's own length: its plan's content ends early when black at the end was skipped.
   return { ...rest, duration: fit.fileS != null ? fit.fileS : fit.contentS };
 }

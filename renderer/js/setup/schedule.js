@@ -27,6 +27,8 @@ import { cloneJson } from '../core/commands.js';
 import { MONTHS, BADGE_COLORS, S, WEEKDAYS, commitInPlace, commitItemEdit, dispatch, viewNow } from '../core/state.js';
 import { alertDialog, confirmDialog } from './dialogs.js';
 import { buildOnAirPanel } from './onair.js';
+import { buildGridPanel } from './grid.js';
+import { hasGrid } from '../core/grid.js';
 import { basenameNoExt, formatHourLabel, getDisplayTitle } from '../core/util.js';
 
 /**
@@ -1438,14 +1440,22 @@ export function buildUnifiedSchedulePanel(ch, panelEl) {
   calendarBtn.className = 'btn edit-tab-btn';
   calendarBtn.textContent = 'CALENDAR';
   calendarBtn.setAttribute('role', 'tab');
+  // GRID (docs/design/20 Part D): booked slots on a week board; the first tab once the channel has any.
+  const gridBtn = document.createElement('button');
+  gridBtn.className = 'btn edit-tab-btn';
+  gridBtn.textContent = 'GRID';
+  gridBtn.setAttribute('role', 'tab');
+  if (hasGrid(ch)) viewToggle.appendChild(gridBtn);
   viewToggle.appendChild(onAirBtn);
+  if (!hasGrid(ch)) viewToggle.appendChild(gridBtn);
   viewToggle.appendChild(blocksBtn);
   viewToggle.appendChild(calendarBtn);
 
   const body = document.createElement('div');
   body.id = `channel-${ch.number}-schedule-panel`;
   body.setAttribute('role', 'tabpanel');
-  [onAirBtn, blocksBtn, calendarBtn].forEach((button) => button.setAttribute('aria-controls', body.id));
+  [gridBtn, onAirBtn, blocksBtn, calendarBtn].forEach((button) => button.setAttribute('aria-controls', body.id));
+  gridBtn.id = `channel-${ch.number}-schedule-tab-grid`;
   onAirBtn.id = `channel-${ch.number}-schedule-tab-onair`;
   blocksBtn.id = `channel-${ch.number}-schedule-tab-blocks`;
   calendarBtn.id = `channel-${ch.number}-schedule-tab-calendar`;
@@ -1454,7 +1464,7 @@ export function buildUnifiedSchedulePanel(ch, panelEl) {
 
   // ON AIR first: it answers the question every other view is a means to —
   // what this channel will actually broadcast.
-  let activeView = 'onair';
+  let activeView = hasGrid(ch) ? 'grid' : 'onair';
 
   function jumpToBlock(block) {
     activeView = 'blocks';
@@ -1468,6 +1478,8 @@ export function buildUnifiedSchedulePanel(ch, panelEl) {
   }
 
   function renderView() {
+    gridBtn.classList.toggle('active', activeView === 'grid');
+    gridBtn.setAttribute('aria-selected', String(activeView === 'grid'));
     onAirBtn.classList.toggle('active', activeView === 'onair');
     onAirBtn.setAttribute('aria-selected', String(activeView === 'onair'));
     blocksBtn.classList.toggle('active', activeView === 'blocks');
@@ -1476,7 +1488,9 @@ export function buildUnifiedSchedulePanel(ch, panelEl) {
     calendarBtn.setAttribute('aria-selected', String(activeView === 'calendar'));
     body.setAttribute('aria-labelledby', `channel-${ch.number}-schedule-tab-${activeView}`);
     body.innerHTML = '';
-    if (activeView === 'onair') {
+    if (activeView === 'grid') {
+      buildGridPanel(ch, body);
+    } else if (activeView === 'onair') {
       buildOnAirPanel(ch, body, { onEditBlock: jumpToBlock, colorFor: calendarSourceColor, blockLabel: blockPickerLabel });
     } else if (activeView === 'blocks') {
       buildSchedulePanel(ch, body);
@@ -1485,6 +1499,7 @@ export function buildUnifiedSchedulePanel(ch, panelEl) {
     }
   }
 
+  gridBtn.addEventListener('click', () => { activeView = 'grid'; renderView(); });
   onAirBtn.addEventListener('click', () => { activeView = 'onair'; renderView(); });
   blocksBtn.addEventListener('click', () => { activeView = 'blocks'; renderView(); });
   calendarBtn.addEventListener('click', () => { activeView = 'calendar'; renderView(); });

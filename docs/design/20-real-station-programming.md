@@ -199,6 +199,25 @@ ch.grid = {
   prime time booked, the rest of the day its usual loop.
 - **Grid editing** stays in commands (`timeline/edits.js`, `proposeEdit` + `diffSchedules`).
 
+**Built (2026-12-09, phase 5)** (`core/grid.js`, pure; GRID tab `setup/grid.js`):
+- **Slots** live in `ch.grid.slots[]`: `{ id, label, days, start: 'HH:MM', length (minutes), files, program
+  (which folder they came from), format?, perAiring?, rotation: { order, from, share?, skip? } }`. A slot keeps
+  its own copy of the episodes (the pure layer can't reach the library index), taken from one of the channel's
+  folders or a block's.
+- **Resolution:** `resolveActiveSource` asks `gridSourceAt` first: the slot airing (the later start wins
+  where two overlap; one starting before midnight runs past it), else blocks and the loop exactly as before.
+  A slot's source is block-shaped: its airing's episodes, anchored at the slot's start, `single`, and a
+  stand-in block (`grid: slotId`, never in `ch.blocks`) that turns fit on at the slot's length per episode
+  with the slot's format, so the episodes fill the slot to the second with breaks (shorts under 10 minutes
+  play back to back instead). Memoised per slot and day on `S.configGeneration`, so fit's caches see one
+  array. `nextSourceBoundary` adds the exact next slot edge (`nextGridEdge`), since its scan looks only on
+  the hour.
+- **Episodes an airing:** the slot's `perAiring`, else as many as its length holds once each is fitted to
+  the half hour (a 60-minute slot of 22-minute episodes airs two).
+- **Not yet:** exceptions (phase 6), the "fill: off air" choice (broadcast hours already do it), drag to
+  move or resize on the board (the slot panel sets day, start and length), Convert to grid (phase 10), and
+  reading the library's series directly.
+
 ## C3. Formats
 
 ```
@@ -289,6 +308,13 @@ Rotation is a pure function: for a slot and an airing time, which episode?
   season start, doc 18 `season-start`) it is NEW in the guide and banner; after that it is a repeat.
 - **Long and short episodes in one slot**: the format absorbs the difference (fit, credits, solver). A
   double-length episode takes two slots when the format allows ("expand to the next slot").
+
+**Built (2026-12-09, phase 5):** in order, season by season (seasons in order, episodes shuffled within each
+season anew each time round) and shuffled (every episode once before any repeats), from the rotation's
+`from` date; `skip` leaves episodes out. The airing number is counted from the calendar (`countDays`), never
+stored. A `share` key makes slots count together in airing order (a weekday strip and a Sunday repeat).
+NEW: an episode's first time round carries `gridNew` on its airing copy, which `episodeStatusAt` reads first
+(`plainFileEntry` strips it). The slot panel lists the next ten airings. Slip (preemptions) comes with phase 6.
 
 ## C5. Dayparts
 
@@ -1512,7 +1538,7 @@ feature, because every format relies on it.
 | 2d | **Built-in AI and Claude assist** (C14): a spike first (runtimes and models on this PC and on Linux), then senses and the Learner (no account, any PC), then the Looker, then the Claude plugin: identify and read cards first, then ads and tape pieces, then the schedule builder | 2b (show memory), 2c (ad and station memory), 5 for the schedule builder | Faster first imports; unknown ads named |
 | 3 | **Dayparts** as a settings layer and the Dayparts card. **Built 2026-12-09** for the clock-decided settings (C5's note) | 0 (G3) | Settings per daypart |
 | 4 | **Traffic** fields, separation, flights, daypart and rating limits, positions, unsold fill, Traffic card. **Built 2026-12-09** (C6's note) | 1, 3 | Station-like ad booking |
-| 5 | **Grid and rotation**: slots, rotation orders, blocks read as slots, GRID tab, NEW/repeat | 2 | Booked prime time; strips; series rotation |
+| 5 | **Grid and rotation**: slots, rotation orders, blocks read as slots, GRID tab, NEW/repeat. **Built 2026-12-09** (C2's and C4's notes; blocks keep resolving as before rather than being read as slots) | 2 | Booked prime time; strips; series rotation |
 | 6 | **Exceptions**: specials, preemption with slip, marathons, overruns; holiday takeovers on top (doc 19 §3) | 5 | Real special nights |
 | 7 | **Promos from the grid**: Tonight at, Next on snipes, credits with promo, cross-channel | 5 | The station promotes itself |
 | 8 | **Listing**: guide reads the grid, preempted marks, daypart jumps | 5, 6 | A real-looking guide |
