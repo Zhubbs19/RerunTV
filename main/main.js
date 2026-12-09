@@ -4,6 +4,21 @@
 
 const { app, BrowserWindow, ipcMain, dialog, shell, screen, powerSaveBlocker, Notification } = require('electron');
 
+// `RerunTV.exe --mcp` is the MCP server (docs/design/21) for Claude Code and other MCP clients, run by
+// them over stdio. It is not the app: no window, no single-instance lock, no updater, no config. It talks
+// to the RerunTV that is already running, through its loopback bridge. The packaged build turns off
+// Electron's run-as-Node fuse, so this switch is how the installed app runs the server.
+if (process.argv.includes('--mcp')) {
+  // Chromium's own runtime files go to a temp folder, never the app's userData.
+  app.setPath('userData', require('path').join(require('os').tmpdir(), 'reruntv-mcp'));
+  if (app.dock) app.dock.hide();
+  require('./mcp/server').main({ exitOnEnd: true }).catch((e) => {
+    process.stderr.write(`[reruntv-mcp] ${e.stack || e.message}\n`);
+    process.exit(1);
+  });
+  return;
+}
+
 // Two running instances would each hold an independent in-memory config and
 // independently debounce-save (saveConfigDebounced, state.js) to the same
 // channels.json — whichever instance's timer fires last silently clobbers

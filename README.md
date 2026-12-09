@@ -162,15 +162,17 @@ Code and other MCP clients on the same computer can read the box and, if you all
 Switch on **SYSTEM › NETWORK › AI ASSISTANTS › LET AI ASSISTANTS READ THIS BOX**, restart, then:
 
 ```bash
-claude mcp add reruntv -- node /path/to/RerunTV/scripts/mcp-server.js
+claude mcp add reruntv -- "C:\path\to\RerunTV\RerunTV.exe" --mcp        # the installed app
+claude mcp add reruntv -- node /path/to/RerunTV/scripts/mcp-server.js     # a source checkout
 ```
 
 Ask the assistant to pair with the read code shown on that page (or the write code, shown while
 **LET THEM CHANGE IT TOO** is on). Read tools: `box_status`, `list_channels`, `get_channel`,
 `whats_on`, `explain_airing`, `find_airings`, `get_schedule`, `get_guide`, `get_grid`,
 `preview_grid_slot`, `search_library`, `list_series`, `list_saved_queries`, `list_formats`,
-`list_dayparts`, `list_ads`, `list_settings`, `get_setting`. Write tools: `tune`,
-`book_grid_slot`, `move_grid_slot`, `update_grid_slot`, `remove_grid_slot`, `set_setting`,
+`list_dayparts`, `list_ads`, `list_settings`, `get_setting`, `get_program_log`. Write tools: `tune`,
+`book_grid_slot`, `move_grid_slot`, `update_grid_slot`, `remove_grid_slot`, `book_exception`,
+`remove_exception`, `set_block_schedule`, `set_ad_traffic`, `update_library_items`, `set_setting`,
 `set_channel_setting`. The server listens on 127.0.0.1 only,
 pairs like a LAN device, and its writes go through the same config host and remote deny-list
 as the LAN control panel, so plug-ins, network, updates and the PIN lock stay on the host.

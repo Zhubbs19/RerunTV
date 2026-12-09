@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // RerunTV's MCP server (docs/design/21): run by an MCP client such as Claude Code over stdio.
 //
-//   claude mcp add reruntv -- node <repo>/scripts/mcp-server.js
+//   claude mcp add reruntv -- node <repo>/scripts/mcp-server.js        (from a checkout)
+//   claude mcp add reruntv -- "<install>\RerunTV.exe" --mcp             (the installed app)
 //
 // It talks to the running box through the loopback bridge (main/mcp/bridge.js), which the owner
 // switches on at SYSTEM › NETWORK › AI ASSISTANTS. Environment:
@@ -18,14 +19,17 @@ const INSTRUCTIONS = [
   'RerunTV is a cable-box simulator: numbered channels loop the owner\'s own media as if they had been airing continuously, with ad breaks, blocks and a booked grid.',
   'Start with box_status and list_channels. Times are local; pass ISO 8601 without an offset for local time.',
   'If a tool says it is not paired, ask the owner for the pairing code shown at SYSTEM › NETWORK › AI ASSISTANTS on the box and call pair.',
-  'Try a booking with preview_grid_slot first. Write tools (tune, book_grid_slot, move_grid_slot, update_grid_slot, remove_grid_slot, set_setting, set_channel_setting) need the WRITE code and changes allowed on the box; say what you will change before calling one.',
+  'Try a booking with preview_grid_slot first; get_program_log and explain_airing say why something airs. Write tools (tune, book_grid_slot, move_grid_slot, update_grid_slot, remove_grid_slot, book_exception, remove_exception, set_block_schedule, set_ad_traffic, update_library_items, set_setting, set_channel_setting) need the WRITE code and changes allowed on the box; say what you will change before calling one.',
 ].join(' ');
 
 /**
  * Starts the server on stdin/stdout.
+ * @param {object} [opts] Options.
+ * @param {boolean} [opts.exitOnEnd=false] Exit the process when stdin closes (`RerunTV.exe --mcp`, where
+ *   Electron would otherwise keep running).
  * @returns {Promise<void>} Resolves when stdin closes.
  */
-async function main() {
+async function main({ exitOnEnd = false } = {}) {
   ['log', 'info', 'debug', 'warn'].forEach((level) => { console[level] = (...args) => process.stderr.write(`${args.map(String).join(' ')}\n`); });
   const version = (() => { try { return require('../../package.json').version; } catch (e) { return '0.0.0'; } })();
   const client = createBoxClient({
@@ -42,7 +46,10 @@ async function main() {
     listTools,
     callTool: (name, args) => callTool(ctx, name, args),
   });
-  await serveStdio(handler, process.stdin, process.stdout);
+  // Inside Electron (`RerunTV.exe --mcp`) process.stdin delivers nothing on Windows; reading fd 0 does.
+  const input = process.versions.electron ? require('fs').createReadStream(null, { fd: 0 }) : process.stdin;
+  await serveStdio(handler, input, process.stdout);
+  if (exitOnEnd) setTimeout(() => process.exit(0), 50);
 }
 
 if (require.main === module) {

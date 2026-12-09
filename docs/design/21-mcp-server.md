@@ -55,15 +55,18 @@ grid itself, one undoable command at a time).
   `origin: 'client', remote: true` itself, so `remoteDenial` (`REMOTE_DENIED_COMMANDS`,
   `REMOTE_DENIED_SETTINGS`, a command's own `remoteDenial`, no `config.patch`) applies unchanged. On
   top of that the bridge accepts only the command types the MCP tools send
-  (`MCP_COMMAND_TYPES`: `settings.set`, `owner.setSettings`, and `channel.setFields` with only `grid`), checks the
+  (`MCP_COMMAND_TYPES`: `settings.set`, `owner.setSettings`, `channel.setFields` with only `grid`,
+  `block.setDays`/`setHours`/`setPriority`, and `item.set` on the ad pool with only traffic fields), checks the
   writes switch on every request (not at start-up), and requires a control-scope session.
   `set_setting` writes only settings the companion app may (`remoteEditable` + `coerceSettingValue`);
   `owner.setSettings` carries its own `remoteDenial` for settings marked `remote: false`.
-- **Library calls are read-only**: `status`, `getIndex`, `lastScan`.
+- **Library calls**: reads (`status`, `getIndex`, `lastScan`) with any session; `applyItemUpdates` only with a
+  write session and changes on, and only for title, tags, facets, kind, series, rating and description
+  (`mcpLibraryDenial`).
 - **Credentials never leave.** Config goes through `sanitizeViewerConfig`, the same stripping the
   LAN control panel gets.
 
-## 4. Tools (v1)
+## 4. Tools
 
 | Tool | Kind | What |
 | --- | --- | --- |
@@ -86,12 +89,18 @@ grid itself, one undoable command at a time).
 | `get_setting` | read | A setting's effective value and the layer it came from (`settingSource`) |
 | `list_saved_queries` | read | Saved library queries (with current match counts) and channel presets |
 | `preview_grid_slot` | read | A booking tried on a copy (`proposeEdit` + `diffSchedules`), nothing written |
+| `get_program_log` | read | The PROGRAM LOG (doc 20 phase 9): programs, parts, breaks, spots and why; rows or printed text |
 | `tune` | write | Tune the TV to a channel |
 | `book_grid_slot` | write | Book a slot from a channel's program (folder) or listed paths |
 | `move_grid_slot` | write | Change a slot's days, start or length |
 | `remove_grid_slot` | write | Remove a slot |
 | `update_grid_slot` | write | A slot's name, format, episodes per airing, rotation |
 | `set_channel_setting` | write | A channel's or block's own value for an overridable setting (`owner.setSettings`) |
+| `book_exception` | write | A special, preemption or marathon on one date (doc 20 phase 6), with overrun |
+| `remove_exception` | write | Remove one |
+| `set_block_schedule` | write | A block's days, hours and priority (`block.setDays` / `setHours` / `setPriority`) |
+| `set_ad_traffic` | write | A pool ad's traffic fields (`item.set` on `pool`, traffic fields only) |
+| `update_library_items` | write | Library items' title, kind, rating, description, series and tags (`applyItemUpdates`) |
 | `set_setting` | write | Set one remote-editable setting by registry id |
 
 Every write is one command batch through the config host, so the TV window, the desk setup window
@@ -100,9 +109,19 @@ edits, it does not join the box window's own undo history: to take one back, the
 (or the opposite edit) is the undo. A batch built against an old revision is conflict-checked by the
 host like any client's.
 
-## 5. Not in v1
+## 5. Running it from the installed app
 
-Schedule edits beyond the grid (blocks, playlists), ad pool edits, library writes, and an
-in-process `--mcp` mode for the packaged app. The packaged app has the server at
-`resources/app.asar/main/mcp/server.js`, runnable with `ELECTRON_RUN_AS_NODE=1`; that path is not
-yet tested.
+The packaged build turns off Electron's run-as-Node fuse, so the installed app can't run the server as
+plain Node. `RerunTV.exe --mcp` is the server instead: main.js hands over to `main/mcp/server.js` before
+anything else (no window, no single-instance lock, no updater, no config, Chromium's files in a temp
+folder) and exits when stdin closes. Inside Electron `process.stdin` delivers nothing on Windows, so the
+server reads fd 0 with `fs.createReadStream`. The Electron binary writes one blank line (CR LF) to stdout before any script runs; it can't be turned
+off from JS, and MCP clients skip it (the official SDK's stdio reader passes over non-JSON lines).
+SYSTEM › NETWORK › AI ASSISTANTS shows the right command for
+the build it runs in (`connectCommand`). Tested on an `npm run pack` build: the handshake, the tools and the
+renderer modules loading from inside `app.asar`, and the live check run through it against a running app.
+
+## 6. Not yet
+
+Adding, removing or reordering a channel's files or blocks, adding ads to the pool, library scans and
+saved queries, and the TV menu's view of what an assistant changed.

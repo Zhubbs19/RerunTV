@@ -201,11 +201,12 @@ function channelOf(config, number) {
 async function loadCore() {
   if (!globalThis.window) globalThis.window = { matchMedia: () => ({ matches: false }), api: {} };
   const load = (rel) => import(pathToFileURL(path.join(RENDERER_JS, rel)).href);
-  const [state, query, grid, dayparts, formats, registry, library, traffic] = await Promise.all([
+  const [state, query, grid, dayparts, formats, registry, library, traffic, log, weights] = await Promise.all([
     load('core/state.js'), load('core/schedule-query.js'), load('core/grid.js'), load('core/dayparts.js'),
     load('core/formats.js'), load('core/settings-registry.js'), load('library/query.js'), load('core/traffic.js'),
+    load('core/program-log.js'), load('core/ad-weights.js'),
   ]);
-  return { state, query, grid, dayparts, formats, registry, library, traffic };
+  return { state, query, grid, dayparts, formats, registry, library, traffic, log, weights };
 }
 
 /**
@@ -241,14 +242,17 @@ function createToolContext(client, opts = {}) {
     },
     /**
      * The library index, cached for a minute.
+     * @param {boolean} [force=false] Fetch it again whatever the cache holds.
      * @returns {Promise<object>} The index.
      */
-    async library() {
-      if (libraryCache.index && Date.now() - libraryCache.at < LIBRARY_CACHE_MS) return libraryCache.index;
+    async library(force = false) {
+      if (!force && libraryCache.index && Date.now() - libraryCache.at < LIBRARY_CACHE_MS) return libraryCache.index;
       const data = await client.post('/api/mcp/library/getIndex', {});
       libraryCache = { at: Date.now(), index: data.result || {} };
       return libraryCache.index;
     },
+    /** Drops the cached library index (after a library edit). */
+    forgetLibrary() { libraryCache = { at: 0, index: null }; },
     /**
      * Sends a command batch to the box's config host.
      * @param {Array<object>} commands The commands.
@@ -549,7 +553,7 @@ const TOOLS = [
   {
     name: 'get_grid',
     title: 'Channel grid',
-    description: 'A channel\'s booked grid slots (SCHEDULE › GRID): days, start, length, what each airs, its rotation and its next airings; plus the programs (folders) that can be booked into a slot.',
+    description: 'A channel\'s booked grid slots (SCHEDULE › GRID): days, start, length, what each airs, its rotation and its next airings (a preempted one says by what); its exceptions (specials, preemptions, marathons, with ids for remove_exception); and the programs (folders) that can be booked.',
     inputSchema: { type: 'object', properties: { channel: CHANNEL, airings: { type: 'integer', minimum: 0, maximum: 20, description: 'Next airings per slot (default 3)' } }, required: ['channel'], additionalProperties: false },
     annotations: READ,
     async run({ channel, airings = 3 }, ctx) {
@@ -568,13 +572,19 @@ const TOOLS = [
         ...(slot.format ? { format: slot.format } : {}),
         rotation: slot.rotation || null,
         nextAirings: Array.isArray(slot.files) && slot.files.length && airings
-          ? core.grid.nextAirings(ch, slot, now, airings).map((a) => ({ start: localIso(a.startMs), episodes: a.files.map(describeFile) }))
+          ? core.grid.nextAirings(ch, slot, now, airings).map((a) => ({ start: localIso(a.startMs), ...(a.preemptedBy ? { preemptedBy: a.preemptedBy } : { episodes: a.files.map(describeFile) }) }))
           : [],
       }));
+      const exceptions = (ch.grid && Array.isArray(ch.grid.exceptions) ? ch.grid.exceptions : []).map((x) => {
+        let when;
+        try { const w = core.grid.exceptionWindow(x); when = { start: localIso(w.startMs), end: localIso(w.endMs) }; } catch (e) { when = null; }
+        return { id: x.id, kind: x.kind, label: x.label || '', date: x.date, startTime: x.start, length: x.length, ...(x.overrun ? { overrun: x.overrun } : {}), ...(when || {}), programs: Array.isArray(x.files) ? x.files.length : 0 };
+      });
       return {
         channel: ch.number,
         name: ch.name || '',
         slots,
+        exceptions,
         overlaps: core.grid.overlappingSlots(ch),
         programs: core.grid.programsFor(ch).map((p) => ({ program: p.label, key: p.key, episodes: p.files.length })),
       };
@@ -913,6 +923,33 @@ const TOOLS = [
     },
   },
   {
+    name: 'get_program_log',
+    title: 'Program log',
+    description: 'A channel\'s program log, like a station\'s printed log: second by second, each program and where it came from (grid slot and format, special, block, loop), its parts, and every break with each spot and why it is there (handpicked, advertiser, category, flight, swapped by traffic, unsold time). Default the next hour from the top of the hour, at most 24.',
+    inputSchema: {
+      type: 'object',
+      properties: { channel: CHANNEL, from: TIME, hours: { type: 'number', minimum: 0.25, maximum: 24 }, text: { type: 'boolean', description: 'Return the printed text instead of rows' } },
+      required: ['channel'],
+      additionalProperties: false,
+    },
+    annotations: READ,
+    async run({ channel, from, hours = 1, text = false }, ctx) {
+      const { config } = await ctx.refresh();
+      const core = await ctx.core();
+      const ch = channelOf(config, channel);
+      const now = core.state.viewNow();
+      const fromMs = from === undefined ? new Date(now).setMinutes(0, 0, 0) : parseTime(from, now);
+      const { rows, truncated } = core.log.programLog(ch, fromMs, fromMs + hours * HOUR);
+      if (text) return { text: core.log.logText(ch, rows), ...(truncated ? { truncated: true } : {}) };
+      return {
+        channel: ch.number,
+        from: localIso(fromMs),
+        ...(truncated ? { truncated: true } : {}),
+        rows: rows.map((r) => ({ start: localIso(r.startMs), seconds: Math.round((r.endMs - r.startMs) / 1000), kind: r.kind, title: r.title, ...(r.detail ? { detail: r.detail } : {}), ...(r.reason ? { why: r.reason } : {}) })),
+      };
+    },
+  },
+  {
     name: 'tune',
     title: 'Tune the TV',
     description: 'Change the channel on the TV (turns it on if needed). Needs a WRITE session and changes allowed on the box.',
@@ -1058,6 +1095,243 @@ const TOOLS = [
       const fresh = channelOf(after.config, ch.number);
       const now = core.registry.settingSource(entry, { ch: fresh, block: level === 'block' ? blockOf(fresh, block) : null, config: after.config });
       return { ok: !!result.ok, id, label: entry.label, before: { value: before.value, from: before.layer }, after: { value: now.value, from: now.layer }, revision: after.revision };
+    },
+  },
+  {
+    name: 'book_exception',
+    title: 'Book a special, preemption or marathon',
+    description: 'Change one date on a channel\'s grid: a special (one program), a marathon (a series in order, as many episodes as fit) or a preemption (the slots it covers don\'t air; the blocks and loop do). Slots it covers are preempted and their episodes slip to the next airing. overrun makes it run long and pushes the rest of that night. Check the result with get_schedule. Needs a WRITE session.',
+    write: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        channel: CHANNEL,
+        kind: { type: 'string', enum: ['special', 'preempt', 'marathon'] },
+        date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'YYYY-MM-DD' },
+        start: START,
+        length: { type: 'integer', minimum: 5, maximum: 1440, description: 'Minutes booked' },
+        program: { type: 'string', maxLength: 300, description: 'A program label or key from get_grid (special or marathon)' },
+        paths: { type: 'array', items: { type: 'string', maxLength: 1000 }, minItems: 1, maxItems: 50, description: 'Files from the channel\'s playlists, instead of a program' },
+        fromEpisode: { type: 'integer', minimum: 0, maximum: 10000, description: 'Marathon: index of the first episode' },
+        overrun: { type: 'integer', minimum: 0, maximum: 240, description: 'Minutes it runs long' },
+        label: { type: 'string', maxLength: 60 },
+        format: { type: 'string', maxLength: 64 },
+      },
+      required: ['channel', 'kind', 'date', 'start', 'length'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    async run(args, ctx) {
+      const live = await ctx.refresh();
+      requireWrites(live);
+      const core = await ctx.core();
+      const ch = channelOf(live.config, args.channel);
+      if (core.grid.minutesOf(args.start) == null) throw new Error('start must be a time of day, HH:MM');
+      if (args.format && !core.formats.allFormats(live.config).some((f) => f.id === args.format)) throw new Error(`No format "${args.format}". Call list_formats.`);
+      let files = null;
+      let program = null;
+      let label = args.label;
+      if (args.kind !== 'preempt') {
+        if (!args.program === !args.paths) throw new Error('A special or marathon needs either program or paths.');
+        const programs = core.grid.programsFor(ch);
+        if (args.program) {
+          const want = args.program.toLowerCase();
+          const p = programs.find((x) => x.key.toLowerCase() === want) || programs.find((x) => x.label.toLowerCase() === want) || programs.find((x) => x.label.toLowerCase().includes(want));
+          if (!p) throw new Error(`CH ${ch.number} has no program "${args.program}". Its programs: ${programs.map((x) => x.label).join(', ') || 'none'}.`);
+          files = (args.kind === 'special' ? p.files.slice(0, 1) : p.files).map(core.grid.slotFile);
+          program = p.key;
+          label = label || p.label;
+        } else {
+          const byPath = new Map(programs.flatMap((p) => p.files).map((f) => [f.path, f]));
+          const missing = args.paths.filter((x) => !byPath.has(x));
+          if (missing.length) throw new Error(`Not on CH ${ch.number}'s playlists (or no known length): ${missing.slice(0, 5).join(', ')}`);
+          files = args.paths.map((x) => core.grid.slotFile(byPath.get(x)));
+        }
+      } else if (args.program || args.paths) {
+        throw new Error('A preemption airs what is underneath: give no program or paths.');
+      }
+      const grid = { slots: [], ...JSON.parse(JSON.stringify(ch.grid || {})) };
+      const exceptions = Array.isArray(grid.exceptions) ? grid.exceptions : [];
+      let n = exceptions.length + 1;
+      while (exceptions.some((x) => x.id === `x-${n}`)) n += 1;
+      const ex = {
+        id: `x-${n}`, kind: args.kind, date: args.date, start: args.start.padStart(5, '0'), length: args.length,
+        ...(label ? { label: label.slice(0, 60) } : {}), ...(files ? { files } : {}), ...(program ? { program } : {}),
+        ...(args.kind === 'marathon' && args.fromEpisode ? { fromEpisode: args.fromEpisode } : {}),
+        ...(args.overrun ? { overrun: args.overrun } : {}), ...(args.format ? { format: args.format } : {}),
+      };
+      grid.exceptions = [...exceptions, ex];
+      const result = await ctx.send([{ type: 'channel.setFields', channel: ch.number, fields: { grid } }], live.revision);
+      const after = await ctx.refresh();
+      const fresh = channelOf(after.config, ch.number);
+      const saved = (fresh.grid.exceptions || []).find((x) => x.id === ex.id);
+      const w = core.grid.exceptionWindow(saved);
+      const preempted = core.grid.slotsOf(fresh).filter((slot) => [-1, 0].some((k) => {
+        const d = new Date(w.dayMs); d.setDate(d.getDate() + k);
+        const taken = core.grid.preemptionOf(fresh, slot, d.getTime());
+        return taken && taken.id === ex.id;
+      })).map((slot) => slot.label || slot.id);
+      return { ok: !!result.ok, revision: after.revision, exception: { id: ex.id, kind: ex.kind, label: ex.label || '', start: localIso(w.startMs), end: localIso(w.endMs) }, preempts: preempted };
+    },
+  },
+  {
+    name: 'remove_exception',
+    title: 'Remove a special, preemption or marathon',
+    description: 'Remove an exception from a channel\'s grid (ids from get_grid); the slots it covered air as booked. Needs a WRITE session.',
+    write: true,
+    inputSchema: { type: 'object', properties: { channel: CHANNEL, exception: { type: 'string', minLength: 1, maxLength: 64 } }, required: ['channel', 'exception'], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    async run(args, ctx) {
+      const live = await ctx.refresh();
+      requireWrites(live);
+      const ch = channelOf(live.config, args.channel);
+      const grid = JSON.parse(JSON.stringify(ch.grid || {}));
+      const list = Array.isArray(grid.exceptions) ? grid.exceptions : [];
+      if (!list.some((x) => x.id === args.exception)) throw new Error(`CH ${ch.number} has no exception "${args.exception}". Call get_grid.`);
+      grid.exceptions = list.filter((x) => x.id !== args.exception);
+      if (!grid.exceptions.length) delete grid.exceptions;
+      const result = await ctx.send([{ type: 'channel.setFields', channel: ch.number, fields: { grid: { slots: [], ...grid } } }], live.revision);
+      return { ok: !!result.ok, removed: args.exception };
+    },
+  },
+  {
+    name: 'set_block_schedule',
+    title: 'Change when a block airs',
+    description: 'Change a schedule block\'s days, hours (whole hours, start and end) or priority (get_channel lists blocks). Needs a WRITE session.',
+    write: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        channel: CHANNEL,
+        block: { type: 'string', minLength: 1, maxLength: 80 },
+        days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 }, maxItems: 7, uniqueItems: true, description: 'Weekdays, 0 = Sunday; [] for every day' },
+        startHour: { type: 'integer', minimum: 0, maximum: 23 },
+        endHour: { type: 'integer', minimum: 0, maximum: 23 },
+        priority: { type: 'number', minimum: -1000, maximum: 1000 },
+      },
+      required: ['channel', 'block'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async run(args, ctx) {
+      const live = await ctx.refresh();
+      requireWrites(live);
+      const ch = channelOf(live.config, args.channel);
+      blockOf(ch, args.block);
+      if ((args.startHour === undefined) !== (args.endHour === undefined)) throw new Error('Give startHour and endHour together.');
+      const commands = [];
+      if (args.days !== undefined) commands.push({ type: 'block.setDays', channel: ch.number, id: args.block, days: args.days });
+      if (args.startHour !== undefined) commands.push({ type: 'block.setHours', channel: ch.number, id: args.block, startHour: args.startHour, endHour: args.endHour });
+      if (args.priority !== undefined) commands.push({ type: 'block.setPriority', channel: ch.number, id: args.block, priority: args.priority });
+      if (!commands.length) throw new Error('Give days, startHour/endHour or priority to change.');
+      const result = await ctx.send(commands, live.revision);
+      const after = await ctx.refresh();
+      const b = blockOf(channelOf(after.config, ch.number), args.block);
+      return { ok: !!result.ok, block: { id: b.id, name: itemName(b) || '', trigger: b.trigger || null, ...(b.priority != null ? { priority: b.priority } : {}) } };
+    },
+  },
+  {
+    name: 'set_ad_traffic',
+    title: 'Change an ad\'s traffic',
+    description: 'Set a pool ad\'s traffic fields (ids from list_ads): advertiser, category, flight dates, dayparts, ratings, position in its break, a daily or hourly limit, and how often it airs. null clears a field. Needs a WRITE session.',
+    write: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', minLength: 1, maxLength: 200 },
+        advertiser: { type: ['string', 'null'], maxLength: 120 },
+        category: { type: ['string', 'null'], maxLength: 40 },
+        flight: { type: ['object', 'null'], properties: { from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, to: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } }, additionalProperties: false },
+        dayparts: { type: ['array', 'null'], items: { type: 'string', maxLength: 40 }, maxItems: 20 },
+        ratings: { type: ['array', 'null'], items: { type: 'string', maxLength: 10 }, maxItems: 20 },
+        position: { type: ['string', 'null'], enum: ['first', 'last', 'any', null] },
+        perDay: { type: ['integer', 'null'], minimum: 0, maximum: 100 },
+        perHour: { type: ['integer', 'null'], minimum: 0, maximum: 20 },
+        airs: { type: ['string', 'null'], enum: ['handpicked', 'often', 'normal', 'rarely', 'never', null] },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async run(args, ctx) {
+      const live = await ctx.refresh();
+      requireWrites(live);
+      const core = await ctx.core();
+      const pool = (live.config.interstitials && live.config.interstitials.pool) || [];
+      const entry = pool.find((e) => e && e.id === args.id);
+      if (!entry) throw new Error(`No ad "${args.id}" in the pool. Call list_ads.`);
+      const { id, ...rest } = args;
+      if (!Object.keys(rest).length) throw new Error('Give a traffic field to change.');
+      const categories = new Set(core.traffic.TRAFFIC_CATEGORIES.map(([cid]) => cid));
+      if (rest.category && !categories.has(rest.category)) throw new Error(`category must be one of: ${[...categories].join(', ')}`);
+      const ratings = new Set(core.traffic.TRAFFIC_RATINGS);
+      if (rest.ratings && rest.ratings.some((r) => !ratings.has(r))) throw new Error(`ratings must be from: ${[...ratings].join(', ')}`);
+      const partIds = new Set(core.dayparts.boxDayparts(live.config).map((d) => d.id));
+      if (rest.dayparts && rest.dayparts.some((d) => !partIds.has(d))) throw new Error(`dayparts must be from: ${[...partIds].join(', ')}`);
+      // null (and an empty list, 'any', 0, 'normal') clears a field: stored as null, which traffic and the ad
+      // weights read as unset (JSON can't carry the undefined that item.set would delete).
+      const fields = {};
+      Object.entries(rest).forEach(([k, v]) => {
+        const clear = v === null || (Array.isArray(v) && !v.length) || (k === 'position' && v === 'any') || ((k === 'perDay' || k === 'perHour') && v === 0) || (k === 'airs' && v === 'normal');
+        fields[k] = clear ? null : v;
+      });
+      const result = await ctx.send([{ type: 'item.set', collection: 'pool', id, fields }], live.revision);
+      const after = await ctx.refresh();
+      const fresh = ((after.config.interstitials && after.config.interstitials.pool) || []).find((e) => e.id === id) || {};
+      const out = {};
+      ['advertiser', 'category', 'flight', 'dayparts', 'ratings', 'position', 'perDay', 'perHour', 'airs'].forEach((k) => { if (fresh[k] != null) out[k] = fresh[k]; });
+      return { ok: !!result.ok, id, traffic: out };
+    },
+  },
+  {
+    name: 'update_library_items',
+    title: 'Edit library items',
+    description: 'Change library items (ids from search_library): title, kind, rating, description, series name/season/episode, and add or remove tags. At most 100 items a call. Needs a WRITE session.',
+    write: true,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ids: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 200 }, minItems: 1, maxItems: 100, uniqueItems: true },
+        title: { type: 'string', maxLength: 200, description: 'Only with one id' },
+        kind: { type: 'string', maxLength: 40 },
+        rating: { type: 'string', maxLength: 10 },
+        description: { type: 'string', maxLength: 2000 },
+        series: { type: 'object', properties: { name: { type: 'string', maxLength: 200 }, season: { type: 'integer', minimum: 0, maximum: 9999 }, episode: { type: 'integer', minimum: 0, maximum: 9999 } }, additionalProperties: false },
+        addTags: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 60 }, maxItems: 20 },
+        removeTags: { type: 'array', items: { type: 'string', minLength: 1, maxLength: 60 }, maxItems: 20 },
+      },
+      required: ['ids'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async run(args, ctx) {
+      const live = await ctx.refresh();
+      requireWrites(live);
+      if (args.title !== undefined && args.ids.length !== 1) throw new Error('A title is for one item at a time.');
+      const index = await ctx.library(true);
+      const items = index.items || {};
+      const missing = args.ids.filter((id) => !items[id]);
+      if (missing.length) throw new Error(`Not in the library: ${missing.slice(0, 5).join(', ')}`);
+      const updates = args.ids.map((id) => {
+        const item = items[id];
+        const fields = {};
+        ['title', 'kind', 'rating', 'description'].forEach((k) => { if (args[k] !== undefined) fields[k] = args[k]; });
+        if (args.series) fields.series = { ...(item.series || {}), ...args.series };
+        if (args.addTags || args.removeTags) {
+          const drop = new Set((args.removeTags || []).map((t) => t.toLowerCase()));
+          const tags = (Array.isArray(item.tags) ? item.tags : []).filter((t) => !drop.has(String(t).toLowerCase()));
+          (args.addTags || []).forEach((t) => { if (!tags.some((x) => String(x).toLowerCase() === t.toLowerCase())) tags.push(t); });
+          fields.tags = tags;
+        }
+        return { id, fields };
+      }).filter((u) => Object.keys(u.fields).length);
+      if (!updates.length) throw new Error('Give something to change: title, kind, rating, description, series, addTags or removeTags.');
+      const data = await ctx.client.post('/api/mcp/library/applyItemUpdates', { updates }).catch((e) => {
+        if (e.status === 403 && /not paired for control/i.test(e.message)) throw new Error('This session can only read. Ask for the WRITE pairing code at SYSTEM › NETWORK › AI ASSISTANTS and call pair with it.');
+        throw e;
+      });
+      ctx.forgetLibrary();
+      return { ok: true, changed: data && data.result ? data.result.changed : 0 };
     },
   },
   {

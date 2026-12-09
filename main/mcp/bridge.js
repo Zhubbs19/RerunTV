@@ -6,7 +6,8 @@
 //
 //   GET  /api/mcp/state           revision, whether writes are on, what the TV shows
 //   GET  /api/mcp/config          config with credentials stripped (sanitizeViewerConfig)
-//   POST /api/mcp/library/<m>     read-only library calls (status, getIndex, lastScan)
+//   POST /api/mcp/library/<m>     library reads (status, getIndex, lastScan), and item updates
+//                                 (applyItemUpdates: a write session, a few fields only)
 //   POST /api/mcp/commands        a command batch (control scope, writes switched on)
 //   POST /api/mcp/tune            tune the TV (control scope, writes switched on)
 //
@@ -34,11 +35,17 @@ const MCP_PORT = 8727;
 const MAX_BODY_BYTES = 256 * 1024;
 // Library methods an MCP client may call. All of them only read.
 const MCP_LIBRARY_METHODS = new Set(['status', 'getIndex', 'lastScan']);
+// Library methods that change it: a write session and changes switched on, like a command.
+const MCP_LIBRARY_WRITE_METHODS = new Set(['applyItemUpdates']);
+// The item fields an assistant may change in the library (a subset of applyItemUpdates' own list).
+const MCP_LIBRARY_FIELDS = new Set(['title', 'tags', 'facets', 'kind', 'series', 'rating', 'description']);
 // Command types an MCP client may send. Each still goes through the host's
 // remote deny-list (main/config/host.js) like any LAN control client's.
-const MCP_COMMAND_TYPES = new Set(['settings.set', 'channel.setFields', 'owner.setSettings']);
+const MCP_COMMAND_TYPES = new Set(['settings.set', 'channel.setFields', 'owner.setSettings', 'block.setHours', 'block.setDays', 'block.setPriority', 'item.set']);
 // The only channel fields an MCP client may set with channel.setFields.
 const MCP_CHANNEL_FIELDS = new Set(['grid']);
+// item.set is for the ad pool's traffic fields only (docs/design/20 C6).
+const MCP_POOL_FIELDS = new Set(['advertiser', 'category', 'flight', 'dayparts', 'ratings', 'position', 'perDay', 'perHour', 'airs']);
 
 /**
  * Why the MCP bridge refuses a command before the host sees it, or null when it passes on to the host.
@@ -51,6 +58,26 @@ function mcpCommandDenial(cmd) {
   if (cmd.type === 'channel.setFields') {
     const fields = cmd.fields && typeof cmd.fields === 'object' ? Object.keys(cmd.fields) : [];
     if (!fields.length || fields.some((f) => !MCP_CHANNEL_FIELDS.has(f))) return 'An assistant may only change a channel\'s grid.';
+  }
+  if (cmd.type === 'item.set') {
+    const fields = cmd.fields && typeof cmd.fields === 'object' ? Object.keys(cmd.fields) : [];
+    if (cmd.collection !== 'pool' || !fields.length || fields.some((f) => !MCP_POOL_FIELDS.has(f))) return 'An assistant may only change an ad\'s traffic fields.';
+  }
+  return null;
+}
+
+/**
+ * Why the MCP bridge refuses a library update before the library sees it, or null.
+ * @param {*} payload The applyItemUpdates payload (`{ updates: [{ id, fields }] }`).
+ * @returns {?string} The refusal, or null.
+ */
+function mcpLibraryDenial(payload) {
+  const updates = payload && Array.isArray(payload.updates) ? payload.updates : null;
+  if (!updates || !updates.length || updates.length > 200) return 'updates must be 1 to 200 items';
+  for (const u of updates) {
+    if (!u || typeof u.id !== 'string' || !u.fields || typeof u.fields !== 'object') return 'each update needs an id and fields';
+    const keys = Object.keys(u.fields);
+    if (!keys.length || keys.some((k) => !MCP_LIBRARY_FIELDS.has(k))) return 'An assistant may only change a library item\'s title, tags, facets, kind, series, rating or description.';
   }
   return null;
 }
@@ -121,12 +148,19 @@ function startMcpBridge(deps) {
     }
     if (url.pathname.startsWith('/api/mcp/library/') && req.method === 'POST') {
       const method = decodeURIComponent(url.pathname.slice('/api/mcp/library/'.length));
-      if (!MCP_LIBRARY_METHODS.has(method) || typeof deps.libraryCall !== 'function') {
+      const writing = MCP_LIBRARY_WRITE_METHODS.has(method);
+      if ((!MCP_LIBRARY_METHODS.has(method) && !writing) || typeof deps.libraryCall !== 'function') {
         sendJson(res, 403, { ok: false, error: 'That library call is not open to assistants.' });
         return;
       }
+      if (writing) {
+        if (!access.requireScope(req, res, 'control')) return;
+        if (!writesOn()) { sendJson(res, 403, { ok: false, error: 'Changes by assistants are switched off on the box (SYSTEM › NETWORK).' }); return; }
+      }
       let payload;
       try { payload = await readJsonBody(req, MAX_BODY_BYTES); } catch (e) { sendJson(res, 400, { ok: false, error: 'Bad request' }); return; }
+      const refused = writing ? mcpLibraryDenial(payload) : null;
+      if (refused) { sendJson(res, 409, { ok: false, reason: 'denied', error: refused }); return; }
       try {
         sendJson(res, 200, { ok: true, result: await deps.libraryCall(method, payload, { remote: true }) });
       } catch (e) {
@@ -186,9 +220,8 @@ function startMcpBridge(deps) {
  * @returns {string} The `claude mcp add` command.
  */
 function connectCommand({ appPath, packaged, execPath }) {
-  if (packaged) {
-    return `claude mcp add reruntv -e ELECTRON_RUN_AS_NODE=1 -- "${execPath}" "${path.join(appPath, 'main', 'mcp', 'server.js')}"`;
-  }
+  // The packaged build has Electron's run-as-Node fuse off, so the app runs the server itself (main.js --mcp).
+  if (packaged) return `claude mcp add reruntv -- "${execPath}" --mcp`;
   return `claude mcp add reruntv -- node "${path.join(appPath, 'scripts', 'mcp-server.js')}"`;
 }
 
@@ -261,4 +294,4 @@ async function registerMcpHost(deps) {
   return { access, running };
 }
 
-module.exports = { startMcpBridge, registerMcpHost, connectCommand, mcpCommandDenial, mcpSwitches, MCP_PORT, MCP_LIBRARY_METHODS, MCP_COMMAND_TYPES };
+module.exports = { startMcpBridge, registerMcpHost, connectCommand, mcpCommandDenial, mcpLibraryDenial, mcpSwitches, MCP_PORT, MCP_LIBRARY_METHODS, MCP_COMMAND_TYPES };

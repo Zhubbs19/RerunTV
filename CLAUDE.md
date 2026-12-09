@@ -211,7 +211,9 @@ Otherwise every paired TV will refetch the whole lineup each time it changes.
   (schema steps in its `MIGRATIONS`, append-only). An open WAL database can't be
   file-copied safely, so the update safety copy in `main/config/config.js` skips its files and takes a
   `VACUUM INTO` snapshot (`snapshotDb`).
-- **The MCP server** (docs/design/21): `main/mcp/server.js` (stdio, run as `node scripts/mcp-server.js`)
+- **The MCP server** (docs/design/21): `main/mcp/server.js` (stdio, run as `node scripts/mcp-server.js`, or
+  `RerunTV.exe --mcp` in the packaged app, whose run-as-Node fuse is off; main.js hands over before any app
+  start-up, and the server reads fd 0 because Electron's `process.stdin` is silent on Windows)
   computes schedules in its own Node process with the renderer's pure modules and talks to
   `main/mcp/bridge.js`, a 127.0.0.1-only service paired through `createLanAccess('mcp')`. Its writes
   are command batches with `remote: true` (so the LAN deny-lists apply), narrowed further by

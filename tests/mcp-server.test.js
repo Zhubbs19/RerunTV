@@ -9,7 +9,7 @@ const { pathToFileURL } = require('node:url');
 
 const { createProtocolHandler, PROTOCOL_VERSIONS } = require('../main/mcp/protocol');
 const { TOOLS, listTools, callTool, validateArgs, createToolContext, parseTime } = require('../main/mcp/tools');
-const { startMcpBridge, mcpCommandDenial, mcpSwitches, connectCommand } = require('../main/mcp/bridge');
+const { startMcpBridge, mcpCommandDenial, mcpLibraryDenial, mcpSwitches, connectCommand } = require('../main/mcp/bridge');
 const { createLanAccess } = require('../main/lan/security');
 const { createConfigHost, REMOTE_DENIED_SETTINGS } = require('../main/config/host');
 
@@ -41,6 +41,15 @@ const CASES = {
   preview_grid_slot: { ok: [{ channel: 5, days: [1], start: '16:00', length: 30, program: 'Show', daysAhead: 3 }], bad: [[{ channel: 5, days: [1], start: '16:00', length: 30, daysAhead: 9 }, 'at most 7'], [{ channel: 5, days: [1], start: '16:00' }, 'length is required']] },
   update_grid_slot: { ok: [{ channel: 5, slot: 'slot-1', format: '', perAiring: 0 }], bad: [[{ channel: 5, slot: 'slot-1', perAiring: -1 }, 'at least 0'], [{ channel: 5, slot: 'slot-1', order: 'backwards' }, 'one of']] },
   set_channel_setting: { ok: [{ channel: 5, id: 'commercials-weights', value: null }, { channel: 5, block: 'b1', id: 'commercials-weights', value: true }], bad: [[{ channel: 5, id: 'commercials-weights' }, 'value is required'], [{ id: 'commercials-weights', value: true }, 'channel is required']] },
+  get_program_log: { ok: [{ channel: 5 }, { channel: 5, hours: 3, text: true }], bad: [[{ channel: 5, hours: 25 }, 'at most 24'], [{}, 'channel is required']] },
+  book_exception: {
+    ok: [{ channel: 5, kind: 'special', date: '2026-12-10', start: '20:00', length: 60, program: 'Show', overrun: 15 }],
+    bad: [[{ channel: 5, kind: 'stunt', date: '2026-12-10', start: '20:00', length: 60 }, 'one of'], [{ channel: 5, kind: 'special', date: 'tomorrow', start: '20:00', length: 60 }, 'expected form'], [{ channel: 5, kind: 'special', date: '2026-12-10', start: '20:00', length: 60, overrun: 300 }, 'at most 240']],
+  },
+  remove_exception: { ok: [{ channel: 5, exception: 'x-1' }], bad: [[{ channel: 5 }, 'exception is required']] },
+  set_block_schedule: { ok: [{ channel: 5, block: 'b1', days: [1, 2], startHour: 6, endHour: 9 }], bad: [[{ channel: 5, block: 'b1', startHour: 24, endHour: 2 }, 'at most 23'], [{ channel: 5 }, 'block is required']] },
+  set_ad_traffic: { ok: [{ id: 'ad-1', category: 'auto', flight: { from: '2026-12-01', to: '2026-12-24' }, position: null }], bad: [[{ id: 'ad-1', position: 'middle' }, 'one of'], [{ id: 'ad-1', flight: { from: 'soon' } }, 'expected form'], [{ id: 'ad-1', price: 5 }, 'not an argument']] },
+  update_library_items: { ok: [{ ids: ['a'], addTags: ['holiday'] }], bad: [[{ ids: [] }, 'at least 1'], [{ ids: ['a'], series: { network: 'x' } }, 'not an argument']] },
   tune: { ok: [{ channel: 4 }], bad: [[{}, 'channel is required'], [{ channel: '4' }, 'whole number']] },
   book_grid_slot: {
     ok: [{ channel: 5, days: [1, 2, 3, 4, 5], start: '16:00', length: 30, program: 'Show' }],
@@ -163,6 +172,7 @@ async function fakeBox({ writes = false, scope = 'control' } = {}) {
         return { ok: true, revision: box.revision };
       }
       if (route === '/api/mcp/tune') { box.tuned.push(body.channel); return { ok: true }; }
+      if (route === '/api/mcp/library/applyItemUpdates') { box.libraryUpdates = (box.libraryUpdates || []).concat(body.updates); return { ok: true, result: { changed: body.updates.length } }; }
       if (route === '/api/mcp/library/getIndex') {
         return { ok: true, result: { items: { a: { id: 'a', ref: `${SHOW}\\e1.mp4`, kind: 'episode', title: 'Pilot', series: { name: 'Show', season: 1, episode: 1 } }, b: { id: 'b', ref: 'C:\\Ads\\acme.mp4', kind: 'commercial', title: 'Acme' } }, series: {}, queries: { q1: { id: 'q1', name: 'Episodes', where: { kind: 'episode' } } }, presets: { p1: { id: 'p1', name: 'Sitcom night' } } } };
       }
@@ -342,12 +352,73 @@ test('update_grid_slot and set_channel_setting', async () => {
   assert.match((await run(ctx, 'set_channel_setting', { channel: 5, block: 'nope', id: 'commercials-weights', value: true })).error, /no block/);
 });
 
+test('the program log tool, exceptions, block times, ad traffic and library edits', async () => {
+  const { box, ctx } = await fakeBox({ writes: true });
+  const at = new Date(2026, 11, 9, 20, 0).getTime();
+  const log = (await run(ctx, 'get_program_log', { channel: 5, from: at, hours: 1 })).value;
+  assert.ok(log.rows.some((r) => r.kind === 'program' && r.why === 'the channel’s loop'));
+  const printed = (await run(ctx, 'get_program_log', { channel: 5, from: at, text: true })).value;
+  assert.match(printed.text, /^PROGRAM LOG · CH 5 REWIND/);
+
+  // A slot to preempt, then a special over it.
+  await run(ctx, 'book_grid_slot', { channel: 5, days: [0, 1, 2, 3, 4, 5, 6], start: '20:00', length: 30, program: 'Show', label: 'Nightly' });
+  const special = (await run(ctx, 'book_exception', { channel: 5, kind: 'special', date: '2026-12-10', start: '20:00', length: 60, program: 'Show', label: 'Gala', overrun: 10 })).value;
+  assert.equal(special.exception.id, 'x-1');
+  assert.deepEqual(special.preempts, ['Nightly']);
+  assert.ok(special.exception.end.startsWith('2026-12-10T21:15'), 'a special overruns in quarter hours');
+  assert.equal(box.config.channels[0].grid.exceptions[0].files.length, 1, 'a special airs one program');
+  assert.equal(box.config.channels[0].grid.slots.length, 1, 'the slot is still booked');
+  const marathon = (await run(ctx, 'book_exception', { channel: 5, kind: 'marathon', date: '2026-12-11', start: '18:00', length: 120, program: 'Show', fromEpisode: 2 })).value;
+  assert.equal(marathon.exception.id, 'x-2');
+  assert.equal(box.config.channels[0].grid.exceptions[1].files.length, 4);
+  assert.match((await run(ctx, 'book_exception', { channel: 5, kind: 'preempt', date: '2026-12-12', start: '20:00', length: 30, program: 'Show' })).error, /no program or paths/);
+  assert.match((await run(ctx, 'book_exception', { channel: 5, kind: 'special', date: '2026-12-12', start: '20:00', length: 30 })).error, /needs either program or paths/);
+  const grid = (await run(ctx, 'get_grid', { channel: 5, airings: 5 })).value;
+  assert.ok(grid.slots[0].nextAirings.length === 5);
+  assert.equal((await run(ctx, 'remove_exception', { channel: 5, exception: 'x-1' })).value.removed, 'x-1');
+  assert.deepEqual(box.config.channels[0].grid.exceptions.map((x) => x.id), ['x-2']);
+  assert.match((await run(ctx, 'remove_exception', { channel: 5, exception: 'x-9' })).error, /no exception "x-9"/);
+
+  // Block times.
+  box.config.channels[0].blocks = [{ id: 'b1', name: 'Mornings', trigger: { type: 'dayOfWeek', days: [1], startHour: 6, endHour: 9 }, files: [] }];
+  box.revision += 1;
+  const blk = (await run(ctx, 'set_block_schedule', { channel: 5, block: 'b1', days: [1, 3, 5], startHour: 7, endHour: 10, priority: 2 })).value;
+  assert.deepEqual([blk.block.trigger.days, blk.block.trigger.startHour, blk.block.trigger.endHour, blk.block.priority], [[1, 3, 5], 7, 10, 2]);
+  assert.deepEqual(box.sent.at(-1).commands.map((c) => c.type), ['block.setDays', 'block.setHours', 'block.setPriority']);
+  assert.match((await run(ctx, 'set_block_schedule', { channel: 5, block: 'b1', startHour: 7 })).error, /together/);
+  assert.match((await run(ctx, 'set_block_schedule', { channel: 5, block: 'nope', days: [1] })).error, /no block "nope"/);
+
+  // Ad traffic.
+  const ad = (await run(ctx, 'set_ad_traffic', { id: 'ad-1', category: 'food', flight: { from: '2026-12-01', to: '2026-12-24' }, dayparts: [], position: 'first', airs: 'often' })).value;
+  assert.deepEqual(ad.traffic, { advertiser: 'Acme Cars', category: 'food', flight: { from: '2026-12-01', to: '2026-12-24' }, position: 'first', airs: 'often' }, 'an emptied list is cleared');
+  assert.deepEqual(box.sent.at(-1).commands[0], { type: 'item.set', collection: 'pool', id: 'ad-1', fields: { category: 'food', flight: { from: '2026-12-01', to: '2026-12-24' }, dayparts: null, position: 'first', airs: 'often' } });
+  assert.match((await run(ctx, 'set_ad_traffic', { id: 'ad-1', category: 'cars' })).error, /category must be one of/);
+  assert.match((await run(ctx, 'set_ad_traffic', { id: 'ad-1', dayparts: ['brunch'] })).error, /dayparts must be from/);
+  assert.match((await run(ctx, 'set_ad_traffic', { id: 'nope', category: 'food' })).error, /No ad "nope"/);
+
+  // Library edits.
+  const lib = (await run(ctx, 'update_library_items', { ids: ['a'], addTags: ['Holiday'], series: { season: 2 } })).value;
+  assert.equal(lib.changed, 1);
+  assert.deepEqual(box.libraryUpdates[0], { id: 'a', fields: { series: { name: 'Show', season: 2, episode: 1 }, tags: ['Holiday'] } });
+  assert.match((await run(ctx, 'update_library_items', { ids: ['a', 'b'], title: 'X' })).error, /one item at a time/);
+  assert.match((await run(ctx, 'update_library_items', { ids: ['zzz'], kind: 'movie' })).error, /Not in the library/);
+});
+
 // ---------- The bridge's gates ----------
 
 test('the bridge refuses everything but the MCP commands, and only grid edits of a channel', () => {
   assert.equal(mcpCommandDenial({ type: 'settings.set', path: ['crtEnabled'], value: true }), null);
   assert.equal(mcpCommandDenial({ type: 'channel.setFields', channel: 5, fields: { grid: { slots: [] } } }), null);
   assert.equal(mcpCommandDenial({ type: 'owner.setSettings', channel: 5, values: { 'commercials-weights': false } }), null);
+  assert.equal(mcpCommandDenial({ type: 'block.setHours', channel: 5, id: 'b', startHour: 6, endHour: 9 }), null);
+  assert.equal(mcpCommandDenial({ type: 'item.set', collection: 'pool', id: 'a', fields: { category: 'food', airs: 'often' } }), null);
+  assert.ok(mcpCommandDenial({ type: 'item.set', collection: 'pool', id: 'a', fields: { file: { path: 'x' } } }), 'not an ad’s file');
+  assert.ok(mcpCommandDenial({ type: 'item.set', collection: 'flows', id: 'a', fields: { category: 'x' } }), 'not another collection');
+  assert.ok(mcpCommandDenial({ type: 'block.remove', channel: 5, id: 'b' }), 'no removing blocks');
+  assert.equal(mcpLibraryDenial({ updates: [{ id: 'a', fields: { tags: ['x'], title: 'y' } }] }), null);
+  assert.ok(mcpLibraryDenial({ updates: [{ id: 'a', fields: { duration: 5 } }] }), 'not an item’s duration');
+  assert.ok(mcpLibraryDenial({ updates: [] }));
+  assert.ok(mcpLibraryDenial(null));
   for (const cmd of [
     { type: 'plugin.setApproval', id: 'x' }, { type: 'config.patch', ops: [] }, { type: 'item.insert' }, { type: 'channel.remove', channel: 5 },
     { type: 'channel.setFields', channel: 5, fields: { grid: {}, files: [] } }, { type: 'channel.setFields', channel: 5, fields: {} }, null, { type: 7 },
@@ -356,7 +427,7 @@ test('the bridge refuses everything but the MCP commands, and only grid edits of
   assert.deepEqual(mcpSwitches({ network: { mcpEnabled: true, mcpWrites: true } }), { enabled: true, writes: true });
   assert.ok(REMOTE_DENIED_SETTINGS.network, 'the MCP switches live under a section remote clients may never write');
   assert.match(connectCommand({ appPath: 'C:\\repo', packaged: false, execPath: 'x' }), /^claude mcp add reruntv -- node "C:\\repo[\\/]scripts[\\/]mcp-server\.js"$/);
-  assert.match(connectCommand({ appPath: 'C:\\App\\resources\\app.asar', packaged: true, execPath: 'C:\\App\\RerunTV.exe' }), /ELECTRON_RUN_AS_NODE=1 -- "C:\\App\\RerunTV\.exe" ".*server\.js"$/);
+  assert.equal(connectCommand({ appPath: 'C:\\App\\resources\\app.asar', packaged: true, execPath: 'C:\\App\\RerunTV.exe' }), 'claude mcp add reruntv -- "C:\\App\\RerunTV.exe" --mcp');
 });
 
 function request(port, pathname, { method = 'GET', headers = {}, body } = {}) {
@@ -424,6 +495,7 @@ test('bridge: a read session reads, but cannot write or tune', async (t) => {
   assert.equal((await post(port, '/api/mcp/library/getIndex', token, {})).status, 200);
   assert.deepEqual(libraryCalls, [['getIndex', { remote: true }]]);
   assert.equal((await post(port, '/api/mcp/library/scanRoot', token, {})).status, 403, 'library writes are not open');
+  assert.equal((await post(port, '/api/mcp/library/applyItemUpdates', token, { updates: [{ id: 'a', fields: { tags: ['x'] } }] })).status, 403, 'a read session cannot edit the library');
   assert.equal((await post(port, '/api/mcp/commands', token, { commands: [{ type: 'settings.set', path: ['crtEnabled'], value: false }] })).status, 403);
   assert.equal((await post(port, '/api/mcp/tune', token, { channel: 5 })).status, 403);
   assert.deepEqual(tuned, []);
@@ -461,6 +533,10 @@ test('bridge: a write session writes only while changes are on, and the LAN deny
   assert.equal((await post(port, '/api/mcp/commands', token, { commands: [] })).status, 400);
   assert.equal((await request(port, '/api/mcp/commands', { method: 'POST', headers: auth(token, { 'Content-Type': 'text/plain' }), body: JSON.stringify(crtOff) })).status, 403);
 
+  const libOk = await post(port, '/api/mcp/library/applyItemUpdates', token, { updates: [{ id: 'a', fields: { tags: ['x'] } }] });
+  assert.equal(libOk.status, 200);
+  const libBad = await post(port, '/api/mcp/library/applyItemUpdates', token, { updates: [{ id: 'a', fields: { duration: 1 } }] });
+  assert.equal(libBad.json.reason, 'denied');
   assert.equal((await post(port, '/api/mcp/tune', token, { channel: 7 })).json.ok, true);
   assert.deepEqual(tuned, [7]);
   assert.equal((await post(port, '/api/mcp/tune', token, { channel: 'seven' })).status, 400);
