@@ -220,7 +220,7 @@ function recordingTools(ref, rec) {
   station.value = rec.station || '';
   station.addEventListener('change', () => { rec.station = station.value.trim(); });
   const found = rec.stationFound
-    ? h('span', { className: 'library-reason', text: ` Recognised by ${plural(rec.stationFound.bumpers, 'bumper')} seen before.` })
+    ? h('span', { className: 'library-reason', text: ` Recognised by ${plural(rec.stationFound.bumpers, 'bumper')} seen before${rec.stationFound.byPicture ? ` (${rec.stationFound.byPicture} by picture)` : ''}.` })
     : null;
   const item = { id: rec.itemId, ref, duration: rec.duration };
   const remember = prefs().adMemory && prefs().stationMemory;
@@ -256,7 +256,7 @@ function recordingTools(ref, rec) {
 }
 
 /**
- * A recording's pieces in words: how many episodes, ads (and how many seen before) and bumpers.
+ * A recording's pieces in words: how many episodes, ads (how many seen before, how many promos) and bumpers.
  * @param {Array<object>} pieces Its pieces.
  * @returns {string} The summary.
  */
@@ -265,8 +265,9 @@ function recordingSummary(pieces) {
   const ads = pieces.filter((p) => p.use === 'commercial');
   const known = ads.filter((p) => p.ad && p.ad.how === 'same').length;
   const bumpers = pieces.filter((p) => p.use === 'bumper').length;
+  const promos = ads.filter((p) => p.promoFor).length;
   const shows = [...new Set(pieces.filter((p) => p.use === 'program' && p.show).map((p) => (p.show.episode != null ? `${p.show.name} ${p.show.season}x${p.show.episode}` : p.show.name)))];
-  return `${plural(episodes, 'episode')}${shows.length ? ` (${shows.join(', ')})` : ''}, ${plural(ads.length, 'commercial')}${known ? ` (${known} seen before)` : ''}, ${plural(bumpers, 'bumper')}`;
+  return `${plural(episodes, 'episode')}${shows.length ? ` (${shows.join(', ')})` : ''}, ${plural(ads.length, 'commercial')}${known || promos ? ` (${[known ? `${known} seen before` : '', promos ? plural(promos, 'promo') : ''].filter(Boolean).join(', ')})` : ''}, ${plural(bumpers, 'bumper')}`;
 }
 
 /**
@@ -705,7 +706,9 @@ export function renderImporter() {
       pick.addEventListener('change', () => { p.use = pick.value; });
       let what = '';
       if (p.show) what = p.show.episode != null ? `${p.show.name} ${p.show.season}x${p.show.episode}` : p.show.name;
+      else if (p.ad && p.ad.how === 'picture') what = `known by its picture${p.ad.station ? `: ${p.ad.station}` : ''}`;
       else if (p.ad) what = p.ad.how === 'same' ? `seen before${p.ad.better ? ', this copy is sharper' : ''}` : 'a version of an ad seen before';
+      if (p.promoFor && p.use === 'commercial') what = `${what ? `${what} · ` : ''}a promo for ${p.promoFor.name}`;
       if (p.use === 'program' && p.act) what = `${what ? `${what} · ` : ''}act ${p.act}`;
       // "Ask" (import-better-copy): a sharper copy of a known ad gets a tick, ticked, to swap it in.
       const better = p.ad && p.ad.better && prefs().betterCopy === 'ask'

@@ -914,6 +914,22 @@ and station memory, and nothing has to be cut into files unless you want files.
 - **Station memory, light** (C13.3): the tape's bumpers and IDs go to ad memory too, with `kind: 'bumper'`
   and the station typed on the recording's row. `findPieces` names the station most of a tape's known
   bumpers belong to (`stationOf`), and the row offers it.
+- **Station memory by picture** (C13.3, 2026-12-06): a remembered bumper or ID keeps up to 24 frame hashes of its
+  picture (`pictures`, two frames a second, flat frames left out), like a show's title sequence in show memory.
+  - A bumper seen again by its sound is remembered again (no new pool entry), so one learned before it had a
+    picture gains it.
+  - `findPieces` looks at each short piece (35 s or less, up to 80 a tape) that no sound matched against those
+    pictures (`matchPicture`, 60% of the kept frames). A match is `how: 'picture'` and names its station, so a
+    bumper with a new soundtrack still says which station the tape is from (`stationOf` counts them, `byPicture`,
+    and the row says "1 by picture").
+  - Applying such a piece adds it to the pool and remembers its sound as a version of the bumper it looks like
+    (`pictureOf`), under that station.
+- **Promos for a show** (C13.3): an ad-length piece that plays a remembered show's theme, credits or sting music,
+  or a known episode's sound, for 4 s or more (`promoFor`, show-memory.js; looser than recognising an episode) is a
+  promo for that show. So is a piece marked a promo in the marks editor whose name contains a channel's name
+  (`promotedShowOf`). Its pool entry carries `promotes` and airs on the show's channel (`importCommands` ties it,
+  to a channel already in the box or one the same import makes). Ad memory keeps the show on the row
+  (`promotes`), so the same promo on a later tape is known as one without hearing the show again.
 - **A format from a tape** (`formatFromRecording`, core/formats.js): MAKE A FORMAT measures the first
   episode with a break after it: the slot, the program length, each break's share, and a cold open (a
   first act of 5 minutes or less). It is added to BREAKS › FORMATS as the user's own.
@@ -968,7 +984,8 @@ and station memory, and nothing has to be cut into files unless you want files.
   stops at the out point (checked live: a 15 s ad inside the tape played from 633.2 s and stopped at
   648.3 s).
 - **Not yet:**
-  - station memory's logo pictures and promos for which show (bumpers by sound only for now);
+  - a station's logo bug in the corner of its programs (position and look, for doc 19 identity bundles);
+  - a station's real format, measured per daypart and decade (round 2 of this phase);
   - traffic fields from the tape's date (needs phase 4).
 
 ### C13.1 How a recording comes in

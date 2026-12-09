@@ -30,6 +30,8 @@ const { cacheTable } = require('../util/db');
 const MAX_METADATA_REFS = 500;
 // Most episodes matched against each other in one call (a long series is matched by season).
 const MAX_SERIES_MATCH = 400;
+// At most this many short pieces of one recording are looked at by their picture (station memory).
+const MAX_PICTURE_PIECES = 80;
 
 // A scan walks a whole root before it reads anything, and stops early rather
 // than reading an unexpectedly enormous tree. A root is normally one show or
@@ -675,7 +677,10 @@ function createLibraryService({
 
     // A recording's pieces, each recognised as far as it can be: ads and bumpers by ad memory (`ad`, with
     // `how` same/version and `better` when this copy is sharper), program pieces by show memory (`show`),
-    // and the acts of one episode grouped (`episode`, `act`). Host-only: it reads the whole file once.
+    // and the acts of one episode grouped (`episode`, `act`). A short piece no sound matched is looked at by
+    // its picture against the bumpers station memory keeps pictures of (`how: 'picture'`); an ad-length one
+    // that plays a remembered show's music or sound is a promo for it (`promoFor`). Host-only: it reads the
+    // whole file once.
     async findPieces({ ref }) {
       if (!isLocalVideo(ref)) throw new Error('A local video file is required.');
       if (!prints.available()) return { available: false };
@@ -701,9 +706,12 @@ function createLibraryService({
           const codes = fp.codes.slice(Math.round(p.startS * 10), Math.round(p.endS * 10));
           if (p.kind !== 'program') {
             const known = recordings.matchAd(codes, p.lengthS, ads);
-            if (!known) return p;
+            // A promo for a remembered show: as the known ad says, or by the show's sound in it.
+            const promo = (known && known.ad.promotes) || (p.kind === 'commercial' && profiles.length ? showMemory.promoFor(profiles, codes) : null);
+            const out = promo ? { ...p, promoFor: { profileId: promo.profileId || null, name: promo.name, how: promo.how || 'remembered' } } : p;
+            if (!known) return out;
             return {
-              ...p,
+              ...out,
               ad: {
                 id: known.ad.id, name: known.ad.name, how: known.how, share: known.share, kind: known.ad.kind || 'commercial', station: known.ad.station || null,
                 better: known.how === 'same' && recordings.isBetterCopy(known.ad, width),
@@ -714,14 +722,36 @@ function createLibraryService({
           return show && show.how !== 'folder' ? { ...p, show } : p;
         });
       }
+      // Station memory by picture: a short piece no sound matched, against the bumpers and IDs kept with
+      // their frames (two a second, so each kept frame has one close to it in time).
+      const pictured = ads.filter((a) => Array.isArray(a.pictures) && a.pictures.length);
+      if (pictured.length) {
+        let looked = 0;
+        for (let i = 0; i < pieces.length && looked < MAX_PICTURE_PIECES; i += 1) {
+          const p = pieces[i];
+          if (p.kind === 'program' || p.ad || p.lengthS > recordings.PICTURE_MAX_S) continue;
+          looked += 1;
+          // eslint-disable-next-line no-await-in-loop -- one ffmpeg run at a time
+          const frames = await hashFrames(ref, p.startS, p.lengthS, 2);
+          const seen = recordings.matchPicture(frames, pictured);
+          if (seen) {
+            pieces[i] = {
+              ...p,
+              ad: { id: seen.ad.id, name: seen.ad.name, how: 'picture', share: seen.share, kind: seen.ad.kind || 'bumper', station: seen.ad.station || null, better: false },
+            };
+          }
+        }
+      }
       const typical = profiles.map((pr) => pr.shape && pr.shape.typicalLengthS).find((x) => x > 0);
       pieces = recordings.spreadShows(recordings.groupEpisodes(pieces, { episodeS: typical || 1500 }));
       return { available: true, duration: pass.duration, width, pieces, recording: recordings.looksLikeRecording(pieces), station: recordings.stationOf(pieces) };
     },
 
     // Remembers confirmed commercials, bumpers and IDs from recordings (ad memory, and station memory for
-    // bumpers): `items` are `{ ref, startS, endS, name?, kind?, station? }`. An ad already remembered gains
-    // this copy (and the station, if it had none); a version (a 15 s cut of a 30 s ad) is linked to it.
+    // bumpers): `items` are `{ ref, startS, endS, name?, kind?, station?, promotes?, pictureOf? }`. An ad
+    // already remembered gains this copy (and the station, the show it promotes and its picture, if it had
+    // none); a version (a 15 s cut of a 30 s ad, or a bumper known by its picture with other sound,
+    // `pictureOf`) is linked to it. A bumper keeps a few frame hashes of its picture (station memory).
     async learnAds({ items }) {
       if (!Array.isArray(items)) throw new Error('A list of ads is required.');
       // One result per item, in order (null for one that couldn't be read), so the caller can link each
@@ -744,17 +774,30 @@ function createLibraryService({
         const codes = fp.codes.slice(Math.round(startS * 10), Math.round(endS * 10));
         const ads = Object.values(store.load().ads || {});
         const known = recordings.matchAd(codes, endS - startS, ads);
+        // A bumper's picture, for recognising its station by sight (a few frames a second over it).
+        const needsPicture = item.kind === 'bumper' && !(known && known.how === 'same' && Array.isArray(known.ad.pictures) && known.ad.pictures.length);
+        // eslint-disable-next-line no-await-in-loop -- one ffmpeg run at a time
+        const pictures = needsPicture ? recordings.pictureOf(await hashFrames(item.ref, startS, Math.min(endS - startS, recordings.PICTURE_MAX_S), 2)) : null;
         if (known && known.how === 'same') {
           const copies = [...(known.ad.copies || []), { file: item.ref, startS, width: widths.get(item.ref) || null, at: now() }].slice(-20);
-          store.upsertAd({ ...known.ad, copies, name: known.ad.name || item.name || null, station: known.ad.station || recordings.stationName(item.station) });
+          store.upsertAd({
+            ...known.ad, copies, name: known.ad.name || item.name || null, station: known.ad.station || recordings.stationName(item.station),
+            promotes: known.ad.promotes || recordings.promotedShow(item.promotes), pictures: known.ad.pictures || pictures,
+          });
           learned.push({ id: known.ad.id, how: 'same' });
           continue;
         }
         const id = `ad-${now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
         const record = recordings.adRecord({
-          id, codes, lengthS: endS - startS, name: item.name, file: item.ref, startS, width: widths.get(item.ref), kind: item.kind, station: item.station, now: now(),
+          id, codes, lengthS: endS - startS, name: item.name, file: item.ref, startS, width: widths.get(item.ref), kind: item.kind, station: item.station,
+          pictures, promotes: item.promotes, now: now(),
         });
         if (known && known.how === 'version') record.versionOf = known.ad.versionOf || known.ad.id;
+        else if (item.pictureOf && (store.load().ads || {})[item.pictureOf]) {
+          const twin = store.load().ads[item.pictureOf];
+          record.versionOf = twin.versionOf || twin.id;
+          if (!record.station) record.station = twin.station || null;
+        }
         store.upsertAd(record);
         learned.push({ id, how: known ? 'version' : 'new' });
       }
@@ -767,6 +810,7 @@ function createLibraryService({
       return Object.values(store.load().ads || {}).map((ad) => ({
         id: ad.id, name: ad.name, lengthS: ad.lengthS, kind: ad.kind || 'commercial', station: ad.station || null,
         copies: (ad.copies || []).length, versionOf: ad.versionOf || null, firstSeenAt: ad.firstSeenAt,
+        picture: Array.isArray(ad.pictures) && ad.pictures.length > 0, promotes: ad.promotes || null,
       }));
     },
 

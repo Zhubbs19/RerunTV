@@ -373,7 +373,7 @@ test('station memory: bumpers are remembered under a station, and a later tape i
     const two = await svc.api.findPieces({ ref: '/tapes/s2.mkv' });
     const bumper = two.pieces.find((p) => p.kind === 'bumper');
     assert.equal(bumper.ad && bumper.ad.kind, 'bumper');
-    assert.deepEqual(two.station, { name: 'Channel 9', bumpers: 1 }, 'the tape is from the station its bumper belongs to');
+    assert.deepEqual(two.station, { name: 'Channel 9', bumpers: 1, byPicture: 0 }, 'the tape is from the station its bumper belongs to');
   } finally {
     fs.statSync = realStat;
     delete SAMPLES['/tapes/s1.mkv'];
@@ -381,6 +381,73 @@ test('station memory: bumpers are remembered under a station, and a later tape i
   }
   assert.equal(rec.stationOf([{ ad: { station: 'A' } }, { ad: { station: 'B' } }, { ad: { station: 'B' } }, {}]).name, 'B');
   assert.equal(rec.stationName('   '), null);
+});
+
+test('station memory by picture: a bumper with a new soundtrack still names its station; promos name their show', async () => {
+  // The station's logo card: the same frames on both tapes, over different sound.
+  const logo = ['a1b2c3d4e5f60718', '1f2e3d4c5b6a7980', 'f0e1d2c3b4a59687', '0f1e2d3c4b5a6978', '55aa55aa33cc33cc', 'aa55aa55cc33cc33'];
+  const other = ['0123456789abcdef', 'fedcba9876543210', '3c3c3c3cc3c3c3c3', '5a5a5a5aa5a5a5a5'];
+  const frameHasher = async (ref, startS) => ((ref.endsWith('p1.mkv') && startS >= 229 && startS < 231) || (ref.endsWith('p2.mkv') && startS >= 199 && startS < 201) ? logo : other);
+  const tape = (seed, parts) => join(synth(seed, 200), ...parts.map((a, i) => copyOf(a, seed + i)), synth(seed + 50, 200));
+  // The second tape's promo plays 8 s of the show's theme under an announcer.
+  const promo = join(synth(8101, 10), copyOf(THEME.slice(0, Math.round(8 * fp.RATE)), 8102), synth(8103, 12));
+  SAMPLES['/tapes/p1.mkv'] = tape(500, [synth(8001, 30), synth(8002, 8)]);
+  SAMPLES['/tapes/p2.mkv'] = tape(600, [synth(8003, 8), promo]);
+  const black = (cuts, d) => ({ duration: d, black: cuts.map((t) => ({ from: t - 0.2, to: t + 0.2 })), silence: [] });
+  const recordingReader = {
+    pass: async (ref) => (ref.endsWith('p1.mkv') ? black([200, 230, 238], 438) : black([200, 208, 238], 438)),
+    header: async () => '  Stream #0:0: Video: h264, yuv420p, 640x480',
+  };
+  const { svc } = service({ recordingReader, frameHasher });
+  await svc.api.learnShows({ shows: [{ name: 'Harbor Days', entries: HARBOR }] });
+  const realStat = fs.statSync;
+  fs.statSync = (p) => (String(p).startsWith('/tapes/') ? { size: 1, mtimeMs: 1, isFile: () => true } : realStat(p));
+  try {
+    const one = await svc.api.findPieces({ ref: '/tapes/p1.mkv' });
+    assert.ok(!one.pieces.some((p) => p.promoFor), 'an ordinary ad promotes nothing');
+    const bump = one.pieces.find((p) => p.kind === 'bumper');
+    await svc.api.learnAds({ items: [{ ref: '/tapes/p1.mkv', startS: bump.startS, endS: bump.endS, kind: 'bumper', station: 'Channel 9' }] });
+    assert.equal(svc.api.listAds()[0].picture, true, 'the bumper keeps its picture');
+    const two = await svc.api.findPieces({ ref: '/tapes/p2.mkv' });
+    const seen = two.pieces.find((p) => p.kind === 'bumper');
+    assert.deepEqual([seen.ad.how, seen.ad.station], ['picture', 'Channel 9'], 'known by its picture, not its sound');
+    assert.deepEqual(two.station, { name: 'Channel 9', bumpers: 1, byPicture: 1 });
+    const ad = two.pieces.find((p) => p.kind === 'commercial');
+    assert.deepEqual([ad.promoFor.name, ad.promoFor.how], ['Harbor Days', 'theme'], 'a promo for the show its theme is from');
+    // Applying the second tape: the bumper's new sound is remembered as a version under the station, the
+    // promo under its show, and the promo airs where the show does.
+    const fx = require('./helpers/schedule-fixtures.js');
+    const imp = await fx.load('library/importer.js');
+    let n = 0;
+    const config = { channels: [{ number: 12, name: 'Harbor Days', files: [] }], interstitials: { pool: [] } };
+    const plan = imp.recordingSuggestions({ id: 't2', ref: '/tapes/p2.mkv', duration: 438 }, two.pieces.map((p) => ({ ...p, use: p.kind })), config, () => `p-${++n}`);
+    const learnRows = plan.learn.map(({ kind, station, promotes, pictureOf }) => [kind, station, promotes || null, pictureOf ? 'twin' : null]);
+    assert.deepEqual(learnRows, [['bumper', 'Channel 9', null, 'twin'], ['commercial', null, 'Harbor Days', null]]);
+    assert.equal(plan.ads[1].promotes, 'Harbor Days');
+    const { learned } = await svc.api.learnAds({ items: plan.learn });
+    const kept = svc.api.listAds();
+    const twin = kept.find((a) => a.id === learned[0].id);
+    assert.deepEqual([twin.station, !!twin.versionOf, twin.picture], ['Channel 9', true, true]);
+    assert.equal(kept.find((a) => a.id === learned[1].id).promotes.name, 'Harbor Days');
+    const commands = imp.importCommands({ channels: [], ads: plan.ads }, { makeChannel: () => ({}), config, atMs: 0 });
+    assert.deepEqual(commands.map((c) => c.item.channelAffinity), ['any', 12], 'the promo airs on the show’s channel');
+    // A bumper seen before by its sound is remembered again (its copy, and its picture if it had none).
+    const again = imp.recordingSuggestions({ id: 't3', ref: '/tapes/p3.mkv', duration: 438 }, [{ startS: 1, endS: 8, lengthS: 7, kind: 'bumper', use: 'bumper', ad: { id: 'ad-x', how: 'same', station: 'Channel 9' } }], config, () => 'z');
+    assert.deepEqual([again.ads.length, again.learn.map((l) => [l.kind, l.station, l.adId])], [0, [['bumper', 'Channel 9', null]]]);
+    // A promo marked by hand, named for a show the box has a channel for.
+    assert.equal(imp.promotedShowOf({ type: 'promo', name: 'Next week on Harbor Days' }, config.channels), 'Harbor Days');
+    assert.equal(imp.promotedShowOf({ type: 'commercial', name: 'Harbor Days soap' }, config.channels), null);
+    // A promo for a show this import makes a channel for.
+    const made = imp.importCommands({ channels: [{ name: 'Fin and Friends', kind: 'series', files: [] }], ads: [{ id: 'x', channelAffinity: 'any', promotes: 'fin and friends' }] },
+      { makeChannel: () => ({ number: 41, files: [] }), config: { channels: [] }, atMs: 0 });
+    assert.equal(made[1].item.channelAffinity, 41);
+  } finally {
+    fs.statSync = realStat;
+    delete SAMPLES['/tapes/p1.mkv'];
+    delete SAMPLES['/tapes/p2.mkv'];
+  }
+  assert.equal(rec.pictureOf(['0000000000000000', 'zz']), null, 'flat frames aren’t kept');
+  assert.equal(rec.pictureOf(Array.from({ length: 60 }, (_, i) => (i % 2 ? logo[0] : logo[1]))).length, 24);
 });
 
 test('a format measured from a tape, and a tape’s pieces as Splicer clips', async () => {

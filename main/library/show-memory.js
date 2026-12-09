@@ -40,6 +40,9 @@ const SIGNATURE_SHARE = 0.6;
 const SIGNATURE_MIN_S = 12;
 // The share of a title sequence's frames a file must show to be known by its picture.
 const PICTURE_SHARE = 0.5;
+// A promo (C13.3) plays a few seconds of its show: this much of the theme, credits or sting music, or of a
+// known episode's sound, in an ad-length piece makes it a promo for that show.
+const PROMO_RUN_S = 4;
 
 /**
  * A profile id from a show's name.
@@ -262,6 +265,33 @@ function recognizeShow(profiles, file) {
 }
 
 /**
+ * The show an ad-length piece of a recording promotes (station memory's promos, C13.3): a remembered show
+ * whose theme, credits or sting music, or a known episode's sound, plays in it for PROMO_RUN_S or more.
+ * Looser than recognize, which wants most of a signature: a promo plays only a few seconds of it.
+ * @param {Array<object>} profiles Show profiles.
+ * @param {?Uint16Array} codes The piece's sound.
+ * @returns {?{profileId: string, name: string, how: string, runS: number}} The show (how: 'theme',
+ *   'credits', 'sting' or 'episode'), or null.
+ */
+function promoFor(profiles, codes) {
+  if (!Array.isArray(profiles) || !codes || !codes.length) return null;
+  let best = null;
+  const longest = (sig, minRunS) => matchPair(codes, sig, { minRunS }).reduce((m, r) => Math.max(m, r.bEnd - r.bStart), 0);
+  for (const profile of profiles) {
+    const sound = profile.sound || {};
+    const tries = [['theme', sound.intro], ['credits', sound.credits], ['sting', sound.sting]]
+      .filter(([, sig]) => sig && sig.codes)
+      .map(([how, sig]) => [how, unpackCodes(sig.codes), Math.min(PROMO_RUN_S, (sig.lengthS || PROMO_RUN_S) * 0.6)]);
+    (profile.episodes || []).forEach((ep) => { if (ep.print) tries.push(['episode', unpackCodes(ep.print), PROMO_RUN_S]); });
+    for (const [how, sig, minRunS] of tries) {
+      const runS = longest(sig, minRunS);
+      if (runS >= minRunS && (!best || runS > best.runS)) best = { profileId: profile.id, name: profile.name, how, runS: Math.round(runS * 10) / 10 };
+    }
+  }
+  return best;
+}
+
+/**
  * Whether somebody said this file isn't this show: its sound matches a refused file's print (so a
  * renamed copy is refused too), or, without sound, its name and length do.
  * @param {object} profile A profile.
@@ -454,5 +484,5 @@ function exportProfile(profile) {
 }
 
 module.exports = {
-  buildProfile, recognize, summarize, details, forgetPart, addCorrection, renamesOf, teach, normalizeImportedProfile, exportProfile, profileIdOf, PROFILE_VERSION,
+  buildProfile, recognize, promoFor, summarize, details, forgetPart, addCorrection, renamesOf, teach, normalizeImportedProfile, exportProfile, profileIdOf, PROFILE_VERSION,
 };

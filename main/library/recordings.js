@@ -5,11 +5,14 @@
 // and keeps ad memory (C13.2): every confirmed commercial's fingerprint, so the same ad on a later tape
 // is recognised and not added to the pool again, a 15 s cut of a 30 s ad is linked to it as a version,
 // and a sharper copy is offered. Bumpers and station IDs are remembered the same way under the station
-// they belong to (station memory, light), so a later tape from that station is recognised by them.
+// they belong to (station memory), so a later tape from that station is recognised by them: by their
+// sound, and by their picture (a few frame hashes of each, the way show memory keeps a title sequence's
+// picture), so a bumper with a new soundtrack still names its station. A promo can carry the show it is
+// for (`promotes`).
 //
 // Pure apart from the fingerprint maths; the library service does the reading and the storing.
 const { clipsFromCuts, edgeTrim, mergeBoundaries } = require('../splicer/cuts');
-const { matchPair, packCodes, unpackCodes } = require('../media/fingerprint');
+const { hashHasDetail, matchPair, packCodes, pictureShare, unpackCodes } = require('../media/fingerprint');
 
 const STEP_S = 0.1;
 // What a piece is, by its length: a bumper or ID, a commercial or promo, or part of a program. Bumpers
@@ -23,6 +26,12 @@ const AD_PRINT_MAX_S = 60;
 // How much of the shorter of two ads must match for them to be the same ad (or versions of it).
 const SAME_AD_SHARE = 0.8;
 const VERSION_SHARE = 0.5;
+// A bumper's or ID's picture: at most this many frame hashes are kept, and this share of them must be
+// in a piece's frames for it to be the same bumper by its picture.
+const PICTURE_KEEP = 24;
+const PICTURE_MATCH_SHARE = 0.6;
+// Pieces up to this long are looked at by their picture (bumpers, IDs, short promos).
+const PICTURE_MAX_S = 35;
 // The name of a file that is a recording, not a show.
 const RECORDING_NAME = /\b(tape|vhs|betamax|recording|recorded|broadcast|aired|off[ ._-]?air|as[ ._-]?aired|with[ ._-]?commercials|w[ ._-]?commercials)\b/i;
 
@@ -123,12 +132,40 @@ function spreadShows(pieces) {
 }
 
 /**
+ * A bumper's picture as station memory keeps it: its frame hashes with something in them (not black or
+ * one colour), at most PICTURE_KEEP, spread evenly over the piece.
+ * @param {?Array<string>} frames Frame hashes (16 hex digits each).
+ * @returns {?Array<string>} The hashes kept, or null when none has detail.
+ */
+function pictureOf(frames) {
+  const own = (Array.isArray(frames) ? frames : []).filter((h) => typeof h === 'string' && /^[0-9a-f]{16}$/.test(h) && hashHasDetail(h));
+  if (!own.length) return null;
+  if (own.length <= PICTURE_KEEP) return own;
+  return Array.from({ length: PICTURE_KEEP }, (_, i) => own[Math.floor((i * own.length) / PICTURE_KEEP)]);
+}
+
+/**
+ * The show a promo is for, as ad memory keeps it.
+ * @param {*} show `{ profileId?, name }`, or a name.
+ * @returns {?{profileId: ?string, name: string}} The show, or null.
+ */
+function promotedShow(show) {
+  if (!show) return null;
+  const name = String(typeof show === 'string' ? show : show.name || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!name) return null;
+  return { profileId: typeof show === 'object' && show.profileId ? String(show.profileId).slice(0, 120) : null, name };
+}
+
+/**
  * An ad as ad memory keeps it.
  * @param {object} ad What is known: `{ id, codes (Uint16Array, the ad's own sound), lengthS, name?, file,
- *   startS, width?, kind? ('commercial' or 'bumper'), station? (whose bumper or ID it is), now }`.
+ *   startS, width?, kind? ('commercial' or 'bumper'), station? (whose bumper or ID it is), pictures? (a
+ *   bumper's frame hashes), promotes? (the show a promo is for), now }`.
  * @returns {object} The memory row.
  */
-function adRecord({ id, codes, lengthS, name = null, file, startS = 0, width = null, kind = 'commercial', station = null, now = Date.now() }) {
+function adRecord({
+  id, codes, lengthS, name = null, file, startS = 0, width = null, kind = 'commercial', station = null, pictures = null, promotes = null, now = Date.now(),
+}) {
   const print = codes.slice(0, Math.round(AD_PRINT_MAX_S / STEP_S));
   return {
     id, name: name ? String(name).slice(0, 200) : null, lengthS: Math.round(lengthS * 10) / 10,
@@ -136,7 +173,26 @@ function adRecord({ id, codes, lengthS, name = null, file, startS = 0, width = n
     print: packCodes(print), printS: Math.round(print.length * STEP_S * 10) / 10,
     copies: [{ file: String(file).slice(0, 500), startS, width: Number(width) || null, at: now }],
     versionOf: null, firstSeenAt: now,
+    pictures: pictureOf(pictures), promotes: promotedShow(promotes),
   };
+}
+
+/**
+ * The remembered bumper or ID a piece is by its picture (station memory): the row whose kept frames are
+ * most in the piece's frames, PICTURE_MATCH_SHARE of them or more.
+ * @param {?Array<string>} frames The piece's frame hashes.
+ * @param {Array<object>} ads Ad memory rows (only those with `pictures` take part).
+ * @returns {?{ad: object, how: 'picture', share: number}} The match, or null.
+ */
+function matchPicture(frames, ads) {
+  if (!Array.isArray(frames) || !frames.length) return null;
+  let best = null;
+  for (const ad of ads || []) {
+    if (!Array.isArray(ad.pictures) || !ad.pictures.length) continue;
+    const share = pictureShare(frames, ad.pictures);
+    if (share >= PICTURE_MATCH_SHARE && (!best || share > best.share)) best = { ad, how: 'picture', share: Math.round(share * 100) / 100 };
+  }
+  return best;
 }
 
 /**
@@ -174,18 +230,24 @@ function stationName(name) {
 
 /**
  * The station a recording is from, by its bumpers and IDs (station memory): the station most of its
- * recognised bumpers belong to.
- * @param {Array<object>} pieces The recording's pieces, a recognised one with `ad.station`.
- * @returns {?{name: string, bumpers: number}} The station and how many of its bumpers were found, or null.
+ * recognised bumpers belong to, by their sound or their picture.
+ * @param {Array<object>} pieces The recording's pieces, a recognised one with `ad.station` (and `ad.how`
+ *   'picture' when only its picture was known).
+ * @returns {?{name: string, bumpers: number, byPicture: number}} The station, how many of its bumpers were
+ *   found, and how many of those by their picture alone; or null.
  */
 function stationOf(pieces) {
   const counts = new Map();
   (pieces || []).forEach((p) => {
     const name = p && p.ad && p.ad.station;
-    if (name) counts.set(name, (counts.get(name) || 0) + 1);
+    if (!name) return;
+    const have = counts.get(name) || { bumpers: 0, byPicture: 0 };
+    have.bumpers += 1;
+    if (p.ad.how === 'picture') have.byPicture += 1;
+    counts.set(name, have);
   });
   let best = null;
-  counts.forEach((n, name) => { if (!best || n > best.bumpers) best = { name, bumpers: n }; });
+  counts.forEach((n, name) => { if (!best || n.bumpers > best.bumpers) best = { name, ...n }; });
   return best;
 }
 
@@ -212,5 +274,5 @@ function widthFromHeader(header) {
 
 module.exports = {
   piecesFromPass, looksLikeRecording, namedLikeRecording, groupEpisodes, spreadShows, adRecord, matchAd, isBetterCopy, widthFromHeader,
-  kindOfLength, stationName, stationOf, BUMPER_MAX_S, COMMERCIAL_MAX_S,
+  kindOfLength, stationName, stationOf, pictureOf, promotedShow, matchPicture, BUMPER_MAX_S, COMMERCIAL_MAX_S, PICTURE_MAX_S,
 };

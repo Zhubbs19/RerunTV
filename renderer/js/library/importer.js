@@ -448,7 +448,15 @@ export function importCommands(plan, { makeChannel, config, atMs, addedAt = null
     if (suggestion.playOrder) channel.playOrder = suggestion.playOrder;
     commands.push({ type: 'channel.insert', channel });
   });
-  (plan.ads || []).forEach((entry) => commands.push({ type: 'item.insert', collection: 'pool', item: entry }));
+  // A promo for a show airs on the channel that carries it: one already in the box, or one this import makes.
+  const byName = new Map();
+  const nameKey = (n) => String(n || '').trim().toLowerCase();
+  (config.channels || []).forEach((ch) => { if (ch.name && !byName.has(nameKey(ch.name))) byName.set(nameKey(ch.name), ch.number); });
+  commands.forEach((c) => { if (c.type === 'channel.insert' && !byName.has(nameKey(c.channel.name))) byName.set(nameKey(c.channel.name), c.channel.number); });
+  (plan.ads || []).forEach((entry) => {
+    const home = entry.promotes && entry.channelAffinity === 'any' ? byName.get(nameKey(entry.promotes)) : undefined;
+    commands.push({ type: 'item.insert', collection: 'pool', item: home != null ? { ...entry, channelAffinity: home } : entry });
+  });
   return commands;
 }
 
@@ -489,7 +497,8 @@ export function recordingCandidate(item) {
  * @param {string} [opts.betterCopy='use'] A sharper copy of a known ad: 'use' swaps it in, 'ask' only where
  *   its piece's tick (`useBetter`) wasn't cleared, 'keep' never.
  * @returns {{channels: Array<object>, ads: Array<object>, learn: Array<object>, better: Array<object>}} The
- *   plan; each `learn` row names the pool entry it is (`adId`).
+ *   plan; each `learn` row names the pool entry it is (`adId`; null for a bumper seen before, remembered
+ *   again for its copy and picture).
  */
 export function recordingSuggestions(item, pieces, config, newId, { station = null, stationMemory = true, betterCopy = 'use' } = {}) {
   const file = { path: item.ref, duration: item.duration, source: 'local', item: item.id };
@@ -529,6 +538,9 @@ export function recordingSuggestions(item, pieces, config, newId, { station = nu
         const old = pool.find((e) => e && e.memoryId === p.ad.id);
         if (old) out.better.push({ id: old.id, file: { ...old.file, path: item.ref, inS: p.startS, outS: p.endS, duration: p.lengthS } });
       }
+      // A bumper seen before is remembered again (no new pool entry): ad memory gains this copy, and the
+      // bumper its picture if it had none, so later tapes can know the station by sight.
+      if (use === 'bumper' && stationMemory) out.learn.push({ ref: item.ref, startS: p.startS, endS: p.endS, kind: 'bumper', station: station || p.ad.station || null, adId: null });
       return;
     }
     const type = use === 'bumper' ? 'adBreakIn' : 'commercial';
@@ -538,12 +550,36 @@ export function recordingSuggestions(item, pieces, config, newId, { station = nu
       text: null, contentTags: [], item: item.id, fromRecording: true,
     });
     const ad = out.ads[out.ads.length - 1];
-    // Commercials go to ad memory; bumpers and IDs too, under the tape's station (station memory).
+    // A promo for a show (C13.3): it airs where that show does (importCommands ties it to the channel).
+    const promotes = use === 'commercial' ? promotedShowOf(p, channels) : null;
+    if (promotes) ad.promotes = promotes;
+    // Commercials go to ad memory; bumpers and IDs too, under the tape's station (station memory). A bumper
+    // known only by its picture is the station's own: it keeps that station unless one was typed.
     if (use === 'bumper' && !stationMemory) return;
-    out.learn.push({ ref: item.ref, startS: p.startS, endS: p.endS, kind: use, station: stationMemory ? station : null, adId: ad.id });
-    if (station && stationMemory) ad.station = station;
+    const own = station || (p.ad && p.ad.how === 'picture' ? p.ad.station : null);
+    const row = { ref: item.ref, startS: p.startS, endS: p.endS, kind: use, station: stationMemory ? own || null : null, adId: ad.id };
+    if (promotes) row.promotes = promotes;
+    if (p.ad && p.ad.how === 'picture') row.pictureOf = p.ad.id;
+    out.learn.push(row);
+    if (own && stationMemory) ad.station = own;
   });
   return out;
+}
+
+/**
+ * The show a recording's piece promotes (C13.3), if any: the one show memory heard in it (`promoFor`), else,
+ * for a piece marked a promo in the marks editor, the channel whose name its name contains.
+ * @param {object} piece The piece (`promoFor`, `type`, `name`).
+ * @param {Array<object>} channels The box's channels.
+ * @returns {?string} The show's name, or null.
+ */
+export function promotedShowOf(piece, channels) {
+  if (piece.promoFor && piece.promoFor.name) return piece.promoFor.name;
+  if (piece.type !== 'promo' || !piece.name) return null;
+  const text = String(piece.name).toLowerCase();
+  const hit = (channels || []).map((ch) => String(ch.name || '').trim()).filter((n) => n.length >= 3 && text.includes(n.toLowerCase()))
+    .sort((a, b) => b.length - a.length)[0];
+  return hit || null;
 }
 
 // How a whole tape can air on a Recordings channel (C13.5), and that channel's name for each.
