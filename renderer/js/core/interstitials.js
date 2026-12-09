@@ -19,6 +19,7 @@ import { MIN_FIT_BREAK_S, creditsSpeedupFor, setBreakReachProvider } from './fit
 import { fadeSnapWindowMs, fadesOf, snapOffsetsToFades } from './fades.js';
 import { overrideValue, settingById, settingFor, settingSource } from './settings-registry.js';
 import { daypartAt, daypartsFor, nextDaypartChange } from './dayparts.js';
+import { bookBreak, poolHasTraffic } from './traffic.js';
 import { poolEntriesOfType } from './config-index.js';
 import { adAirs, entryAirs } from './ad-weights.js';
 import { fillToLength, reachableLengths } from './ad-fill.js';
@@ -995,6 +996,18 @@ function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podM
   }
 
   if (!segments.length) return null;
+  // At a real instant (a break over the show, not a plan), traffic decides which same-length ad fills
+  // each spot (core/traffic.js); in a plan the airing-time pass (plannedSegments) does it.
+  if (windowStart > 0 && poolHasTraffic(pool)) {
+    const spots = segments.map((seg) => ({
+      ...seg, durMs: seg.windowEnd - seg.windowStart, lead: !!seg.lead,
+      options: seg.type === 'commercial' ? (seg.alts || []).filter((e) => Math.round(spotLengthMs(e) / 1000) === Math.round((seg.windowEnd - seg.windowStart) / 1000) && !weigher.lead(e)) : null,
+    }));
+    const booked = trafficPass(ch, block, spots, windowStart, (opts && opts.rating) || null, seedKey, slotIndex);
+    let at = windowStart;
+    booked.forEach((seg) => { seg.windowStart = at; seg.windowEnd = at + seg.durMs; at += seg.durMs; delete seg.durMs; delete seg.options; if (!seg.lead) delete seg.lead; });
+    return { segments: booked, windowStart, windowEnd: at };
+  }
   return { segments, windowStart, windowEnd: cursor };
 }
 
@@ -1337,6 +1350,19 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
   }
   if (idPick) push(idPick.type, idPick.entry, idPick.durS);
   if (outPick) push(outPick.type, outPick.entry, outPick.durS);
+  // Traffic (core/traffic.js): which same-length ad fills each spot of the fitted break.
+  if (poolHasTraffic(pool) && segments.some((seg) => seg.type === 'commercial')) {
+    const ads = listOf('commercial');
+    const spots = segments.map((seg) => {
+      const durMs = seg.windowEnd - seg.windowStart;
+      const sec = Math.round(durMs / 1000);
+      return { ...seg, durMs, lead: !!seg.lead, options: seg.type === 'commercial' ? ads.filter((e) => Math.round(spotLengthMs(e) / 1000) === sec && !weigher.lead(e)) : null };
+    });
+    let at = windowStart;
+    const booked = trafficPass(ch, block, spots, windowStart, shape.rating || null, seedKey, 0);
+    booked.forEach((seg) => { seg.windowStart = at; seg.windowEnd = at + seg.durMs; at += seg.durMs; delete seg.durMs; delete seg.options; if (!seg.lead) delete seg.lead; });
+    segments.splice(0, segments.length, ...booked);
+  }
   // Float rounding: the last segment always ends exactly on the break's end.
   if (segments.length) segments[segments.length - 1].windowEnd = windowEnd;
   return segments;
@@ -1382,8 +1408,10 @@ function fitBreakAt(ch, source, atMs, pool, knownPos) {
     stationId: !!pos.fitAt.stationId,
     adMaxMs: pos.fitAt.adMaxS != null ? pos.fitAt.adMaxS * 1000 : null,
     localMs: pos.fitAt.localS ? pos.fitAt.localS * 1000 : 0,
+    // The program's rating, for ads booked only in some ratings (traffic, core/traffic.js).
+    rating: (pos.file && pos.file.rating) || ch.rating || null,
   };
-  const memoKey = `${ch.number}|${source.block ? source.block.id : ''}|${seedKey}|${windowStart}|${windowEnd}|${tags.in}|${tags.comm}|${tags.out}|${shape.stationId}|${shape.adMaxMs}|${shape.localMs}`;
+  const memoKey = `${ch.number}|${source.block ? source.block.id : ''}|${seedKey}|${windowStart}|${windowEnd}|${tags.in}|${tags.comm}|${tags.out}|${shape.stationId}|${shape.adMaxMs}|${shape.localMs}|${shape.rating}`;
   if (fitPodMemoGen !== S.configGeneration || fitPodMemoConfig !== S.config) {
     fitPodMemo = new Map();
     fitPodMemoGen = S.configGeneration;
@@ -1794,8 +1822,9 @@ export const PLAN_SHAPERS = [
 ];
 
 /**
- * Keeps handpicked ads (core/ad-weights.js) to their hourly limits, counted per hour of program
- * time in one pass of the loop: past "at most", a handpicked spot is swapped for a same-length ad
+ * Keeps handpicked ads (core/ad-weights.js) to their hourly limits, and any ad with its own traffic
+ * "per hour" to that, counted per hour of program time in one pass of the loop: past "at most", the
+ * spot is swapped for a same-length ad
  * from the same pick (or left out when there's none); short of "at least", a same-length ad is
  * swapped for it. An ad's own limits win over the channel's and block's.
  * @param {object} ctx The plan context (planFile).
@@ -1807,12 +1836,12 @@ function limitHandpicked(ctx) {
   const sameLength = (a, b) => Math.round(spotLengthMs(a) / 1000) === Math.round(b / 1000);
   const counts = new Map();
   const key = (hour, entry) => `${hour}|${entry.id != null ? entry.id : ''}|${spotLengthMs(entry)}`;
-  // At most.
+  // At most: a handpicked ad's limit, and any ad's own "per hour" (traffic, docs/design/20 C6).
   refs.forEach(({ ref, hour }) => {
-    if (!ref.lead || !ref.entry) return;
+    if (!ref.entry || (!ref.lead && !(Number(ref.entry.perHour) > 0))) return;
     const k = key(hour, ref.entry);
     const n = (counts.get(k) || 0) + 1;
-    const max = limit(ref.entry, 'airsMaxPerHour', 'commercials-handpicked-max');
+    const max = ref.lead ? limit(ref.entry, 'airsMaxPerHour', 'commercials-handpicked-max') : Number(ref.entry.perHour);
     if (!(max > 0) || n <= max) { counts.set(k, n); return; }
     const inPod = new Set(refs.filter((r) => r.ref.pod === ref.pod).map((r) => r.ref.entry));
     const options = (ref.limitAlts || []).filter((e) => !inPod.has(e) && !ctx.weigher.lead(e) && sameLength(e, ref.durMs));
@@ -1879,6 +1908,7 @@ function planFile(ch, block, pool, lookup, forcedPool, files, file, i, d, startS
     firstBreakS: Math.max(0, Number(airingSetting('commercials-first-break', ch, block)) || 0) * 60,
     variety: adVarietyRule(ch, block),
     weigher: adWeigher(ch, block),
+    traffic: poolHasTraffic(pool),
     // A file's slot in program time, for midSlots (which works in ms from a start).
     bs: { ordinal: i, fileStartMs: 0, fileEndMs: d * 1000 },
     podOpts: (extra) => ({ ...(extra || {}), lookup }),
@@ -1899,6 +1929,12 @@ function planFile(ch, block, pool, lookup, forcedPool, files, file, i, d, startS
         if (r.swaps.length < 2) r.swaps = null;
       }
       if (r.alts && r.type === 'commercial') r.limitAlts = r.alts; // for the handpicked limits; removed by them
+      // The same-length ads traffic may swap in at airing (core/traffic.js), only when the pool books by traffic.
+      if (r.alts && r.type === 'commercial' && ctx.traffic) {
+        const sec = Math.round(r.durMs / 1000);
+        const same = r.alts.filter((e) => Math.round(spotLengthMs(e) / 1000) === sec && !ctx.weigher.lead(e));
+        if (same.length > 1) r.trafficAlts = same;
+      }
       delete r.alts;
     });
     const at = PLAN_POSITION_SHAPERS.reduce((pos, shaper) => shaper.at(pos, ctx), atS);
@@ -2095,7 +2131,7 @@ function assemblePlan(d, atStart, mids, credits) {
  * @param {?object} [block] The block airing, for its own ad levels.
  * @returns {Array<object>} The segments (`type`, `label`, `pod`, `entry`, `windowStart`, `windowEnd`).
  */
-function plannedSegments(ch, seg, breakStart, breakEnd, block = null) {
+function plannedSegments(ch, seg, breakStart, breakEnd, block = null, rating = null) {
   const out = [];
   const used = new Set(seg.refs.map((r) => r.entry));
   const airing = Math.floor(breakStart / 1000);
@@ -2115,11 +2151,68 @@ function plannedSegments(ch, seg, breakStart, breakEnd, block = null) {
         entry = pick;
       }
     }
-    out.push({ type: ref.type, label: ref.label, pod: ref.pod, entry, windowStart: cursor, windowEnd: cursor + ref.durMs });
+    out.push({ type: ref.type, label: ref.label, pod: ref.pod, entry, windowStart: cursor, windowEnd: cursor + ref.durMs, durMs: ref.durMs, lead: !!ref.lead, options: ref.trafficAlts });
     cursor += ref.durMs;
   });
-  if (out.length) out[out.length - 1].windowEnd = breakEnd;
-  return out;
+  const booked = trafficPass(ch, block, out, breakStart, rating, `swap:${ch.number}:${seg.index}`, airing);
+  // Lengths never change; a spot booked first or last moves, so the windows are laid out again.
+  let at = breakStart;
+  booked.forEach((s) => { s.windowStart = at; s.windowEnd = at + s.durMs; at += s.durMs; delete s.durMs; delete s.lead; delete s.options; });
+  if (booked.length) booked[booked.length - 1].windowEnd = breakEnd;
+  return booked;
+}
+
+// One generated network promo per length, so a lookup of the same break returns the same entry.
+const unsoldPromos = new Map();
+
+/**
+ * The traffic rules for a channel and block at a break's time (BREAKS › AD BREAKS › Traffic, or the
+ * channel's, block's or daypart's own).
+ * @param {?object} ch The channel.
+ * @param {?object} block The block airing, or null.
+ * @param {number} atMs The break's start.
+ * @returns {{separate: boolean, windowMin: number, unsold: string}} The rules.
+ */
+export function trafficRulesFor(ch, block, atMs) {
+  const win = Number(airingSetting('traffic-separation-window', ch, block, atMs));
+  return {
+    separate: airingSetting('traffic-separate', ch, block, atMs) !== false,
+    windowMin: Number.isFinite(win) && win > 0 ? win : 0,
+    unsold: String(airingSetting('traffic-unsold', ch, block, atMs) || 'psa-promo'),
+  };
+}
+
+/**
+ * A break's spots after traffic (core/traffic.js bookBreak), when the pool has any traffic fields; as
+ * they are otherwise. Pure: the break's time, the program's rating and the config decide it.
+ * @param {object} ch The channel.
+ * @param {?object} block The block airing, or null.
+ * @param {Array<object>} spots `{ type, entry, durMs, lead, options }` in break order.
+ * @param {number} atMs The break's start.
+ * @param {?string} rating The program's rating.
+ * @param {string} seedKey Seeds the swaps.
+ * @param {number} slot The pick's slot number.
+ * @returns {Array<object>} The spots.
+ */
+function trafficPass(ch, block, spots, atMs, rating, seedKey, slot) {
+  const pool = (S.config.interstitials && S.config.interstitials.pool) || [];
+  if (!poolHasTraffic(pool)) return spots;
+  const weigher = adWeigher(ch, block);
+  const sameLength = (e, durMs) => Math.round(spotLengthMs(e) / 1000) === Math.round(durMs / 1000);
+  return bookBreak(spots, trafficRulesFor(ch, block, atMs), { ch, config: S.config, atMs, rating }, {
+    pick: (list, salt) => pickDeterministic(weigher.keep(list), `${seedKey}:${salt}`, slot, weigher.weight),
+    psaFor: (durMs, ok) => {
+      const list = poolEntriesOfType(pool, 'commercial').filter((e) => e.category === 'psa' && sameLength(e, durMs) && ok(e)
+        && (e.channelAffinity === 'any' || e.channelAffinity === ch.number));
+      return pickDeterministic(list, `${seedKey}:psa`, slot) || null;
+    },
+    promoFor: (durMs) => {
+      const durS = Math.round(durMs / 1000);
+      if (!(durS > 0)) return null;
+      if (!unsoldPromos.has(durS)) unsoldPromos.set(durS, generatedBumperEntry('promo', durS));
+      return unsoldPromos.get(durS);
+    },
+  });
 }
 
 /**
@@ -2153,7 +2246,7 @@ function planBreakAt(ch, source, atMs, knownPos) {
     }
   }
   if (!seg) return null;
-  const segments = plannedSegments(ch, seg, breakStart, breakEnd, source.block || null);
+  const segments = plannedSegments(ch, seg, breakStart, breakEnd, source.block || null, (pos.file && pos.file.rating) || ch.rating || null);
   if (!segments.length) return null;
   const hit = segments.find((s) => atMs >= s.windowStart && atMs < s.windowEnd) || segments[0];
   return {

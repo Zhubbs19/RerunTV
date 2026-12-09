@@ -352,6 +352,32 @@ on k-1 depends on k-2…), separation across breaks uses a hash of the clock win
 previous picks: each category gets "its" breaks in the window by seed, which spreads them without
 looking back.
 
+**Built (2026-12-09, phase 4)** (`core/traffic.js`, pure):
+- **Fields** on a commercial in the pool, in its editor: ADVERTISER, CATEGORY (`TRAFFIC_CATEGORIES`, the
+  importer's guesses use the same ids), RUNS FROM … TO (`flight`), POSITION (first / last), AT MOST AN
+  HOUR (`perHour`), AT MOST (ABOUT) A DAY (`perDay`), ONLY IN THESE DAYPARTS, ONLY IN SHOWS RATED.
+  `airs` stays doc 19's AIRS. Seasons (`season`) stay as they were beside flights.
+- **Where the rules act:** they decide which ad of a length fills each spot, never a break's length. A
+  planned break (shows pause) is booked in `plannedSegments`, the same airing-time pass that swaps
+  spots for variety, from same-length alternatives the plan keeps (`trafficAlts`, only when the pool
+  has traffic fields); a break over the show in `buildPod` at its real time; a fitted break at the end
+  of `buildFitPod` (the program's rating is in its memo key). `bookBreak` swaps a spot that breaks a
+  rule or shares a category or advertiser with an earlier spot (with separation on); failing that,
+  unsold time is a PSA (a commercial in category `psa` of that length), then a generated network promo,
+  as `traffic-unsold` says; then ads booked first or last move there. Handpicked spots stay.
+- **Pure across breaks:** a 15 or 30 minute separation window gives each category and advertiser one
+  half of every window by a hash of the window (`windowAllows`), and `perDay` books an ad only in a
+  seeded 12 minutes of each of its `perDay` windows of the day (`frequencyAllows`), so nothing looks back
+  at earlier breaks. `perHour` is planned with the show: `limitHandpicked` now keeps any ad with its own
+  `perHour` to it, as it kept handpicked ads.
+- **Settings** (BREAKS › AD BREAKS › TRAFFIC card): `traffic-separate` (on), `traffic-separation-window`
+  (one break / 15 / 30 minutes), `traffic-unsold` (a PSA then a promo / a PSA / a promo / keep the ad).
+  Each has channel and block overrides and is daypart-able (decided when the break airs).
+- **Unchanged without traffic fields:** a pool with none skips all of it; the golden dump of 120 random
+  configs is identical.
+- **Not yet:** the kids' ad limit stays the format's (phase 2's `adMaxS`); per-week frequency; a traffic
+  report (phase 9's PROGRAM LOG).
+
 ## C7. Promos that know the schedule
 
 Because the grid knows what airs when, the station can promote it:
@@ -1485,7 +1511,7 @@ feature, because every format relies on it.
 | 2c | **Splicer into the importer** (C13): marks editor first (shared with 2a and 2b), then recordings in the importer, ad memory, station memory and formats from recordings, airing a recording, export | 2b, and 4 for ad traffic fields | One place to bring in tapes, recognised and reused |
 | 2d | **Built-in AI and Claude assist** (C14): a spike first (runtimes and models on this PC and on Linux), then senses and the Learner (no account, any PC), then the Looker, then the Claude plugin: identify and read cards first, then ads and tape pieces, then the schedule builder | 2b (show memory), 2c (ad and station memory), 5 for the schedule builder | Faster first imports; unknown ads named |
 | 3 | **Dayparts** as a settings layer and the Dayparts card. **Built 2026-12-09** for the clock-decided settings (C5's note) | 0 (G3) | Settings per daypart |
-| 4 | **Traffic** fields, separation, flights, daypart and rating limits, positions, unsold fill, Traffic card | 1, 3 | Station-like ad booking |
+| 4 | **Traffic** fields, separation, flights, daypart and rating limits, positions, unsold fill, Traffic card. **Built 2026-12-09** (C6's note) | 1, 3 | Station-like ad booking |
 | 5 | **Grid and rotation**: slots, rotation orders, blocks read as slots, GRID tab, NEW/repeat | 2 | Booked prime time; strips; series rotation |
 | 6 | **Exceptions**: specials, preemption with slip, marathons, overruns; holiday takeovers on top (doc 19 §3) | 5 | Real special nights |
 | 7 | **Promos from the grid**: Tonight at, Next on snipes, credits with promo, cross-channel | 5 | The station promotes itself |

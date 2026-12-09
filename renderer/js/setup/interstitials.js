@@ -28,6 +28,8 @@ import {
 import { S, commitConfigPatch, commitInPlace, commitItemEdit, dispatch, viewNow } from '../core/state.js';
 import { renderFormatsPanel } from './formats.js';
 import { AIRS_LEVELS, airsLabel, entryAirs } from '../core/ad-weights.js';
+import { TRAFFIC_CATEGORIES, TRAFFIC_RATINGS } from '../core/traffic.js';
+import { boxDayparts } from '../core/dayparts.js';
 import {
   buildProviderSelect, ensureMediaSourceProvidersLoaded, getMediaSourceProviders, pickFolderRefForProvider,
 } from './media-sources.js';
@@ -597,6 +599,110 @@ const TYPE_COLORS = {
 // step-editor form rows the same way.
 let fieldLabelId = 0;
 /**
+ * An ad's traffic fields (docs/design/20 C6, core/traffic.js): who it's for, its category, the dates it
+ * runs, the dayparts and program ratings it may air in, its place in the break and how often it airs.
+ * Each change is one undo step (commitItemEdit on the pool).
+ * @param {object} entry The pool entry, as held in S.config.
+ * @returns {HTMLElement} The fields.
+ */
+function trafficFields(entry) {
+  const grid = document.createElement('div');
+  grid.className = 'field-grid field-grid-wide pool-traffic';
+  grid.dataset.navZone = 'pool-traffic';
+  const edit = (change) => {
+    const prior = cloneJson(entry);
+    change();
+    commitItemEdit('pool', [entry, prior]);
+  };
+  const setOrDelete = (key, value) => { if (value === '' || value == null || (Array.isArray(value) && !value.length)) delete entry[key]; else entry[key] = value; };
+
+  const advertiser = document.createElement('input');
+  advertiser.type = 'text';
+  advertiser.className = 'title-row-input';
+  advertiser.placeholder = 'e.g. Harbor Motors';
+  advertiser.maxLength = 80;
+  advertiser.value = entry.advertiser || '';
+  advertiser.addEventListener('change', () => edit(() => setOrDelete('advertiser', advertiser.value.trim())));
+  grid.appendChild(labeledField('ADVERTISER', advertiser));
+
+  const category = document.createElement('select');
+  category.className = 'block-hour-select';
+  category.appendChild(new Option('No category', ''));
+  TRAFFIC_CATEGORIES.forEach(([id, label]) => category.appendChild(new Option(label, id)));
+  category.value = entry.category || '';
+  category.addEventListener('change', () => edit(() => setOrDelete('category', category.value)));
+  grid.appendChild(labeledField('CATEGORY', category));
+
+  // The dates it runs (its flight): either end can be left open.
+  const from = document.createElement('input');
+  from.type = 'date';
+  from.value = (entry.flight && entry.flight.from) || '';
+  const to = document.createElement('input');
+  to.type = 'date';
+  to.value = (entry.flight && entry.flight.to) || '';
+  const saveFlight = () => edit(() => {
+    const f = {};
+    if (from.value) f.from = from.value;
+    if (to.value) f.to = to.value;
+    setOrDelete('flight', Object.keys(f).length ? f : null);
+  });
+  from.addEventListener('change', saveFlight);
+  to.addEventListener('change', saveFlight);
+  const flight = document.createElement('span');
+  flight.className = 'pool-season';
+  flight.append(from, document.createTextNode(' to '), to);
+  grid.appendChild(labeledField('RUNS FROM', flight));
+
+  const position = document.createElement('select');
+  position.className = 'block-hour-select';
+  [['', 'Anywhere in the break'], ['first', 'First in the break'], ['last', 'Last in the break']].forEach(([v, l]) => position.appendChild(new Option(l, v)));
+  position.value = entry.position || '';
+  position.addEventListener('change', () => edit(() => setOrDelete('position', position.value)));
+  grid.appendChild(labeledField('POSITION', position));
+
+  const count = (key, label, max) => {
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '1';
+    input.max = String(max);
+    input.className = 'block-priority-input';
+    input.placeholder = 'no limit';
+    input.value = entry[key] > 0 ? String(entry[key]) : '';
+    input.addEventListener('change', () => edit(() => {
+      const n = Math.round(Number(input.value));
+      setOrDelete(key, Number.isFinite(n) && n > 0 ? Math.min(max, n) : null);
+    }));
+    grid.appendChild(labeledField(label, input));
+  };
+  count('perHour', 'AT MOST AN HOUR', 12);
+  count('perDay', 'AT MOST (ABOUT) A DAY', 96);
+
+  // Dayparts and ratings it may air in: none ticked means any.
+  const ticks = (key, options, label) => {
+    const wrap = document.createElement('span');
+    wrap.className = 'pool-traffic-ticks';
+    const chosen = new Set(Array.isArray(entry[key]) ? entry[key] : []);
+    options.forEach(([id, text]) => {
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = chosen.has(id);
+      box.addEventListener('change', () => edit(() => {
+        if (box.checked) chosen.add(id); else chosen.delete(id);
+        setOrDelete(key, options.map(([v]) => v).filter((v) => chosen.has(v)));
+      }));
+      const tick = document.createElement('label');
+      tick.className = 'import-tick';
+      tick.append(box, document.createTextNode(` ${text}`));
+      wrap.appendChild(tick);
+    });
+    grid.appendChild(labeledField(label, wrap, { wide: true }));
+  };
+  ticks('dayparts', boxDayparts(S.config).map((d) => [d.id, d.label]), 'ONLY IN THESE DAYPARTS (NONE = ANY)');
+  ticks('ratings', TRAFFIC_RATINGS.map((r) => [r, r]), 'ONLY IN SHOWS RATED (NONE = ANY)');
+  return grid;
+}
+
+/**
  * Wraps a control in a labelled field and points the control's `aria-labelledby` at the label.
  * @param {string} labelText The label text.
  * @param {HTMLElement} controlEl The control, or an element containing controls.
@@ -1160,6 +1266,7 @@ function buildInterstitialCard(entry, idx, pool, { detail = false } = {}) {
     mainGrid.appendChild(labeledField('WHEN IT AIRS', seasonWrap));
 
     body.appendChild(mainGrid);
+    if (entry.type === 'commercial') body.appendChild(trafficFields(entry));
 
     // Targets this entry at content carrying at least one of these tags
     // (see the TITLES tab, setup-panels.js, for tagging files) — on top of

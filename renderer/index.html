@@ -475,6 +475,27 @@
             </div>
           </div>
         </div>
+        <div class="panel span-full" data-card="traffic">
+          <div class="panel-toggle">TRAFFIC</div>
+          <span class="panel-status">How ads are booked, as a station’s traffic department did: each ad can say who it’s for, its category, the dates it runs, the dayparts and program ratings it may air in, first or last in its break, and how often (in its editor in the pool). These rules pick which ad of a length fills each spot; a break’s length never changes.</span>
+          <div class="panel-body setting-rows">
+            <div class="setting-row" data-setting="traffic-separate" data-synonyms="traffic separation competitive category advertiser two car ads same break">
+              <label class="setting-row-label" for="traffic-separate">Keep competing ads apart</label>
+              <div class="setting-row-control"><input type="checkbox" id="traffic-separate"></div>
+              <p class="setting-row-help">Two ads of the same category or the same advertiser never run in one break (two car dealers, two burger chains).</p>
+            </div>
+            <div class="setting-row" data-setting="traffic-separation-window" data-depends-on="traffic-separate" data-synonyms="traffic separation window minutes apart category">
+              <label class="setting-row-label" for="traffic-separation-window">Keep them apart for</label>
+              <div class="setting-row-control"><select id="traffic-separation-window"><option value="0">One break</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></div>
+              <p class="setting-row-help">Longer spreads a category across the hour: each gets one half of every window, so two nearby breaks don’t both run it.</p>
+            </div>
+            <div class="setting-row" data-setting="traffic-unsold" data-synonyms="traffic unsold time fill psa promo public service">
+              <label class="setting-row-label" for="traffic-unsold">When no ad fits a spot</label>
+              <div class="setting-row-control"><select id="traffic-unsold"><option value="psa-promo">A PSA, else a network promo</option><option value="psa">A PSA</option><option value="promo">A network promo</option><option value="keep">Keep the ad anyway</option></select></div>
+              <p class="setting-row-help">An ad out of its dates, dayparts or ratings with no other ad of its length to take its place: the spot is unsold time, filled the way stations filled it.</p>
+            </div>
+          </div>
+        </div>
 
 
         
