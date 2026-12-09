@@ -26,6 +26,7 @@
 import { PLAY_ORDERS } from '../core/play-order.js';
 import { materializeItems, runQuery } from './query.js';
 import { BUILDER_ERAS, GRID_STYLES, buildGrid } from '../core/grid-builder.js';
+import { daypartsFor } from '../core/dayparts.js';
 
 const WEEKDAYS = [1, 2, 3, 4, 5];
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
@@ -518,4 +519,42 @@ export function carryBlock({ network, networkName, startHour, endHour, days, exi
     simulcast: Number(network),
     priority: 5,
   };
+}
+
+// Dayparts an affiliate usually carries, in the AFFILIATE SETUP dialog's order.
+export const CARRY_DAYPARTS = ['prime', 'late-night'];
+
+/**
+ * The whole hours of a daypart, for a carry block (triggers run on the hour): from its start to the next
+ * daypart's start, each rounded up to the hour (late night 11:30 starts at midnight).
+ * @param {object} config The box config.
+ * @param {?object} ch The channel (its own dayparts, when it has them).
+ * @param {string} id The daypart id.
+ * @returns {?{startHour: number, endHour: number, label: string}} Its hours, or null with no such daypart.
+ */
+export function daypartCarryHours(config, ch, id) {
+  const rows = daypartsFor(config, ch).slice().sort((a, b) => ((a.startMin - 360 + 1440) % 1440) - ((b.startMin - 360 + 1440) % 1440));
+  const i = rows.findIndex((d) => d.id === id);
+  if (i < 0) return null;
+  const next = rows[(i + 1) % rows.length];
+  const hour = (min) => Math.ceil(min / 60) % 24;
+  return { startHour: hour(rows[i].startMin), endHour: hour(next.startMin), label: rows[i].label };
+}
+
+/**
+ * The channels that carry a channel (its affiliates): each carry block that names it, and each channel that
+ * carries it overnight while off the air.
+ * @param {object} config The box config.
+ * @param {number} number The network's channel number.
+ * @returns {Array<{channel: object, block: ?object, overnight: boolean}>} One row per carry, by channel number.
+ */
+export function affiliatesOf(config, number) {
+  const out = [];
+  ((config && config.channels) || []).forEach((c) => {
+    if (!c || c.number === number) return;
+    (c.blocks || []).forEach((b) => { if (b && b.simulcast != null && Number(b.simulcast) === number) out.push({ channel: c, block: b, overnight: false }); });
+    const bh = c.broadcastHours;
+    if (bh && bh.enabled && bh.offAir === 'simulcast' && Number(bh.offAirChannel) === number) out.push({ channel: c, block: null, overnight: true });
+  });
+  return out.sort((a, b) => a.channel.number - b.channel.number);
 }

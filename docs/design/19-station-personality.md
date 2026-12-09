@@ -170,9 +170,13 @@ seeded by the run's start, so every lookup inside the break agrees and the run e
 remainder the ads can't make is a generated promo of that length). The logo bug follows `logoOwnerAt`
 (`playback/broadcast-fx.js`), rechecked each time content starts. CHANNEL TOOLS › "Carry a network (affiliate
 setup)…" picks the network, hours (any range, past midnight too) and days, and whose ads, IDs and logo, and
-adds the carry block with those settings as one undo step (`carryBlock`, `library/channel-builder.js`). Not
-built: daypart presets in the dialog, the overnight carry from the dialog, and the network page's list of
-affiliates. Tests: `tests/affiliates.test.js`; live: `tests/ui/verify-affiliates.mjs`.
+adds the carry block with those settings as one undo step (`carryBlock`, `library/channel-builder.js`). Its
+WHEN picks a daypart (prime time, late night: `daypartCarryHours` reads the channel's dayparts, each start rounded
+up to the hour because triggers run on the hour, so late night is 12–2), overnight, or hours you choose. Overnight
+sets the channel's off-the-air carry (`broadcastHours.offAir: 'simulcast'`, turning broadcast hours on at 6 AM–2 AM
+when they were off) and the three settings at the channel level, since overnight has no block. The network's
+OVERVIEW lists its AFFILIATES (`affiliatesOf`: carry blocks and overnight carries), each with when and an OPEN
+button. Tests: `tests/affiliates.test.js`; live: `tests/ui/verify-affiliates.mjs`.
 
 ## 6. Channel identity bundles
 

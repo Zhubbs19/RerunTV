@@ -8,7 +8,7 @@ import { buildProgramFitChannelPanel } from './program-fit.js';
 import { buildCardRows, buildCreditsExtras, onlyChanged, onlyChangedFilter } from './break-cards.js';
 import { buildStationIdChannelPanel } from './station-ident.js';
 import { CHANNEL_ASPECT_OPTIONS } from '../playback/power.js';
-import { carryBlock, templateFromChannel } from '../library/channel-builder.js';
+import { CARRY_DAYPARTS, affiliatesOf, carryBlock, daypartCarryHours, templateFromChannel } from '../library/channel-builder.js';
 import { confirmDialog, alertDialog, promptDialog } from './dialogs.js';
 import { isFavorite, setFavorite } from '../personal/state.js';
 import {
@@ -620,32 +620,75 @@ export function renderChannelList() {
           box.checked = true;
           return { d, box, row: h('label', { className: 'affiliate-day' }, box, ` ${label}`) };
         });
+        // WHEN: a daypart preset fills in the hours; overnight carries the network while this channel is off the air.
+        const presets = CARRY_DAYPARTS.map((id) => ({ id, hours: daypartCarryHours(S.config, ch, id) })).filter((x) => x.hours);
+        const when = Select({
+          label: 'When', id: `affiliate-${ch.number}-when`, value: presets.length ? presets[0].id : 'custom',
+          options: [
+            ...presets.map((x) => ({ value: x.id, label: `${x.hours.label} (${formatHourLabel(x.hours.startHour)}–${formatHourLabel(x.hours.endHour)})` })),
+            { value: 'overnight', label: 'Overnight, while off the air' },
+            { value: 'custom', label: 'Hours I choose' },
+          ],
+        });
+        const hoursRow = h('div', { className: 'affiliate-hours' });
+        const daysRow = h('div', { className: 'affiliate-days' }, ...dayBoxes.map((x) => x.row));
+        const bh = ch.broadcastHours && ch.broadcastHours.enabled ? ch.broadcastHours : null;
+        const overnightNote = h('p', { className: 'affiliate-note', text: bh
+          ? `CH ${ch.number} is off the air ${formatHourLabel(bh.endHour)}–${formatHourLabel(bh.startHour)}; it carries the network then, every day.`
+          : `CH ${ch.number} has no broadcast hours yet: it goes off the air 2 AM–6 AM and carries the network then, every day.` });
+        const syncWhen = () => {
+          const preset = presets.find((x) => x.id === when.value);
+          if (preset) { from.value = String(preset.hours.startHour); to.value = String(preset.hours.endHour); }
+          const overnight = when.value === 'overnight';
+          hoursRow.hidden = overnight;
+          daysRow.hidden = overnight;
+          overnightNote.hidden = !overnight;
+        };
+        when.addEventListener('change', syncWhen);
+        // Hand-picked hours make it custom.
+        [from, to].forEach((sel) => sel.addEventListener('change', () => { when.value = 'custom'; }));
         const field = (text, el) => h('label', { className: 'affiliate-field', attrs: { for: el.id } }, h('span', { className: 'affiliate-field-label', text }), el);
         const choice = (id, label, opts, value) => Select({ label, id: `affiliate-${ch.number}-${id}`, options: opts.map(([v, l]) => ({ value: v, label: l })), value });
         const ads = choice('ads', 'Ads in its breaks', [['carried', 'The network’s'], ['own', 'This channel’s own']], 'own');
         const ids = choice('ids', 'Station IDs', [['own', 'This channel’s'], ['carried', 'The network’s']], 'own');
         const logo = choice('logo', 'Logo', [['own', 'This channel’s'], ['carried', 'The network’s']], 'own');
+        syncWhen();
         const ok = await Dialog({
           title: 'AFFILIATE SETUP', kind: 'prompt', dismissValue: null,
           message: `CH ${ch.number} carries a network’s programs at these times, keeping the network’s break times.`,
           body: h('div', { className: 'affiliate-setup' },
             field('NETWORK', network),
-            h('div', { className: 'affiliate-hours' }, field('FROM', from), field('UNTIL', to)),
-            h('div', { className: 'affiliate-days' }, ...dayBoxes.map((x) => x.row)),
+            field('WHEN', when),
+            (hoursRow.append(field('FROM', from), field('UNTIL', to)), hoursRow),
+            daysRow,
+            overnightNote,
             field('ADS IN ITS BREAKS', ads), field('STATION IDS', ids), field('LOGO', logo)),
           actions: [{ label: 'CANCEL', value: null }, { label: 'CARRY IT', variant: 'primary', value: true }],
         }).result;
         if (!ok) return;
+        const value = (sel) => sel.value;
+        const how = { 'carry-ads': value(ads), 'carry-ids': value(ids), 'carry-logo': value(logo) };
+        if (when.value === 'overnight') {
+          const net = S.config.channels.find((c) => c.number === parseChannelNumber(value(network)));
+          if (!net) return;
+          // One undo step: off the air carrying the network, and how (channel-wide: overnight has no block).
+          dispatch([
+            { type: 'channel.setBroadcastHours', channel: ch.number, broadcastHours: { enabled: true, startHour: bh ? bh.startHour : 6, endHour: bh ? bh.endHour : 2, offAir: 'simulcast', offAirChannel: net.number } },
+            { type: 'owner.setSettings', channel: ch.number, values: how },
+          ], { label: `CH ${ch.number} carries CH ${net.number} overnight` });
+          renderChannelList();
+          showScanStatus(`CH ${ch.number} NOW CARRIES CH ${net.number} OVERNIGHT`, 3000);
+          return;
+        }
         const days = dayBoxes.filter((x) => x.box.checked).map((x) => x.d);
         if (!days.length) { await alertDialog('Pick at least one day.'); return; }
-        const value = (sel) => sel.value;
         const net = S.config.channels.find((c) => c.number === parseChannelNumber(value(network)));
         if (!net) return;
         const block = carryBlock({ network: net.number, networkName: net.name, startHour: Number(value(from)), endHour: Number(value(to)), days, existing: ch.blocks });
         // One undo step: the block and how it carries.
         dispatch([
           { type: 'block.create', channel: ch.number, block },
-          { type: 'owner.setSettings', channel: ch.number, block: block.id, values: { 'carry-ads': value(ads), 'carry-ids': value(ids), 'carry-logo': value(logo) } },
+          { type: 'owner.setSettings', channel: ch.number, block: block.id, values: how },
         ], { label: `CH ${ch.number} carries CH ${net.number}` });
         renderChannelList();
         showScanStatus(`CH ${ch.number} NOW CARRIES CH ${net.number}`, 3000);
@@ -1177,6 +1220,30 @@ export function renderChannelList() {
         toggleRow(notSubscribedLabel), toggleRow(hiddenLabel),
       ]);
       optionGroup(overviewOptions, 'CONTENT TAGS', [buildChannelContentTags(ch)]);
+      // AFFILIATES (docs/design/19 §5): the channels that carry this one, and when. Only on a network.
+      const affiliates = affiliatesOf(S.config, ch.number);
+      if (affiliates.length) {
+        const DAY_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+        const daysText = (days) => (!days || !days.length || days.length === 7 ? 'every day' : days.map((d) => DAY_SHORT[d]).join(' '));
+        const whenText = (a) => {
+          if (a.overnight) {
+            const bh = a.channel.broadcastHours;
+            return `overnight, while off the air (${formatHourLabel(bh.endHour)}–${formatHourLabel(bh.startHour)})`;
+          }
+          const t = a.block.trigger || {};
+          const hours = t.startHour === t.endHour ? 'all day' : `${formatHourLabel(t.startHour)}–${formatHourLabel(t.endHour)}`;
+          return t.type === 'dayOfWeek' ? `${daysText(t.days)}, ${hours}` : (a.block.name || 'a block');
+        };
+        optionGroup(overviewOptions, 'AFFILIATES', affiliates.map((a) => SettingRow({
+          label: `CH ${a.channel.number} ${a.channel.name || ''}`.trim(),
+          help: `Carries this channel ${whenText(a)}.`,
+          control: Button({
+            label: 'OPEN', variant: 'quiet',
+            attrs: { 'data-affiliate': String(a.channel.number) },
+            onPress: () => { S.setupSelectedChannel = a.channel.number; renderChannelList(); },
+          }),
+        })));
+      }
       optionGroup(overviewOptions, 'RATING & VOLUME', [
         fieldRow(ratingLabel, ratingSelect),
         fieldRow(volumeLabel, [volumeSlider, volumeReadout.el, volumeResetBtn]),

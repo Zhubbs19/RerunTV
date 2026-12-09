@@ -70,3 +70,38 @@ test('the affiliate setup block carries the network on the chosen days and hours
   const b = carryBlock({ network: 2, networkName: 'Network Two', startHour: 20, endHour: 23, days: [5, 1, 1, 9], existing: [{ id: 'carry-2' }] });
   assert.deepEqual(b, { id: 'carry-2-2', name: 'Network Two (network)', trigger: { type: 'dayOfWeek', days: [1, 5], startHour: 20, endHour: 23 }, files: [], simulcast: 2, priority: 5 });
 });
+
+test('daypart presets carry whole hours: prime time 8 to 11, late night from midnight to the overnight start', async () => {
+  const path = require('node:path');
+  const { pathToFileURL } = require('node:url');
+  const { daypartCarryHours } = await import(pathToFileURL(path.join(__dirname, '..', 'renderer', 'js', 'library', 'channel-builder.js')).href);
+  assert.deepEqual(daypartCarryHours({}, null, 'prime'), { startHour: 20, endHour: 23, label: 'Prime time' });
+  assert.deepEqual(daypartCarryHours({}, null, 'late-night'), { startHour: 0, endHour: 2, label: 'Late night' });
+  assert.equal(daypartCarryHours({}, null, 'nope'), null);
+});
+
+test('a network lists its affiliates: carry blocks and overnight carries', async () => {
+  const path = require('node:path');
+  const { pathToFileURL } = require('node:url');
+  const { affiliatesOf } = await import(pathToFileURL(path.join(__dirname, '..', 'renderer', 'js', 'library', 'channel-builder.js')).href);
+  const config = { channels: [
+    { number: 2, blocks: [] },
+    { number: 5, broadcastHours: { enabled: true, startHour: 6, endHour: 2, offAir: 'simulcast', offAirChannel: 2 } },
+    { number: 3, blocks: [{ id: 'carry-2', simulcast: 2 }, { id: 'other', simulcast: 4 }] },
+    { number: 6, broadcastHours: { enabled: false, offAir: 'simulcast', offAirChannel: 2 } },
+  ] };
+  assert.deepEqual(affiliatesOf(config, 2).map((a) => [a.channel.number, a.block && a.block.id, a.overnight]), [[3, 'carry-2', false], [5, null, true]]);
+});
+
+test('an overnight carry (off the air, carrying the network) takes the channel settings too', async () => {
+  const m = await fx.modules();
+  const net = fx.channel(2, { anchor: at(7, 0), adsEnabled: true });
+  const aff = fx.channel(3, { anchor: at(7, 0), adsEnabled: true, carryAds: 'own', broadcastHours: { enabled: true, startHour: 6, endHour: 2, offAir: 'simulcast', offAirChannel: 2 } });
+  const pool = [fx.ad('net-a', 30, 'commercial', { channelAffinity: 2 }), fx.ad('loc-a', 30, 'commercial', { channelAffinity: 3 }), fx.ad('loc-b', 15, 'commercial', { channelAffinity: 3 })];
+  fx.use(m, fx.config({ channels: [net, aff], pool }));
+  assert.equal(m.schedule.resolveActiveSource(aff, at(8, 3)).simulcast, 2);
+  const b = m.ib.breakEntriesInWindow(aff, at(8, 2, 30), at(8, 5)).find((x) => x.end - x.start >= 15000);
+  assert.ok(b, 'a carried break overnight');
+  const ads = m.ib.resolveBreakAt(aff, b.start + 500).segments.filter((x) => x.type === 'commercial');
+  assert.ok(ads.length && ads.every((x) => x.entry.generated || String(x.entry.id).startsWith('loc-')), JSON.stringify(ads.map((x) => x.entry.id || x.entry.kind)));
+});
