@@ -10,6 +10,7 @@ import { buildCommercialsPanel } from './ad-panels.js';
 import { buildStationIdBlockPanel } from './station-ident.js';
 import { commitOwnerFields } from './util.js';
 import { confirmDialog } from './dialogs.js';
+import { applyHolidayTakeover } from '../core/station-ident.js';
 
 // The block's pages: id, label, the Breaks page their cards come from.
 export const BLOCK_PAGES = [
@@ -75,6 +76,21 @@ export function buildBlockSettingsPanel(block, panelEl, ch, onChange, commitAds)
       tabs.appendChild(tab);
     });
     panelEl.appendChild(tabs);
+    // A date-range block can become a holiday takeover (docs/design/19 §3) in one undoable step.
+    if (block.trigger && block.trigger.type === 'dateRange') {
+      const takeover = Object.assign(document.createElement('button'), {
+        type: 'button', className: 'btn block-takeover-btn', id: `block-${block.id}-takeover`,
+        textContent: block.takeover ? 'HOLIDAY TAKEOVER ✓ (SET IT AGAIN)' : 'MAKE IT A HOLIDAY TAKEOVER',
+        title: 'Takes over the channel’s grid on its days, with in-season ads first, the Holiday station ID look, marathon bumpers, a promo in every break and the block starting from its first show. Change any of it afterwards.',
+      });
+      takeover.addEventListener('click', () => {
+        const fields = applyHolidayTakeover(block);
+        commitOwnerFields(block, fields, { label: `${block.name || 'Block'}: holiday takeover` });
+        changed();
+        draw();
+      });
+      panelEl.appendChild(takeover);
+    }
     panelEl.appendChild(onlyChangedFilter('block', draw));
 
     const clear = Object.assign(document.createElement('button'), { type: 'button', className: 'btn remove-btn', textContent: 'USE THE CHANNEL’S SETTINGS' });

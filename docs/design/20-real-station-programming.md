@@ -471,8 +471,16 @@ chosen days. The MCP tools accept `order: 'sequence'`.
 - **Overrun** is a rolling delay: the exception runs `overrunMinutes` longer (quarter hours for a special,
   whole episodes for a marathon, since fit lands each program on its grid size), and every slot later that
   broadcast day (to 6 a.m.) starts that much later (`airingWindow`).
-- **Not yet:** holiday takeovers generated as exceptions (doc 19 §3 rules still run as they did), stunt
-  nights as a kind of their own, and a sports feed's live length.
+- **Holiday takeovers (built 2026-12-09):** a date-range block marked `takeover` (MAKE IT A HOLIDAY TAKEOVER,
+  doc 19 §3) generates exceptions, never stored: `takeoverExceptionsIn(ch, year)` gives one `preempt` with no
+  files per day the block's range covers (its hours, or all day), `generated: true`, memoized per channel, year
+  and the takeover blocks' triggers on the config generation. With nothing of its own, each lets the takeover
+  block air underneath, and the slots it covers slip like any preemption. `exceptionsNear(ch, ms)` (own plus
+  generated around a day) feeds `preemptionOf`, `exceptionAt` and the edge scan; `preemptedBetween` takes every
+  year in its span. Date ranges come from `core/schedule.js` through `setDateRangeProvider` (it imports
+  grid.js). The GRID tab's EXCEPTIONS strip shows each takeover's next run as a dashed tile (read-only: it
+  follows its block).
+- **Not yet:** stunt nights as a kind of their own, and a sports feed's live length.
 
 ## C10. The listing
 
@@ -1616,7 +1624,7 @@ feature, because every format relies on it.
 | 3 | **Dayparts** as a settings layer and the Dayparts card. **Built 2026-12-09** for the clock-decided settings (C5's note) | 0 (G3) | Settings per daypart |
 | 4 | **Traffic** fields, separation, flights, daypart and rating limits, positions, unsold fill, Traffic card. **Built 2026-12-09** (C6's note) | 1, 3 | Station-like ad booking |
 | 5 | **Grid and rotation**: slots, rotation orders, blocks read as slots, GRID tab, NEW/repeat. **Built 2026-12-09** (C2's and C4's notes; blocks keep resolving as before rather than being read as slots) | 2 | Booked prime time; strips; series rotation |
-| 6 | **Exceptions**: specials, preemption with slip, marathons, overruns; holiday takeovers on top (doc 19 §3). **Built 2026-12-09** except holiday takeovers (C9's note) | 5 | Real special nights |
+| 6 | **Exceptions**: specials, preemption with slip, marathons, overruns; holiday takeovers on top (doc 19 §3). **Built 2026-12-09**, holiday takeovers included | 5 | Real special nights |
 | 7 | **Promos from the grid**: Tonight at, Next on snipes, credits with promo, cross-channel. **Built 2026-12-09** (C7's note) | 5 | The station promotes itself |
 | 8 | **Listing**: guide reads the grid, preempted marks, daypart jumps. **Built 2026-12-09** (C10's note) | 5, 6 | A real-looking guide |
 | 9 | **PROGRAM LOG** and Air Check reasons. **Built 2026-12-09** (Part D's note) | 4, 5 | See why everything aired |

@@ -3871,6 +3871,19 @@ export const SETTINGS = [
     override: { channel: ['restartHour'], block: ['restartHour'], page: 'order' },
   },
   {
+    id: 'block-ad-season',
+    label: 'Seasonal ads during this block',
+    help: 'For a holiday block: ads whose season covers it air first, or only those (a break with none left is skipped).',
+    type: 'choice',
+    choices: [['normal', 'Like the rest of the year'], ['first', 'In-season ads first'], ['only', 'Only in-season ads']],
+    default: 'normal',
+    home: 'channels/',
+    rendered: true,
+    level: 'advanced',
+    synonyms: 'holiday seasonal christmas thanksgiving takeover ads in season',
+    override: { block: ['adSeason'], page: 'ads' },
+  },
+  {
     id: 'block-start',
     label: 'When the block comes on',
     help: 'Pick up where the clock says, start from its first show every time, or carry on from where it left off last time.',
@@ -4358,6 +4371,7 @@ const CARD_LISTS = {
   // A channel's CONTENT › ORDER card and a block's SETTINGS › ORDER page (no box-wide page).
   'channels/': [
     ['order', 'Order', ['play-order', 'restart-hour', 'block-start']],
+    ['season', 'Seasonal ads', ['block-ad-season']],
   ],
   'programming/presets': [
     ['how-often', 'How often', ['commercials-interval', 'commercials-pod-min', 'commercials-pod-max', 'commercials-break-seconds', 'commercials-exact-fill', 'commercials-exact-tolerance', 'commercials-ad-cap', 'commercials-pause-for-breaks', 'commercials-skip-breaks']],

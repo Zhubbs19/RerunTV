@@ -6472,3 +6472,7 @@ html.desk-setup-open:not(.desk-setup-window) .setup-desk-note { display: inline-
 .affiliate-day { white-space: nowrap; color: inherit; font-size: 0.85em; }
 .affiliate-setup [hidden] { display: none; }
 .affiliate-note { margin: 0; font-size: 0.85em; opacity: 0.85; }
+
+/* Holiday takeovers on the GRID tab's EXCEPTIONS strip, and the block SETTINGS button (docs/design/19 §3) */
+.grid-exception-tile.is-takeover { cursor: default; border-style: dashed; }
+.block-takeover-btn { margin: 6px 0; }

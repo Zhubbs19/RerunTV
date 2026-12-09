@@ -6,7 +6,7 @@ import { applyBreakPlan } from './interstitials.js';
 import { applyPlayOrder, restartHourFor } from './play-order.js';
 import { settingFor } from './settings-registry.js';
 import { channelByNumber as indexedChannel } from './config-index.js';
-import { gridSourceAt, nextGridEdge } from './grid.js';
+import { gridSourceAt, nextGridEdge, setDateRangeProvider } from './grid.js';
 
 const DAY_MS = 86400000;
 const DAILY_SAFETY_CAP = 400;
@@ -189,6 +189,14 @@ function matchesDateRangeNarrowing(atMs, t) {
   if (t.startHour != null && t.endHour != null && !hourInRange(d.getHours(), t)) return false;
   return true;
 }
+
+// A takeover's days for the grid (core/grid.js can't import this file): the date range, and any days of the
+// week it is narrowed to, judged on the day itself.
+setDateRangeProvider((t, dayMs) => {
+  const noon = dayMs + 12 * 3600000;
+  if (t.days && t.days.length && !t.days.includes(new Date(noon).getDay())) return false;
+  return inDateRange(noon, effectiveTrigger(t, noon));
+});
 
 /**
  * The channel's dateRange blocks (with content) that cover the calendar day atMs

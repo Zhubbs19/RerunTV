@@ -158,6 +158,87 @@ export function exceptionsOf(ch) {
     && (e.kind === 'preempt' || (Array.isArray(e.files) && e.files.length)));
 }
 
+// ---------- Holiday takeovers (docs/design/20 C9, doc 19 §3) ----------
+
+// Whether a dateRange trigger covers a local day (core/schedule.js hands it in: it imports this file).
+let dateRangeCoversDay = () => false;
+
+/**
+ * Lets core/schedule.js hand in its date-range test (it can't be imported from here).
+ * @param {Function} fn (trigger, dayMs) => boolean.
+ */
+export function setDateRangeProvider(fn) {
+  dateRangeCoversDay = fn;
+}
+
+/**
+ * The channel's takeover blocks: date-range blocks marked `takeover` that have something to air.
+ * @param {?object} ch The channel.
+ * @returns {Array<object>} The blocks.
+ */
+export function takeoverBlocks(ch) {
+  return ((ch && ch.blocks) || []).filter((b) => b && b.takeover && b.trigger && b.trigger.type === 'dateRange'
+    && ((Array.isArray(b.files) && b.files.length) || b.simulcast != null));
+}
+
+let takeoverMemo = new Map();
+let takeoverGen = -1;
+let takeoverConfig = null;
+
+/**
+ * The exceptions a channel's holiday takeovers make in one year: one per day each takeover block covers,
+ * over its hours (all day when it has none), as a preemption with nothing of its own, so the takeover block
+ * airs underneath and the slots it covers slip. Generated, never stored (`generated: true`).
+ * @param {?object} ch The channel.
+ * @param {number} year The year.
+ * @returns {Array<object>} The exceptions.
+ */
+export function takeoverExceptionsIn(ch, year) {
+  const blocks = takeoverBlocks(ch);
+  if (!blocks.length) return [];
+  if (takeoverGen !== S.configGeneration || takeoverConfig !== S.config) {
+    takeoverMemo = new Map();
+    takeoverGen = S.configGeneration;
+    takeoverConfig = S.config;
+  }
+  const key = `${ch.number}:${year}:${JSON.stringify(blocks.map((b) => [b.id, b.trigger]))}`;
+  const hit = takeoverMemo.get(key);
+  if (hit) return hit;
+  const out = [];
+  const pad = (n) => String(n).padStart(2, '0');
+  blocks.forEach((b) => {
+    const t = b.trigger;
+    const hours = t.startHour != null && t.endHour != null;
+    const startH = hours ? Number(t.startHour) : 0;
+    const lengthH = hours ? ((Number(t.endHour) - startH + 24) % 24) || 24 : 24;
+    for (let day = new Date(year, 0, 1).getTime(); new Date(day).getFullYear() === year; day = addDays(day, 1)) {
+      if (!dateRangeCoversDay(t, day)) continue;
+      const d = new Date(day);
+      const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      out.push({ id: `takeover-${b.id}-${date}`, kind: 'preempt', date, start: `${pad(startH)}:00`, length: lengthH * 60, label: b.name || 'Holiday takeover', takeover: b.id, generated: true });
+    }
+  });
+  if (takeoverMemo.size > 200) takeoverMemo.clear();
+  takeoverMemo.set(key, out);
+  return out;
+}
+
+/**
+ * The exceptions that can touch a day: the channel's own, and its takeovers' around that day.
+ * @param {?object} ch The channel.
+ * @param {number} ms An instant on the day.
+ * @returns {Array<object>} The exceptions.
+ */
+export function exceptionsNear(ch, ms) {
+  const own = exceptionsOf(ch);
+  if (!takeoverBlocks(ch).length) return own;
+  const years = new Set([new Date(ms - DAY_MS).getFullYear(), new Date(ms + DAY_MS).getFullYear()]);
+  const lo = ms - 2 * DAY_MS;
+  const hi = ms + 2 * DAY_MS;
+  const generated = [...years].flatMap((y) => takeoverExceptionsIn(ch, y)).filter((ex) => { const d = dayOfDate(ex.date); return d >= lo && d <= hi; });
+  return generated.length ? own.concat(generated) : own;
+}
+
 /**
  * When an exception airs: its scheduled end (start + length) and its real end (plus any overrun).
  * @param {object} ex The exception.
@@ -245,7 +326,7 @@ export function airingWindow(ch, slot, dayMs) {
 export function preemptionOf(ch, slot, dayMs) {
   const w = airingWindow(ch, slot, dayMs);
   if (!w) return null;
-  return exceptionsOf(ch).find((ex) => { const e = exceptionWindow(ex); return w.startMs >= e.startMs && w.startMs < e.endMs; }) || null;
+  return exceptionsNear(ch, w.startMs).find((ex) => { const e = exceptionWindow(ex); return w.startMs >= e.startMs && w.startMs < e.endMs; }) || null;
 }
 
 /**
@@ -256,7 +337,7 @@ export function preemptionOf(ch, slot, dayMs) {
  */
 export function exceptionAt(ch, atMs) {
   let best = null;
-  exceptionsOf(ch).forEach((ex) => {
+  exceptionsNear(ch, atMs).forEach((ex) => {
     const w = exceptionWindow(ex);
     if (atMs >= w.startMs && atMs < w.endMs && (!best || w.startMs > best.startMs)) best = { exception: ex, startMs: w.startMs, endMs: w.endMs };
   });
@@ -273,7 +354,12 @@ export function exceptionAt(ch, atMs) {
  */
 function preemptedBetween(ch, slot, fromDay, toDay) {
   const days = new Set();
-  exceptionsOf(ch).forEach((ex) => {
+  // The takeovers of every year in the span count too.
+  const generated = [];
+  if (takeoverBlocks(ch).length && toDay > fromDay) {
+    for (let y = new Date(fromDay).getFullYear(); y <= new Date(toDay).getFullYear(); y += 1) generated.push(...takeoverExceptionsIn(ch, y));
+  }
+  exceptionsOf(ch).concat(generated).forEach((ex) => {
     const exDay = dayOfDate(ex.date);
     for (const d of [addDays(exDay, -1), exDay, addDays(exDay, 1)]) {
       if (d >= fromDay && d < toDay && !days.has(d) && preemptionOf(ch, slot, d)) days.add(d);
@@ -312,7 +398,7 @@ export function slotAt(ch, atMs) {
 export function nextGridEdge(ch, fromMs) {
   const slots = slotsOf(ch);
   const exceptions = exceptionsOf(ch);
-  if (!slots.length && !exceptions.length) return Infinity;
+  if (!slots.length && !exceptions.length && !takeoverBlocks(ch).length) return Infinity;
   const today = midnightOf(fromMs);
   let best = Infinity;
   const consider = (w) => {
@@ -325,6 +411,9 @@ export function nextGridEdge(ch, fromMs) {
     for (const slot of slots) consider(airingWindow(ch, slot, dayMs));
   }
   exceptions.forEach((ex) => consider(exceptionWindow(ex)));
+  for (let k = -1; k <= 8; k += 1) {
+    exceptionsNear(ch, addDays(today, k)).forEach((ex) => { if (ex.generated) consider(exceptionWindow(ex)); });
+  }
   return best;
 }
 
@@ -472,7 +561,7 @@ export function rotationPosition(ch, slot, dayMs) {
   const group = share ? slotsOf(ch).filter((s) => s.rotation && s.rotation.share === share) : [slot];
   const mine = minutesOf(slot.start);
   let k = 0;
-  const hasExceptions = exceptionsOf(ch).length > 0;
+  const hasExceptions = exceptionsOf(ch).length > 0 || takeoverBlocks(ch).length > 0;
   group.forEach((s) => {
     let airings = countDays(rotationStartDay(s), dayMs, s.days);
     const earlierToday = s !== slot && slotWindowOn(s, dayMs) && minutesOf(s.start) < mine && dayMs >= rotationStartDay(s);

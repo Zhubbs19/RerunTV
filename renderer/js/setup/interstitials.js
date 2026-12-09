@@ -1218,7 +1218,18 @@ function buildInterstitialCard(entry, idx, pool, { detail = false } = {}) {
     const seasonSelect = document.createElement('select');
     seasonSelect.className = 'block-hour-select';
     seasonSelect.title = 'Only air this entry in a season: between two dates each year, or for a few days from a holiday';
-    [['', 'ANY TIME'], ['dates', 'BETWEEN TWO DATES'], ...Object.entries(START_RULES).map(([id, r]) => [`rule:${id}`, `FROM ${r.label.toUpperCase()}`])]
+    // "While a block airs" (docs/design/19 §3): the date-range blocks of the entry's channel (or of every channel,
+    // for an entry on any channel), following the block's own dates every year.
+    const blockSeasons = [];
+    (S.config.channels || []).forEach((c) => {
+      if (entry.channelAffinity !== 'any' && entry.channelAffinity != null && c.number !== Number(entry.channelAffinity)) return;
+      (c.blocks || []).forEach((b) => {
+        if (b && b.trigger && b.trigger.type === 'dateRange' && !blockSeasons.some(([v]) => v === `rule:block:${b.id}`)) {
+          blockSeasons.push([`rule:block:${b.id}`, `WHILE ${(b.name || b.id).toUpperCase()} AIRS${entry.channelAffinity === 'any' ? ` (CH ${c.number})` : ''}`]);
+        }
+      });
+    });
+    [['', 'ANY TIME'], ['dates', 'BETWEEN TWO DATES'], ...Object.entries(START_RULES).map(([id, r]) => [`rule:${id}`, `FROM ${r.label.toUpperCase()}`]), ...blockSeasons]
       .forEach(([v, l]) => seasonSelect.appendChild(new Option(l, v)));
     const season = entry.season || null;
     seasonSelect.value = !season ? '' : season.rule ? `rule:${season.rule}` : 'dates';
@@ -1227,8 +1238,9 @@ function buildInterstitialCard(entry, idx, pool, { detail = false } = {}) {
     seasonDetail.className = 'block-priority-input';
     const describeSeason = () => {
       const s = entry.season;
-      seasonDetail.hidden = !s;
-      if (!s) return;
+      // A block's season has no detail: it is the block's own dates.
+      seasonDetail.hidden = !s || (typeof s.rule === 'string' && s.rule.startsWith('block:'));
+      if (seasonDetail.hidden) return;
       if (s.rule) {
         seasonDetail.placeholder = 'days after (0 = that day)';
         seasonDetail.value = String(s.days ?? 0);
@@ -1245,6 +1257,7 @@ function buildInterstitialCard(entry, idx, pool, { detail = false } = {}) {
       const v = seasonSelect.value;
       if (!v) delete entry.season;
       else if (v === 'dates') entry.season = { from: '12-01', to: '12-25' };
+      else if (v.startsWith('rule:block:')) entry.season = { rule: v.slice(5) };
       else entry.season = { rule: v.slice(5), days: 0 };
       describeSeason();
       commitItemEdit('pool', [entry, prior]);

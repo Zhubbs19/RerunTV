@@ -10,7 +10,7 @@
 // mid-ID, the time machine, a second TV) and the next one differs.
 // Pure: no DOM, no app state; callers pass the config.
 
-import { SETTINGS, settingFor } from './settings-registry.js';
+import { SETTINGS, settingById, settingFor, toOverride, writeOverride } from './settings-registry.js';
 
 // Settings keys (the `stationIdAuto` field each registry entry overrides) → registry id.
 export const IDENT_SETTINGS = Object.fromEntries(
@@ -79,6 +79,14 @@ export const IDENT_LOOKS = [
     values: {
       style: 'card', motion: 'pop', exit: 'zoom', backdrop: 'checker', font: 'rounded', fx: 'none', textEffect: 'outline',
       corners: 'slanted', colors: 'random', numberStyle: 'circle', sound: 'arcade', ambient: true,
+    },
+  },
+  {
+    id: 'holiday', label: 'Holiday',
+    values: {
+      style: 'fullscreen', motion: 'drop', exit: 'fade', backdrop: 'stars', font: 'script', fx: 'shine', textEffect: 'glow',
+      colors: 'custom', color: '#a31515', accent: '#ffd54f', textColor: '#ffffff', showLogo: true, showNumber: true,
+      showCallsign: true, tagline: 'Season’s greetings', sound: 'bells', ambient: true, layout: 'stacked', align: 'center',
     },
   },
   {
@@ -266,4 +274,31 @@ export function resolveStationIdent(ch, config, seed, block = null, atMs = null)
     speedFactor: SPEEDS[s.speed] || 1,
     covers: COVERING_STYLES.has(style),
   };
+}
+
+/**
+ * MAKE IT A HOLIDAY TAKEOVER (docs/design/19 §3): what it sets on a date-range block, all at once and each
+ * still editable: it takes over the channel's grid for its days, in-season ads first, the Holiday station ID
+ * look, a marathon's bumper wording, a network promo in every break, and the block starting from its first
+ * show. Applied to the block in place; the caller commits the fields it names.
+ * @param {object} block The block.
+ * @returns {Array<string>} The block fields it changed.
+ */
+export function applyHolidayTakeover(block) {
+  const look = IDENT_LOOKS.find((l) => l.id === 'holiday');
+  const own = { ...(block.stationIdAuto || {}) };
+  Object.entries(look.values).forEach(([key, value]) => {
+    const entry = settingById(IDENT_SETTINGS[key]);
+    if (entry) own[key] = toOverride(entry, value);
+  });
+  block.stationIdAuto = own;
+  block.takeover = true;
+  [
+    ['block-ad-season', 'first'],
+    ['commercials-auto-bump-out-text', '{channel} HOLIDAY MARATHON CONTINUES'],
+    ['commercials-auto-promos', true],
+    ['commercials-auto-promo-every', 1],
+    ['block-start', 'first'],
+  ].forEach(([id, value]) => writeOverride(id, block, 'block', value));
+  return ['stationIdAuto', 'takeover', 'adSeason', 'autoBumpOutText', 'autoPromos', 'autoPromoEvery', 'startMode'];
 }

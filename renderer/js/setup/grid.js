@@ -11,7 +11,7 @@
 //
 // Every change replaces the channel's `grid` through channel.setFields: one undo step each.
 import { S, dispatch, viewNow } from '../core/state.js';
-import { EXCEPTION_KINDS, ROTATION_ORDERS, episodesPerAiring, exceptionWindow, isSequence, minutesOf, nextAirings, overlappingSlots, programsFor, sequenceMinutes, slotFile, slotsOf } from '../core/grid.js';
+import { EXCEPTION_KINDS, ROTATION_ORDERS, episodesPerAiring, exceptionWindow, isSequence, takeoverBlocks, takeoverExceptionsIn, minutesOf, nextAirings, overlappingSlots, programsFor, sequenceMinutes, slotFile, slotsOf } from '../core/grid.js';
 import { daypartsFor } from '../core/dayparts.js';
 import { allFormats } from '../core/formats.js';
 import { basename, plural } from '../core/util.js';
@@ -350,7 +350,25 @@ function exceptionStrip(ch, exceptions, programs, draw) {
     tile.addEventListener('click', () => { selectedException.set(ch.number, x.id); selected.delete(ch.number); draw(); });
     strip.appendChild(tile);
   });
-  if (!exceptions.length) strip.appendChild(h('span', { className: 'library-reason', text: 'None. A special, a preemption or a marathon on one date replaces the slots it covers.' }));
+  // Holiday takeovers (docs/design/19 §3, 20 C9): made from date-range blocks marked as takeovers, the next run
+  // of each. Shown, not edited here: they follow the block (its SCHEDULE › BLOCKS card).
+  const year = new Date(now).getFullYear();
+  const runs = new Map();
+  [year, year + 1].flatMap((y) => takeoverExceptionsIn(ch, y)).forEach((x) => {
+    const w = exceptionWindow(x);
+    if (w.endMs <= now) return;
+    const run = runs.get(x.takeover);
+    if (!run) runs.set(x.takeover, { label: x.label, startMs: w.startMs, endMs: w.endMs });
+    else if (w.startMs <= run.endMs + 60000) run.endMs = Math.max(run.endMs, w.endMs);
+  });
+  const day = (ms) => new Date(ms).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  runs.forEach((run, blockId) => {
+    const when = `${day(run.startMs)}${day(run.endMs - 1) !== day(run.startMs) ? ` – ${day(run.endMs - 1)}` : ''}`;
+    strip.appendChild(h('span', {
+      className: 'grid-exception-tile is-takeover', attrs: { 'data-takeover': blockId, title: `Holiday takeover: ${run.label} · ${when}. It follows its block on SCHEDULE › BLOCKS; the slots it covers slip.` },
+    }, h('span', { className: 'grid-tile-title', text: run.label }), h('span', { className: 'grid-tile-meta', text: `Holiday takeover · ${when}` })));
+  });
+  if (!exceptions.length && !takeoverBlocks(ch).length) strip.appendChild(h('span', { className: 'library-reason', text: 'None. A special, a preemption or a marathon on one date replaces the slots it covers.' }));
   strip.appendChild(Button({
     label: '+ ADD A SPECIAL', variant: 'quiet',
     onPress: () => {

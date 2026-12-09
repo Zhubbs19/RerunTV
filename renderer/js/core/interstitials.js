@@ -10,8 +10,8 @@
 // off, or for breaks tied to the clock, a break is an interruption laid over
 // the content schedule instead, not something that shifts what plays after it.
 import {
-  commercialsForPlan, computeSourcePosition, isWithinBroadcastHours, nextBlockStartMs, nextBroadcastHoursBoundary,
-  prevBroadcastHoursBoundary, resolveActiveCommercials, resolveActiveSource, START_RULES,
+  commercialsForPlan, computeSourcePosition, effectiveTrigger, isWithinBroadcastHours, matchesTrigger, nextBlockStartMs,
+  nextBroadcastHoursBoundary, prevBroadcastHoursBoundary, resolveActiveCommercials, resolveActiveSource, START_RULES,
 } from './schedule.js';
 import { S } from './state.js';
 import { hashString, mulberry32 } from './util.js';
@@ -736,9 +736,17 @@ export function generatedBumperEntry(kind, durationS) {
  * @param {number} atMs The instant, in ms.
  * @returns {boolean} True when it may air then.
  */
-export function entryAirsOn(entry, atMs) {
+export function entryAirsOn(entry, atMs, ch = null) {
   const season = entry && entry.season;
   if (!season || !atMs) return true;
+  // "While a block airs" (docs/design/19 §3): the block's own dates (and hours) every year, so a Thanksgiving
+  // ad needs no dates of its own. The entry's channel, or the one asked about, owns the block.
+  if (typeof season.rule === 'string' && season.rule.startsWith('block:')) {
+    const id = season.rule.slice(6);
+    const owner = ch || channelByNumber(Number(entry.channelAffinity));
+    const block = owner && (owner.blocks || []).find((b) => b && b.id === id);
+    return !!(block && block.trigger && matchesTrigger(atMs, block));
+  }
   const d = new Date(atMs);
   const key = (m, day) => m * 100 + day;
   const today = key(d.getMonth() + 1, d.getDate());
@@ -764,11 +772,33 @@ export function entryAirsOn(entry, atMs) {
  * @param {number} atMs The break's start, or 0 in a plan.
  * @returns {Array<object>} The entries to pick from.
  */
-function inSeason(list, atMs) {
+function inSeason(list, atMs, ch = null, block = null) {
+  const mode = block ? airingSetting('block-ad-season', ch, block, atMs || null) : 'normal';
+  if (mode === 'first' || mode === 'only') {
+    // Seasonal ads during this block (docs/design/19 §3): in-season ones first, or only those. A plan has no
+    // instant, so it asks about the block's own first day; airing-time swaps check the real day again.
+    const at = atMs || blockSeasonProbe(block);
+    const seasonal = at ? list.filter((e) => e.season && entryAirsOn(e, at, ch)) : list.filter((e) => e.season);
+    if (mode === 'only' || seasonal.length) return seasonal;
+  }
   if (!list.some((e) => e.season)) return list;
-  if (atMs) return list.filter((e) => entryAirsOn(e, atMs));
+  if (atMs) return list.filter((e) => entryAirsOn(e, atMs, ch));
   const yearRound = list.filter((e) => !e.season);
   return yearRound.length ? yearRound : list;
+}
+
+/**
+ * An instant inside a date-range block, for judging seasons in a plan (which has no instant): its first day
+ * in a fixed year (so the plan stays the same every pass), at its first hour.
+ * @param {?object} block The block.
+ * @returns {number} The instant, or 0 when the block has no dates.
+ */
+export function blockSeasonProbe(block) {
+  const t = block && block.trigger;
+  if (!t || t.type !== 'dateRange') return 0;
+  const year = 2024;
+  const eff = effectiveTrigger(t, new Date(year, 5, 15).getTime());
+  return new Date(year, (Number(eff.startMonth) || 1) - 1, Number(eff.startDay) || 1, t.startHour != null ? Number(t.startHour) : 12, 1).getTime();
 }
 
 /**
@@ -856,7 +886,7 @@ function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podM
   const weigher = adWeigher(ch, block);
   const eligibleAll = (type, tags) => weigher.keep(lookup ? lookup(type, tags, targetTiming) : poolFor(pool, type, ch, block, tags, targetTiming));
   // Seasonal entries (entryAirsOn): only in season at a real instant; in a plan, kept for swaps.
-  const eligible = (type, tags) => inSeason(eligibleAll(type, tags), windowStart);
+  const eligible = (type, tags) => inSeason(eligibleAll(type, tags), windowStart, ch, block);
   // A preset, flow pod or block ad override passes its own size; otherwise the
   // "Commercials per break" settings, block then channel then box.
   const lo = Math.max(1, podMin || Number(airingSetting('commercials-pod-min', ch, block)) || 1);
@@ -1233,7 +1263,7 @@ function buildFitPod(pool, ch, block, cfg, seedKey, windowStart, windowEnd, tags
   // middle (docs/design/19 §14). The same break always tries the same pairs.
   const toleranceMs = usePool ? exactFillToleranceMs(ch, block) : null;
   const kinds = cfg.fill === 'fillers' ? ['filler', 'commercial'] : ['commercial'];
-  const listOf = (kind) => weigher.keep(inSeason(poolFor(pool, kind, ch, block, kind === 'filler' ? [] : tags.comm), windowStart));
+  const listOf = (kind) => weigher.keep(inSeason(poolFor(pool, kind, ch, block, kind === 'filler' ? [] : tags.comm), windowStart, ch, block));
   if (toleranceMs != null && cfg.bumpers) {
     const middleCands = [...new Set(kinds.flatMap(listOf))];
     if (middleCands.length) {
@@ -2138,12 +2168,18 @@ function plannedSegments(ch, seg, breakStart, breakEnd, block = null, rating = n
   // A handpicked ad stays where the plan put it, and nothing else swaps into a handpicked ad's
   // place or into one set to Never here (core/ad-weights.js).
   const weigher = adWeigher(ch, block);
+  // "Only in-season ads" during this block: a year-round ad never swaps in.
+  const seasonMode = block ? airingSetting('block-ad-season', ch, block, breakStart) : 'normal';
+  const onlySeasonal = seasonMode === 'only';
   let cursor = breakStart;
   seg.refs.forEach((ref, j) => {
     let entry = ref.entry;
-    const seasonal = ref.entry && !entryAirsOn(ref.entry, breakStart);
+    const seasonal = ref.entry && !entryAirsOn(ref.entry, breakStart, ch);
     if ((ref.swaps || seasonal) && !ref.lead && !(ref.entry && weigher.lead(ref.entry))) {
-      const options = (ref.swaps || [ref.entry]).filter((e) => (e === ref.entry || (!used.has(e) && !weigher.lead(e))) && entryAirsOn(e, breakStart));
+      const options = (ref.swaps || [ref.entry]).filter((e) => (e === ref.entry || (!used.has(e) && !weigher.lead(e))) && entryAirsOn(e, breakStart, ch)
+        && (!onlySeasonal || e.season));
+      // "In-season ads first": a year-round ad swaps in only when no in-season one can.
+      if (seasonMode === 'first' && options.some((e) => e.season)) options.splice(0, options.length, ...options.filter((e) => e.season));
       const pick = pickDeterministic(options, `swap:${ch.number}:${seg.index}:${j}`, airing, weigher.weight);
       if (pick && pick !== ref.entry) {
         used.delete(ref.entry);

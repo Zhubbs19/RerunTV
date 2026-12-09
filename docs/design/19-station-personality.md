@@ -106,6 +106,20 @@ whole channel for its days: its own seasonal ads, station ID look, bumper wordin
 in-season" leaves year-round ads out of the block's planned breaks; the takeover button's bundle is one
 undo step.
 
+**Built (2026-12-09, doc 20 phase 11).** `block-ad-season` is a block-only registry row (its SETTINGS › ORDER
+page, card "Seasonal ads"). `inSeason(list, atMs, ch, block)` keeps only in-season seasonal entries for "only",
+and prefers them for "first" when any is in season; a plan (no instant) judges seasons on `blockSeasonProbe(block)`,
+the block's first day in a fixed year so the plan is the same every pass, and `plannedSegments` re-checks at airing
+time (never swapping a year-round ad in under "only", preferring seasonal ones under "first"). A pool entry's
+season `{ rule: 'block:<id>' }` ("WHILE <BLOCK> AIRS" in the pool editor's WHEN IT AIRS, listing the entry's
+channel's date-range blocks, or every channel's for an entry on any channel) is in season when
+`matchesTrigger(atMs, block)`; `entryAirsOn(entry, atMs, ch)` finds the block on the channel asked about, else
+the entry's own. MAKE IT A HOLIDAY TAKEOVER is at the top of a date-range block's SETTINGS
+(`applyHolidayTakeover`, `core/station-ident.js`, one `commitOwnerFields` step): `takeover: true`, in-season ads
+first, the new Holiday `IDENT_LOOKS` entry, bump-out "{channel} HOLIDAY MARATHON CONTINUES", a promo in every
+break, start mode "first". On a gridded channel `takeover: true` also makes the block win over the grid
+(doc 20 C9). Tests: `tests/holiday-takeover.test.js`; live: `tests/ui/verify-takeover.mjs`.
+
 ## 4. Syndication-style weekday afternoons
 
 **What:** a preset that builds a weekday afternoon of stripped reruns: several shows, one episode per day
