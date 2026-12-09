@@ -5897,6 +5897,10 @@ html[data-theme][data-theme] #setup-screen .channel-row .btn.fix-btn:hover { col
 .grid-days .import-tick, .grid-days .import-tick span { font-family: var(--font-body, inherit); font-size: 0.85rem; font-weight: normal; text-transform: none; letter-spacing: normal; }
 .grid-next { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-4); font-size: 0.9rem; }
 .grid-next .grid-next-preempted { opacity: 0.7; font-style: italic; }
+.grid-sequence { margin: var(--space-2) 0; }
+.grid-sequence-list { margin: var(--space-1) 0; padding-left: var(--space-4); }
+.grid-sequence-item { display: flex; align-items: center; gap: var(--space-1); }
+.grid-sequence-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The EXCEPTIONS strip above the board (docs/design/20 C9): specials, preemptions, marathons by date. */
 .grid-exceptions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0; }
 .grid-exceptions-head { margin-right: var(--space-1); }

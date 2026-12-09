@@ -307,7 +307,7 @@ const BOOK_SCHEMA = {
     label: { type: 'string', maxLength: 60 },
     format: { type: 'string', maxLength: 64, description: 'A format id from list_formats' },
     perAiring: { type: 'integer', minimum: 1, maximum: 24, description: 'Episodes per airing (default: as many as fit)' },
-    order: { type: 'string', enum: ['inOrder', 'seasons', 'shuffle'] },
+    order: { type: 'string', enum: ['inOrder', 'seasons', 'shuffle', 'sequence'], description: 'sequence: the same files every airing, in the order given, unfitted, no ad breaks (length follows the files)' },
     from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Rotation start date, YYYY-MM-DD (default today)' },
     share: { type: 'string', maxLength: 40, description: 'Slots with the same share key rotate through one list together' },
   },
@@ -353,7 +353,8 @@ function buildBooking(core, config, ch, args) {
     id: `slot-${n}`,
     days: args.days.slice().sort((a, b) => a - b),
     start: args.start.padStart(5, '0'),
-    length: args.length,
+    // A sequence lasts exactly as long as its files.
+    length: args.order === 'sequence' ? Math.max(1, core.grid.sequenceMinutes(files)) : args.length,
     ...(label ? { label: label.slice(0, 60) } : {}),
     files,
     ...(program ? { program } : {}),
@@ -1032,7 +1033,7 @@ const TOOLS = [
         label: { type: 'string', maxLength: 60 },
         format: { type: 'string', maxLength: 64, description: 'A format id from list_formats, or "" for Auto' },
         perAiring: { type: 'integer', minimum: 0, maximum: 24, description: '0 for as many as fit' },
-        order: { type: 'string', enum: ['inOrder', 'seasons', 'shuffle'] },
+        order: { type: 'string', enum: ['inOrder', 'seasons', 'shuffle', 'sequence'], description: 'sequence: the same files every airing, in the order given, unfitted, no ad breaks (length follows the files)' },
         from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
         share: { type: 'string', maxLength: 40, description: '"" for none' },
       },
@@ -1056,7 +1057,10 @@ const TOOLS = [
       if (args.format !== undefined) setOrDrop(slot, 'format', args.format);
       if (args.perAiring !== undefined) setOrDrop(slot, 'perAiring', args.perAiring);
       slot.rotation = { order: 'inOrder', ...(slot.rotation || {}) };
-      if (args.order !== undefined) slot.rotation.order = args.order;
+      if (args.order !== undefined) {
+        slot.rotation.order = args.order;
+        if (args.order === 'sequence') slot.length = Math.max(1, core.grid.sequenceMinutes(slot.files || []));
+      }
       if (args.from !== undefined) slot.rotation.from = args.from;
       if (args.share !== undefined) setOrDrop(slot.rotation, 'share', args.share);
       return saveGrid(ctx, live, ch, slots, slot.id);

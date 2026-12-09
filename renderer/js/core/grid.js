@@ -7,6 +7,9 @@
 // slot covers fall back to the channel's blocks and loop exactly as before, and a channel with no grid
 // behaves exactly as it did. Where two slots overlap, the one that starts later wins (it cuts in).
 //
+// A slot whose rotation order is 'sequence' plays its whole list in order every airing, as the files are
+// (no fitting, no ad breaks): a run of chosen clips at a time of day on chosen days.
+//
 // Rotation is counted, never stored: the nth airing of a slot since its rotation's `from` date shows the
 // nth group of `perAiring` episodes, in the rotation's order. Slots that share a rotation (`share`, the
 // same key on each) count together in airing order, so a series stripped at 4 p.m. and repeated Sunday
@@ -35,7 +38,29 @@ export const ROTATION_ORDERS = [
   ['inOrder', 'In order'],
   ['seasons', 'Season by season, shuffled within a season'],
   ['shuffle', 'Shuffled, no repeat until all have aired'],
+  // A sequence: every airing plays the whole list, in its order, as it is (no fitting, no ad breaks).
+  ['sequence', 'The same list every airing, in order'],
 ];
+
+/**
+ * Whether a slot is a sequence: the same files every airing, in order, as they are.
+ * @param {?object} slot The slot.
+ * @returns {boolean} True when it is.
+ */
+export function isSequence(slot) {
+  return !!(slot && slot.rotation && slot.rotation.order === 'sequence');
+}
+
+/**
+ * A sequence's running time in minutes (exact, so the slot ends when the last file does).
+ * @param {Array<object>} files Its files.
+ * @returns {number} Minutes.
+ */
+export function sequenceMinutes(files) {
+  const s = (files || []).reduce((sum, f) => sum + (Number(f && f.duration) > 0 ? Number(f.duration) : 0), 0);
+  // Rounded down, so the slot never outlasts its last file (a rounded-up length would replay a few ms of the first).
+  return Math.floor((s / 60) * 1000) / 1000;
+}
 
 /**
  * Minutes after midnight from 'HH:MM'.
@@ -347,6 +372,7 @@ const lengthS = (f) => (Number(f && f.duration) > 0 ? Number(f.duration) : 0);
  * @returns {number} Episodes per airing.
  */
 export function episodesPerAiring(slot) {
+  if (isSequence(slot)) return Math.max(1, rotationList(slot).length);
   if (Number(slot.perAiring) > 0) return Math.round(Number(slot.perAiring));
   const lengths = slot.files.map(lengthS).filter((n) => n > 0).sort((a, b) => a - b);
   if (!lengths.length) return 1;
@@ -440,6 +466,8 @@ export function episodeAt(slot, list, k) {
  * @returns {number} The position of the airing's first episode.
  */
 export function rotationPosition(ch, slot, dayMs) {
+  // A sequence starts from its first file every airing.
+  if (isSequence(slot)) return 0;
   const share = slot.rotation && slot.rotation.share;
   const group = share ? slotsOf(ch).filter((s) => s.rotation && s.rotation.share === share) : [slot];
   const mine = minutesOf(slot.start);
@@ -485,8 +513,10 @@ function slotBlock(slot, perAiring) {
     trigger: { type: 'dayOfWeek', days: slot.days || [], startHour: Math.floor(min / 60), endHour: Math.ceil((min + Number(slot.length)) / 60) % 24 },
     files: slot.files,
     playOrder: 'asListed',
-    // Fitted to the slot (a format can shape the breaks), unless the slot is shorts played back to back.
-    programFit: short ? { mode: 'off' } : { mode: 'on', gridMinutes, ...(slot.format ? { format: slot.format } : {}) },
+    // Fitted to the slot (a format can shape the breaks), unless the slot is shorts played back to back, or a
+    // sequence, which plays its files as they are with no ad breaks.
+    programFit: short || isSequence(slot) ? { mode: 'off' } : { mode: 'on', gridMinutes, ...(slot.format ? { format: slot.format } : {}) },
+    ...(isSequence(slot) ? { commercials: { enabled: false } } : {}),
   };
 }
 
@@ -521,7 +551,7 @@ export function gridSourceAt(ch, atMs) {
   for (let i = 0; i < perAiring; i += 1) {
     const { file, cycle } = episodeAt(slot, list, first + i);
     // An airing copy (never written into config): NEW the first time round.
-    files.push({ ...file, gridNew: started && cycle === 0 });
+    files.push({ ...file, gridNew: !isSequence(slot) && started && cycle === 0 });
   }
   const source = {
     files, anchor: airing.startMs, key: `grid:${slot.id}:${airing.dayMs}`, block: slotBlock(slot, perAiring), single: true,
@@ -594,7 +624,7 @@ export function nextAirings(ch, slot, fromMs, count = 10) {
     if (taken) { out.push({ startMs: w.startMs, files: [], preemptedBy: { id: taken.id, kind: taken.kind, label: taken.label || null } }); continue; }
     const first = rotationPosition(ch, slot, dayMs);
     const started = dayMs >= rotationStartDay(slot);
-    out.push({ startMs: w.startMs, files: Array.from({ length: perAiring }, (_, k) => { const e = episodeAt(slot, list, first + k); return { ...e.file, gridNew: started && e.cycle === 0 }; }) });
+    out.push({ startMs: w.startMs, files: Array.from({ length: perAiring }, (_, k) => { const e = episodeAt(slot, list, first + k); return { ...e.file, gridNew: !isSequence(slot) && started && e.cycle === 0 }; }) });
   }
   return out;
 }

@@ -450,6 +450,14 @@ bumpers on both sides of each break in kids' formats of eras that had them (C3).
   delay"): every later slot that night starts that many minutes late, the late news is shortened. This
   is still pure: the overrun is a dated exception with a length.
 
+**Sequences (2026-12-09):** a slot whose rotation order is `sequence` ("The same list every airing, in order")
+plays its whole file list in order every airing, as the files are: no fitting, no ad breaks (its stand-in block
+carries `programFit: off` and `commercials: { enabled: false }`), never NEW, starting from its first file each
+time; its length is the list's running time (`sequenceMinutes`, rounded down so it never replays the first file).
+On the GRID slot panel AIRS › "Chosen media, in order…" turns a slot into one and shows a SEQUENCE editor (add any
+of the channel's files, ▲ ▼ ✕). With the slot's days and start, that is a run of chosen media at a time of day on
+chosen days. The MCP tools accept `order: 'sequence'`.
+
 **Built (2026-12-09, phase 6)** (`core/grid.js`; GRID tab's EXCEPTIONS strip):
 - `ch.grid.exceptions[]` = `{ id, kind: 'special' | 'preempt' | 'marathon', date, start, length, label?, files?,
   program?, fromEpisode?, format?, overrun? }`. An exception wins over every slot it covers (`exceptionAt`,

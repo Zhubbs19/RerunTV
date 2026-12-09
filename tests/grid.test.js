@@ -194,3 +194,31 @@ test('the listing: a slot is listed by its name, the episode after it, NEW, and 
   assert.deepEqual([listing.title, listing.kind, listing.isNew, listing.preempted], ['Holiday Special', 'special', true, ['Harbor Nights']]);
   assert.equal(model.listingNote(listing), 'Preempted: Harbor Nights.');
 });
+
+// ---------- Sequences: chosen media, in order, at a time of day on chosen days ----------
+
+test('a sequence slot plays its whole list in order every airing, as the files are, with no ad breaks', async () => {
+  const g = await fx.load('core/grid.js');
+  const clips = [
+    { path: '/clips/anthem.mp4', duration: 120, title: 'Anthem' },
+    { path: '/clips/prayer.mp4', duration: 180, title: 'Prayer' },
+    { path: '/clips/farm-report.mp4', duration: 60, title: 'Farm report' },
+  ];
+  assert.equal(g.sequenceMinutes(clips), 6);
+  const seq = { id: 'morning', label: 'Morning open', days: [1, 2, 3, 4, 5], start: '06:00', length: g.sequenceMinutes(clips), files: clips, rotation: { order: 'sequence', from: '2026-12-07' } };
+  const ch = { number: 4, grid: { slots: [seq] } };
+  assert.equal(g.episodesPerAiring(seq), 3);
+  const week = g.nextAirings(ch, seq, at(7, 0), 3);
+  week.forEach((a) => assert.deepEqual(a.files.map((f) => f.title), ['Anthem', 'Prayer', 'Farm report'], 'the same list every day'));
+  assert.ok(week.every((a) => a.files.every((f) => f.gridNew === false)), 'never NEW');
+
+  const m = await fx.modules();
+  const gridded = { ...fx.channel(9, { anchor: at(7, 0), adsEnabled: true }), grid: { slots: [seq] } };
+  fx.use(m, fx.config({ channels: [gridded], pool: [fx.ad('ad-1', 30)] }));
+  const rows = m.schedule.getChannelSchedule(gridded, at(8, 6), at(8, 6, 6)).filter((r) => r.file);
+  assert.deepEqual(rows.map((r) => [r.file.title, Math.round((r.end - r.start) / 1000)]), [['Anthem', 120], ['Prayer', 180], ['Farm report', 60]], 'unfitted, back to back');
+  assert.equal(m.ib.breakEntriesInWindow(gridded, at(8, 6), at(8, 6, 6)).filter((b) => b.breakType === 'commercial').length, 0, 'no ad breaks in it');
+  const after = m.schedule.resolveActiveSource(gridded, at(8, 6, 7));
+  assert.ok(!String(after.key).startsWith('grid:'), 'after it, the loop');
+  assert.equal(String(m.schedule.resolveActiveSource(gridded, at(12, 6, 1)).key).startsWith('grid:'), false, 'not on Saturday');
+});

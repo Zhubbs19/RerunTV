@@ -2301,7 +2301,7 @@ export const SIGNOFF_TONE_GAIN = { quiet: 0.063, medium: 0.126, loud: 0.251 };
 
 /**
  * The classic sign-off (or sign-on) as segments in time: the message, an anthem from the pool, the test
- * pattern. A sign-off ends exactly at the boundary; a sign-on starts at it and runs the other way (pattern,
+ * pattern; or ('media') the channel's own Sign-off (Sign-on) clips from the pool in their order, then the pattern. A sign-off ends exactly at the boundary; a sign-on starts at it and runs the other way (pattern,
  * anthem, message). Null for the plain card (the setting's default), so nothing changes unless it's chosen.
  * @param {object} ch The channel.
  * @param {?object} block The block airing.
@@ -2315,9 +2315,20 @@ export function signOffSequence(ch, block, boundaryMs, which = 'signOff') {
   if (style === 'card') return null;
   const pool = (S.config && S.config.interstitials && S.config.interstitials.pool) || [];
   const parts = [];
-  parts.push({ phase: 'message', entry: null, durMs: SIGNOFF_MESSAGE_S * 1000 });
-  if (style === 'classic') {
-    if (airingSetting('signoff-anthem', ch, block, boundaryMs) !== false) {
+  if (style === 'media') {
+    // The person's own clips (pool type signOff or signOn for this channel), in their ORDER IN SEQUENCE,
+    // then the pool's order; with none, the closing message stands in.
+    const clips = poolFor(pool, which, ch, block, [])
+      .map((entry) => ({ entry, i: pool.indexOf(entry) }))
+      .sort((a, b) => (Number(a.entry.sequenceOrder) || Infinity) - (Number(b.entry.sequenceOrder) || Infinity) || a.i - b.i)
+      .map(({ entry }) => ({ phase: 'clip', entry, durMs: entryDurationS(entry, 0) * 1000 }))
+      .filter((p) => p.durMs > 0);
+    parts.push(...(clips.length ? clips : [{ phase: 'message', entry: null, durMs: SIGNOFF_MESSAGE_S * 1000 }]));
+  } else {
+    parts.push({ phase: 'message', entry: null, durMs: SIGNOFF_MESSAGE_S * 1000 });
+  }
+  if (style === 'classic' || style === 'media') {
+    if (style === 'classic' && airingSetting('signoff-anthem', ch, block, boundaryMs) !== false) {
       const anthems = poolFor(pool, 'anthem', ch, block, []);
       const anthem = anthems.length ? pickDeterministic(anthems, `anthem:${ch.number}`, Math.floor(boundaryMs / 86400000)) : null;
       if (anthem && entryDurationS(anthem, 0) > 0) parts.push({ phase: 'anthem', entry: anthem, durMs: entryDurationS(anthem, 0) * 1000 });
@@ -2330,7 +2341,8 @@ export function signOffSequence(ch, block, boundaryMs, which = 'signOff') {
       parts.push({ phase: 'pattern', entry: null, durMs: minutes * 60000, ...(tone ? { tone } : {}) });
     }
   }
-  const ordered = which === 'signOff' ? parts : parts.slice().reverse();
+  // Sign-on runs the other way round: the pattern first, then the rest (your own clips keep their order).
+  const ordered = which === 'signOff' ? parts : [...parts.filter((p) => p.phase === 'pattern'), ...parts.filter((p) => p.phase === 'clip'), ...parts.filter((p) => p.phase === 'anthem'), ...parts.filter((p) => p.phase === 'message')];
   const total = ordered.reduce((sum, p) => sum + p.durMs, 0);
   let at = which === 'signOff' ? boundaryMs - total : boundaryMs;
   return ordered.map(({ durMs, ...p }) => {

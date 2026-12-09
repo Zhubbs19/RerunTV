@@ -11,7 +11,7 @@
 //
 // Every change replaces the channel's `grid` through channel.setFields: one undo step each.
 import { S, dispatch, viewNow } from '../core/state.js';
-import { EXCEPTION_KINDS, ROTATION_ORDERS, episodesPerAiring, exceptionWindow, minutesOf, nextAirings, overlappingSlots, programsFor, slotFile, slotsOf } from '../core/grid.js';
+import { EXCEPTION_KINDS, ROTATION_ORDERS, episodesPerAiring, exceptionWindow, isSequence, minutesOf, nextAirings, overlappingSlots, programsFor, sequenceMinutes, slotFile, slotsOf } from '../core/grid.js';
 import { daypartsFor } from '../core/dayparts.js';
 import { allFormats } from '../core/formats.js';
 import { basename, plural } from '../core/util.js';
@@ -177,8 +177,8 @@ function board(ch, slots, programs, draw) {
       if (col < 0) return;
       const tile = h('button', {
         className: `grid-tile${selected.get(ch.number) === slot.id ? ' is-selected' : ''}${live.has(slot.id) ? '' : ' is-empty'}`,
-        attrs: { type: 'button', 'data-slot-id': slot.id, title: `${slot.label || 'Slot'} · ${slot.start} · ${slot.length} min` },
-      }, h('span', { className: 'grid-tile-title', text: slot.label || 'Slot' }), h('span', { className: 'grid-tile-meta', text: `${slot.start} · ${slot.length}m` }));
+        attrs: { type: 'button', 'data-slot-id': slot.id, title: `${slot.label || 'Slot'} · ${slot.start} · ${Math.round(Number(slot.length))} min` },
+      }, h('span', { className: 'grid-tile-title', text: slot.label || 'Slot' }), h('span', { className: 'grid-tile-meta', text: `${slot.start} · ${Math.round(Number(slot.length))}m` }));
       tile.style.gridColumn = String(col + 2);
       tile.style.gridRow = `${fromRow + 2} / span ${span}`;
       tile.addEventListener('click', () => { selected.set(ch.number, slot.id); draw(); });
@@ -215,10 +215,20 @@ function slotEditor(ch, slots, slot, programs, draw) {
   const program = h('select', { attrs: { id: `grid-${ch.number}-program` } });
   programs.forEach((p) => program.appendChild(new Option(`${p.label} (${p.files.length})`, p.key)));
   if (!programs.some((p) => p.key === slot.program)) program.insertBefore(new Option(`${slot.label || 'Its own episodes'} (${(slot.files || []).length})`, ''), program.firstChild);
-  program.value = programs.some((p) => p.key === slot.program) ? slot.program : '';
+  // A sequence: files chosen one by one and played in order every airing.
+  program.appendChild(new Option('Chosen media, in order…', '__sequence__'));
+  program.value = isSequence(slot) ? '__sequence__' : programs.some((p) => p.key === slot.program) ? slot.program : '';
   program.addEventListener('change', () => {
+    if (program.value === '__sequence__') {
+      const files = (slot.files || []).slice(0, 3);
+      update({ program: undefined, files, length: Math.max(1, sequenceMinutes(files)), rotation: { ...(slot.rotation || {}), order: 'sequence' } }, 'Make it a sequence');
+      return;
+    }
     const p = programs.find((x) => x.key === program.value);
-    if (p) update({ program: p.key, files: p.files.map(slotFile), label: slot.label && slot.label !== (programs.find((x) => x.key === slot.program) || {}).label ? slot.label : p.label }, `Book ${p.label}`);
+    if (p) {
+      const rotation = isSequence(slot) ? { ...(slot.rotation || {}), order: 'inOrder' } : slot.rotation;
+      update({ program: p.key, files: p.files.map(slotFile), rotation, ...(isSequence(slot) ? { length: 30 } : {}), label: slot.label && slot.label !== (programs.find((x) => x.key === slot.program) || {}).label ? slot.label : p.label }, `Book ${p.label}`);
+    }
   });
 
   const days = h('span', { className: 'grid-days' });
@@ -258,7 +268,11 @@ function slotEditor(ch, slots, slot, programs, draw) {
   const order = h('select', { attrs: { id: `grid-${ch.number}-order` } });
   ROTATION_ORDERS.forEach(([id, label]) => order.appendChild(new Option(label, id)));
   order.value = rot.order || 'inOrder';
-  order.addEventListener('change', () => update({ rotation: { ...rot, order: order.value } }, 'Change rotation'));
+  order.addEventListener('change', () => update({
+    rotation: { ...rot, order: order.value },
+    // A sequence lasts exactly as long as its files.
+    ...(order.value === 'sequence' ? { length: Math.max(1, sequenceMinutes(slot.files || [])) } : isSequence(slot) ? { length: Math.max(30, Math.ceil(Number(slot.length) / 30) * 30) } : {}),
+  }, 'Change rotation'));
   const from = h('input', { attrs: { type: 'date', id: `grid-${ch.number}-from` } });
   from.value = rot.from || '';
   from.addEventListener('change', () => update({ rotation: { ...rot, from: from.value || undefined } }, 'Change rotation start'));
@@ -271,9 +285,16 @@ function slotEditor(ch, slots, slot, programs, draw) {
   preempt.value = rot.onPreempt === 'lose' ? 'lose' : 'slip';
   preempt.addEventListener('change', () => update({ rotation: { ...rot, onPreempt: preempt.value === 'lose' ? 'lose' : undefined } }, 'Change preemption'));
 
+  const sequence = isSequence(slot);
+  const runTime = (min) => { const sec = Math.round(min * 60); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
   wrap.appendChild(h('div', { className: 'grid-fields' },
-    field('NAME', name), field('AIRS', program), field('DAYS', days), field('STARTS', start), field('LENGTH', length),
-    field('FORMAT', format), field('EPISODES AN AIRING', per), field('ROTATION', order), field('FROM', from), field('SHARED WITH SLOTS NAMED', share), field('WHEN PREEMPTED', preempt)));
+    field('NAME', name), field('AIRS', program), field('DAYS', days), field('STARTS', start),
+    sequence ? field('LENGTH', h('span', { className: 'library-reason', text: `${runTime(Number(slot.length))}, as long as the list` })) : field('LENGTH', length),
+    ...(sequence ? [] : [field('FORMAT', format), field('EPISODES AN AIRING', per)]),
+    field('ROTATION', order),
+    ...(sequence ? [] : [field('FROM', from), field('SHARED WITH SLOTS NAMED', share)]),
+    field('WHEN PREEMPTED', preempt)));
+  if (sequence) wrap.appendChild(sequenceEditor(ch, slot, programs, update));
 
   // The next ten airings, as the rotation will play them.
   const list = h('ol', { className: 'grid-next' });
@@ -522,5 +543,45 @@ function gridBuilder(ch, slots, draw) {
         draw();
       },
     })));
+  return wrap;
+}
+
+/**
+ * A sequence slot's list: its files in the order they play, each with ▲ ▼ ✕, and ADD for any of the channel's
+ * files (its own and its blocks'). Every change saves the list and sets the slot's length to its running time.
+ * @param {object} ch The channel.
+ * @param {object} slot The slot.
+ * @param {Array<object>} programs programsFor(ch).
+ * @param {Function} update Saves a change to the slot (`(change, label)`).
+ * @returns {HTMLElement} The editor.
+ */
+function sequenceEditor(ch, slot, programs, update) {
+  const files = (slot.files || []).slice();
+  const save = (next, label) => update({ files: next, length: Math.max(1, sequenceMinutes(next)) }, label);
+  const fmt = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+  const wrap = h('div', { className: 'grid-sequence', attrs: { 'data-nav-zone': 'grid-sequence' } });
+  wrap.appendChild(h('strong', { text: 'SEQUENCE' }));
+  const list = h('ol', { className: 'grid-sequence-list' });
+  files.forEach((f, i) => {
+    const move = (to) => { const next = files.slice(); const [x] = next.splice(i, 1); next.splice(to, 0, x); save(next, 'Reorder the sequence'); };
+    list.appendChild(h('li', { className: 'grid-sequence-item' },
+      h('span', { className: 'grid-sequence-title', text: `${f.title || basename(f.path)} (${fmt(Number(f.duration) || 0)})` }),
+      Button({ label: '▲', variant: 'quiet', disabled: i === 0, attrs: { 'aria-label': `Move ${f.title || basename(f.path)} earlier` }, onPress: () => move(i - 1) }),
+      Button({ label: '▼', variant: 'quiet', disabled: i === files.length - 1, attrs: { 'aria-label': `Move ${f.title || basename(f.path)} later` }, onPress: () => move(i + 1) }),
+      Button({ label: '✕', variant: 'quiet', disabled: files.length === 1, attrs: { 'aria-label': `Remove ${f.title || basename(f.path)}` }, onPress: () => save(files.filter((_, k) => k !== i), 'Remove from the sequence') })));
+  });
+  wrap.appendChild(list);
+  // Anything on the channel can join it, grouped by its folder.
+  const pick = h('select', { attrs: { id: `grid-${ch.number}-seq-add`, 'aria-label': 'A file to add' } });
+  programs.forEach((p) => {
+    const group = document.createElement('optgroup');
+    group.label = p.label;
+    p.files.forEach((f) => group.appendChild(new Option(`${f.title || basename(f.path)} (${fmt(Number(f.duration) || 0)})`, f.path)));
+    pick.appendChild(group);
+  });
+  const all = new Map(programs.flatMap((p) => p.files).map((f) => [f.path, f]));
+  wrap.appendChild(h('div', { className: 'library-actions' }, pick,
+    Button({ label: 'ADD', variant: 'quiet', onPress: () => { const f = all.get(pick.value); if (f) save([...files, slotFile(f)], 'Add to the sequence'); } })));
+  wrap.appendChild(h('p', { className: 'library-reason', text: `Plays in this order every airing, as the files are: no fitting, no ad breaks. ${files.length} file${files.length === 1 ? '' : 's'}, ${fmt(sequenceMinutes(files) * 60)}.` }));
   return wrap;
 }

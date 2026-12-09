@@ -274,7 +274,10 @@ and SIGN-ON are in the TV menu. New pool type `anthem`. Playback draws the messa
 channel's generated station ID look (sign-on says GOOD MORNING. THIS IS {channel}), plays the anthem like any
 bumper, and shows the test pattern with `startSignOffTone` (core/audio.js; capped at −12 dBFS, under the box's
 volume), stopped when the break ends or the channel changes. Not built: a custom pitch, and the goodnight card's
-own look.
+own look. **Your own media, in order** (`'media'`, for both sign-off and sign-on): the channel's own Sign-off (Sign-on)
+clips from the pool, by their ORDER IN SEQUENCE (`entry.sequenceOrder`, a pool editor field for those two types),
+then the pool's order, back to back (`phase: 'clip'`), followed by the test pattern minutes (0 for none); with no
+clips, the closing message stands in. Sign-on runs pattern first, then the clips in their order.
 
 ## 10. More "between programs" spots
 

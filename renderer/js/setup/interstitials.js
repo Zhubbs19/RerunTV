@@ -534,8 +534,10 @@ const INTERSTITIAL_TYPE_DEFS = [
   { id: 'upNext', label: 'UP NEXT IDENT', contentKind: 'video' },
   { id: 'adBreakIn', label: 'AD POD — BUMP IN', contentKind: 'video' },
   { id: 'adBreakOut', label: 'AD POD — BUMP OUT', contentKind: 'video' },
-  { id: 'signOff', label: 'SIGN-OFF', contentKind: 'video' },
-  { id: 'signOn', label: 'SIGN-ON', contentKind: 'video' },
+  // needsOrder: an ORDER IN SEQUENCE field, for sign-off and sign-on set to "Your own media, in order"
+  // (docs/design/19 §9, signOffSequence in core/interstitials.js).
+  { id: 'signOff', label: 'SIGN-OFF', contentKind: 'video', needsOrder: true },
+  { id: 'signOn', label: 'SIGN-ON', contentKind: 'video', needsOrder: true },
   // The sign-off sequence's anthem (docs/design/19 §9): video or audio, plays after the closing message.
   { id: 'anthem', label: 'ANTHEM (SIGN-OFF SEQUENCE)', contentKind: 'video' },
   // A promo's BLOCK field (below) isn't "which block this plays during"
@@ -1333,6 +1335,24 @@ function buildInterstitialCard(entry, idx, pool, { detail = false } = {}) {
       deadTagWarning.refresh();
       commitItemEdit('pool', [entry, prior]);
     });
+
+    if (typeDef.needsOrder) {
+      const orderInput = document.createElement('input');
+      orderInput.type = 'number';
+      orderInput.min = 1;
+      orderInput.className = 'block-priority-input';
+      orderInput.placeholder = 'pool order';
+      orderInput.title = 'Where this clip plays when sign-off or sign-on is set to "Your own media, in order": 1 first. Blank follows the pool’s order.';
+      orderInput.value = entry.sequenceOrder != null ? entry.sequenceOrder : '';
+      orderInput.addEventListener('change', () => {
+        const prior = cloneJson(entry);
+        const n = parsePositiveInt(orderInput.value, 0);
+        if (n > 0) entry.sequenceOrder = n; else delete entry.sequenceOrder;
+        orderInput.value = entry.sequenceOrder != null ? entry.sequenceOrder : '';
+        commitItemEdit('pool', [entry, prior]);
+      });
+      secondGrid.appendChild(labeledField('ORDER IN SEQUENCE', orderInput));
+    }
 
     if (typeDef.needsLeadDays) {
       const leadInput = document.createElement('input');

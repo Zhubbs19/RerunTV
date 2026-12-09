@@ -59,3 +59,25 @@ test('sign-on mirrors it after the start hour; a channel can choose its own; the
   const own = { ...ch, signOffStyle: 'goodnight' };
   assert.deepEqual(m.ib.signOffSequence(own, null, at(9, 2), 'signOff').map((x) => x.phase), ['message'], 'a channel’s own choice');
 });
+
+test('your own media, in order: the channel’s Sign-off clips by ORDER IN SEQUENCE, then the pattern; sign-on keeps the clips’ order', async () => {
+  const pool = [
+    fx.ad('later', 40, 'signOff', { channelAffinity: 9, sequenceOrder: 2 }),
+    fx.ad('first', 30, 'signOff', { channelAffinity: 9, sequenceOrder: 1 }),
+    fx.ad('unordered', 20, 'signOff', { channelAffinity: 9 }),
+    fx.ad('elsewhere', 25, 'signOff', { channelAffinity: 4 }),
+    fx.ad('on-a', 15, 'signOn', { channelAffinity: 9, sequenceOrder: 1 }),
+    fx.ad('on-b', 25, 'signOn', { channelAffinity: 9, sequenceOrder: 2 }),
+  ];
+  const { m, ch } = await setup({ signOffStyle: 'media', signOnStyle: 'media', signOffPatternMinutes: 1 }, pool);
+  const end = at(9, 2);
+  const seq = m.ib.signOffSequence(ch, null, end, 'signOff');
+  assert.deepEqual(seq.map((x) => [x.phase, x.entry && x.entry.id, (x.windowEnd - x.windowStart) / 1000]), [['clip', 'first', 30], ['clip', 'later', 40], ['clip', 'unordered', 20], ['pattern', null, 60]]);
+  assert.equal(seq[seq.length - 1].windowEnd, end);
+  const on = m.ib.signOffSequence(ch, null, at(9, 6), 'signOn');
+  assert.deepEqual(on.map((x) => [x.phase, x.entry && x.entry.id]), [['pattern', null], ['clip', 'on-a'], ['clip', 'on-b']]);
+  assert.equal(m.ib.resolveBreakAt(ch, seq[1].windowStart + 1000).entry.id, 'later');
+  // With no clips of its own, the closing message stands in.
+  const bare = await setup({ signOffStyle: 'media', signOffPatternMinutes: 0 });
+  assert.deepEqual(bare.m.ib.signOffSequence(bare.ch, null, end, 'signOff').map((x) => x.phase), ['message']);
+});
