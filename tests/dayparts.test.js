@@ -89,3 +89,16 @@ test('station IDs on the clock follow the daypart: off in late night, every 30 m
   assert.ok(idAt(at(7, 21, 15) + 1000));
   assert.ok(idAt(at(7, 23, 45) + 1000));
 });
+
+test('daypart jumps: the next daypart’s start, and back one', async () => {
+  const dp = await fx.load('core/dayparts.js');
+  const rows = dp.boxDayparts({});
+  const at = (h, m = 0) => new Date(2026, 11, 9, h, m).getTime(); // a Wednesday
+  const next = dp.daypartJump(rows, at(17, 10), 1);
+  assert.deepEqual([next.atMs, next.row.id], [at(18), 'early-news']);
+  const back = dp.daypartJump(rows, at(17, 10), -1);
+  assert.deepEqual([back.atMs, back.row.id], [at(16), 'early-fringe'], 'well into a daypart: back to its start');
+  const again = dp.daypartJump(rows, at(16), -1);
+  assert.deepEqual([again.atMs, again.row.id], [at(9), 'daytime'], 'at its start: the one before');
+  assert.equal(dp.daypartJump([rows[0]], at(17), 1), null, 'one daypart: nowhere to jump');
+});

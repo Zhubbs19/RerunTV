@@ -746,6 +746,19 @@ html[data-mode="tv"] .crt.guide-active.guide-docked .crt-flicker {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* NEW (a grid airing's first time round) or SPECIAL, after the title (docs/design/20 C10). */
+.guide-entry-new {
+  flex: none;
+  margin-left: 0.4em;
+  padding: 0 0.3em;
+  border-radius: 2px;
+  font-size: 0.7em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.4;
+  color: var(--accent-text, #000);
+  background: var(--accent, #f5c400);
+}
 /* A block too thin for a readable title only ever showed "M", "F." or
    "T..." fragments. Measured in real pixels (the same 3-minute bumper is a
    readable cell on a wide window and a sliver on a small one), so a container

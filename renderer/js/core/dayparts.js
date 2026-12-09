@@ -146,6 +146,28 @@ export function nextDaypartChange(rows, atMs) {
 }
 
 /**
+ * Where the guide jumps to for the next or previous daypart: the next daypart's start, or the start of
+ * the one before the daypart on at `atMs` (the current one's start when `atMs` is well into it).
+ * @param {Array<object>} rows The dayparts.
+ * @param {number} atMs The instant, ms.
+ * @param {number} direction 1 for the next daypart, -1 for the previous.
+ * @returns {?{atMs: number, row: object}} The edge and the daypart that starts there, or null.
+ */
+export function daypartJump(rows, atMs, direction) {
+  if (!rows || rows.length < 2 || !Number.isFinite(atMs)) return null;
+  if (direction > 0) {
+    const t = nextDaypartChange(rows, atMs);
+    return Number.isFinite(t) ? { atMs: t, row: daypartAt(rows, t) } : null;
+  }
+  // Every edge in the 30 hours before, then the last one more than a minute back.
+  const edges = [];
+  for (let t = nextDaypartChange(rows, atMs - 30 * 3600000); Number.isFinite(t) && t < atMs; t = nextDaypartChange(rows, t)) edges.push(t);
+  const back = edges.filter((t) => t < atMs - 60000);
+  const t = back[back.length - 1];
+  return t ? { atMs: t, row: daypartAt(rows, t) } : null;
+}
+
+/**
  * A channel's or the box's own value for a setting in the daypart on at an instant.
  * @param {string} settingId The registry id.
  * @param {object} where `{ ch, config, atMs }`.

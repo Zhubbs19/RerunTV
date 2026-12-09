@@ -473,6 +473,20 @@ from the rotation's pick, NEW/repeat from rotation, movie year and runtime from 
 preempted slot shows the replacement with "Preempted: …" in its details. The cable-guide layout shows
 these as the real boxes did (doc 13 reference rule applies).
 
+**Built (2026-12-09, phase 8):**
+- `listingOf(entry, titleOf)` (guide/model.js, pure) lists an airing: on a grid the program is the slot's
+  name (or an exception's), the episode is the rotation's pick, NEW is its first time round; a special
+  carries SPECIAL and the slots it preempted (`block.exception.preempts`, set by core/grid.js's
+  exceptionSource). Off the grid it is the file's title exactly as before.
+- **Legacy guide**: the cell shows the slot's name with a NEW (or SPECIAL) mark; the info panel reads
+  "Prime Nights: The Dundies · NEW" and a special's description starts "Preempted: Late Show."
+- **Cable-guide**: the cell and the info header show the program alone (no badge, as the reference boxes);
+  the description carries the episode in quotes, "New." and "Preempted: …"; the flip bar likewise.
+- **Daypart jumps**: `]` and `[` in the guide, and NEXT: PRIME TIME / BACK: DAYTIME in the program menu
+  (hold OK on a remote), move the guide to a daypart's start (`daypartJump`, core/dayparts.js). Without the
+  time machine it won't go before now.
+- **Not yet:** movie year and runtime from the library in the cell, and the TV menu's read-only GRID board.
+
 ## C11. Formatting content automatically from what's in the file
 
 **Yes, this is possible**, and part of it is built. To fit a format well, the engine needs to know where
@@ -1572,7 +1586,7 @@ feature, because every format relies on it.
 | 5 | **Grid and rotation**: slots, rotation orders, blocks read as slots, GRID tab, NEW/repeat. **Built 2026-12-09** (C2's and C4's notes; blocks keep resolving as before rather than being read as slots) | 2 | Booked prime time; strips; series rotation |
 | 6 | **Exceptions**: specials, preemption with slip, marathons, overruns; holiday takeovers on top (doc 19 §3). **Built 2026-12-09** except holiday takeovers (C9's note) | 5 | Real special nights |
 | 7 | **Promos from the grid**: Tonight at, Next on snipes, credits with promo, cross-channel. **Built 2026-12-09** (C7's note) | 5 | The station promotes itself |
-| 8 | **Listing**: guide reads the grid, preempted marks, daypart jumps | 5, 6 | A real-looking guide |
+| 8 | **Listing**: guide reads the grid, preempted marks, daypart jumps. **Built 2026-12-09** (C10's note) | 5, 6 | A real-looking guide |
 | 9 | **PROGRAM LOG** and Air Check reasons | 4, 5 | See why everything aired |
 | 10 | **Presets and Convert to grid**; era format sets (doc 19 §2) | 5, 2 | One-click real stations |
 | 11 | Doc 19's remaining features (affiliates, bundles, sign-off, TV overrides) on the new model | 5 | |

@@ -10,7 +10,7 @@ import { formatChannelNumber, sortedChannels } from '../core/channels.js';
 import { getChannelSchedule } from '../core/schedule.js';
 import { isHiddenForProfile } from '../personal/state.js';
 import { guideGenreStyleForFile } from '../guide/genres.js';
-import { channelCallLetters } from '../guide/model.js';
+import { channelCallLetters, listingOf } from '../guide/model.js';
 import { addProgramReminder, jumpToGuideEntry, listReminders, removeReminder } from '../guide/guide.js';
 import { tuneToChannel } from '../playback/core.js';
 import { byChannelAction, guideClock, guideRange } from './model.js';
@@ -74,7 +74,7 @@ export function openByChannelPage(startNumber = S.currentNumber) {
         const rating = entry.file.rating === 'NONE' ? '' : (entry.file.rating || ch.rating || '');
         const action = byChannelAction(entry, viewNow(), tmOn(), reminded(entry, ch));
         page.header.setProgram({
-          title: getDisplayTitle(entry.file),
+          title: listingOf(entry, getDisplayTitle).title,
           time: guideRange(new Date(entry.start), new Date(entry.end), clock24()),
           channel: ACTION_HELP[action],
           rating,

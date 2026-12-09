@@ -27,8 +27,9 @@ import {
 } from '../core/util.js';
 import { getVirtualBadge, isVirtualChannel, virtualChannelInfo, virtualChannelNumbers } from '../playback/virtual.js';
 import {
-  cellIndexAt, channelCallLetters, abbreviateChannelName, guideRows, mergeMicroPrograms, moveSelection, rowScrollTop, runSeriesName, selectedIndex,
+  cellIndexAt, channelCallLetters, abbreviateChannelName, guideRows, listingNote, listingOf, mergeMicroPrograms, moveSelection, rowScrollTop, runSeriesName, selectedIndex,
 } from './model.js';
+import { daypartJump, daypartsFor } from '../core/dayparts.js';
 import { BREAK_LABELS, breakMarkEl, spanPercent } from '../timeline/render.js';
 import { effectiveThemeId } from '../display/identity.js';
 import { getThemePack, runCoreHooks } from '../plugin/host.js';
@@ -991,6 +992,29 @@ export function shiftGuideDay(direction) {
 }
 
 /**
+ * Moves the guide to the next (or previous) daypart's start (docs/design/20 C10): ] and [ on a keyboard,
+ * NEXT / BACK in the program menu. Without the time machine it won't go before now.
+ * @param {number} direction 1 for the next daypart, -1 for the previous.
+ * @returns {boolean} Whether the guide moved.
+ */
+export function jumpGuideDaypart(direction) {
+  const row = selectedRow();
+  const parts = daypartsFor(S.config, row && row.kind === 'channel' ? row.ch : null);
+  const jump = daypartJump(parts, S.guideSelTime, direction);
+  if (!jump) return false;
+  const canRewind = !!(S.config.timeMachine && S.config.timeMachine.enabled);
+  const floor = floorToSlot(viewNow());
+  const start = canRewind ? floorToSlot(jump.atMs) : Math.max(floor, floorToSlot(jump.atMs));
+  if (start === S.guideWindowStart && direction < 0 && !canRewind) return false;
+  S.guideWindowStart = start;
+  S.guideSelTime = Math.max(jump.atMs, start) + 1;
+  closeGuidePopover();
+  renderGuideGrid();
+  flashMessage(String(jump.row.label).toUpperCase());
+  return true;
+}
+
+/**
  * Long-press OK in the guide (doc 01 §5.3, doc 11 §2.3): what you can do with
  * the highlighted program. Plugins add items through the
  * 'guide-program-actions' core hook ({ channel, entry, actions }) — the tape
@@ -1062,6 +1086,15 @@ export function openGuideProgramActions() {
   }
   items.push({ label: 'GUIDE −24 HOURS', run: () => shiftGuideDay(-1) });
   items.push({ label: 'GUIDE +24 HOURS', run: () => shiftGuideDay(1) });
+  // Daypart jumps (docs/design/20 C10): to the next daypart's start (PRIME TIME), or back one.
+  const jumpRow = selectedRow();
+  const parts = daypartsFor(S.config, jumpRow && jumpRow.kind === 'channel' ? jumpRow.ch : null);
+  const ahead = daypartJump(parts, S.guideSelTime, 1);
+  const back = daypartJump(parts, S.guideSelTime, -1);
+  if (ahead) items.push({ label: `NEXT: ${String(ahead.row.label).toUpperCase()}`, run: () => jumpGuideDaypart(1) });
+  if (back && (back.atMs >= floorToSlot(viewNow()) || (S.config.timeMachine && S.config.timeMachine.enabled))) {
+    items.push({ label: `BACK: ${String(back.row.label).toUpperCase()}`, run: () => jumpGuideDaypart(-1) });
+  }
   items.push(tvMenu);
   if (cableGuide()) {
     // The cable-guide layout shows these as program info's action tiles.
@@ -1171,7 +1204,13 @@ function buildChannelRow(ch, windowEnd, selRef, minMs = microProgramMs()) {
       block.style.borderLeftColor = entry.block.theme.accent;
       block.classList.add('guide-entry-themed');
     }
-    setEntryLabel(block, getDisplayTitle(entry.file));
+    // On a grid the cell is the slot's program, marked NEW on its first time round (docs/design/20 C10).
+    const listing = listingOf(entry, getDisplayTitle);
+    setEntryLabel(block, listing.title);
+    if (listing.isNew) {
+      block.appendChild(Object.assign(document.createElement('span'), { className: 'guide-entry-new', textContent: listing.kind === 'slot' || !listing.kind ? 'NEW' : 'SPECIAL' }));
+      block.title = `${listing.title} · ${listing.kind === 'slot' || !listing.kind ? 'NEW' : 'SPECIAL'}`;
+    }
     block.addEventListener('click', () => {
       S.guideSelNumber = ch.number;
       S.guideSelTime = entry.start + 1;
@@ -1682,9 +1721,12 @@ export function updateGuideInfoPanel(row, selectedInfo) {
   } else if (selectedInfo && selectedInfo.entry) {
     // The cable-guide header names the series; the episode is quoted in
     // the description below it, as the real boxes did.
-    giTitleEl.textContent = cableGuide()
-      ? programHeading(selectedInfo.entry.file, getDisplayTitle(selectedInfo.entry.file))
-      : getDisplayTitle(selectedInfo.entry.file);
+    const listing = listingOf(selectedInfo.entry, getDisplayTitle);
+    giTitleEl.textContent = listing.kind
+      ? `${listing.title}${listing.episode && !cableGuide() ? `: ${listing.episode}` : ''}${listing.isNew && listing.kind === 'slot' && !cableGuide() ? ' · NEW' : ''}`
+      : cableGuide()
+        ? programHeading(selectedInfo.entry.file, getDisplayTitle(selectedInfo.entry.file))
+        : getDisplayTitle(selectedInfo.entry.file);
     giTimeEl.textContent = cableGuide()
       ? guideRange(new Date(selectedInfo.entry.start), new Date(selectedInfo.entry.end), !!(S.config.display && S.config.display.clock24))
       : `${formatSlotLabel(selectedInfo.entry.start)} – ${formatSlotLabel(selectedInfo.entry.end)}`;
@@ -1697,7 +1739,9 @@ export function updateGuideInfoPanel(row, selectedInfo) {
   const rating = file ? (file.rating === 'NONE' ? null : (file.rating || ch.rating)) : null;
   giRatingEl.textContent = rating || '';
   giRatingEl.classList.toggle('empty', !rating);
-  giDescEl.textContent = file ? programDescription(file.description, file, { credits: false }) : '';
+  const note = file ? listingNote(listingOf(selectedInfo.entry, getDisplayTitle)) : '';
+  const described = file ? programDescription(file.description, file, { credits: false }) : '';
+  giDescEl.textContent = [note, described].filter(Boolean).join(' ');
   // Restart the crossfade on every update: remove the class, force a
   // reflow read, then re-add it — plain re-adding an already-present class
   // is a no-op and wouldn't replay the animation.
@@ -1935,6 +1979,12 @@ export function handleGuideGridKey(e) {
     case 'S':
       closeGuideGrid();
       showSetupScreen();
+      break;
+    case ']':
+      jumpGuideDaypart(1);
+      break;
+    case '[':
+      jumpGuideDaypart(-1);
       break;
     case 'c':
     case 'C':

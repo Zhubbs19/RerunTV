@@ -644,6 +644,8 @@ html[data-ui="cable-guide"] .guide-grid .guide-entry.sel.cont::before { color: i
 @container (max-width: 4.2em) {
   html[data-ui="cable-guide"] .guide-grid .guide-entry-label { visibility: hidden; }
 }
+/* The real boxes put NEW in the program's info, not the grid cell (flip-bar.js says "New."). */
+html[data-ui="cable-guide"] .guide-grid .guide-entry-new { display: none; }
 /* A block's own accent stays a left edge, where category ticks also go. */
 html[data-ui="cable-guide"] .guide-grid .guide-entry.guide-entry-themed { border-left: .2em solid; }
 

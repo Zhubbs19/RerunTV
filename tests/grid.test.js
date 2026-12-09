@@ -176,3 +176,21 @@ test('a network promo\'s other channel is a channel reference', async () => {
   commands.remapChannelRefs(config, { 4: 7 });
   assert.equal(config.channels[0].blocks[0].autoPromoOtherChannel, 7);
 });
+
+test('the listing: a slot is listed by its name, the episode after it, NEW, and a special says what it preempted', async () => {
+  const model = await fx.load('guide/model.js');
+  const m = await fx.modules();
+  const titleOf = (f) => f.title || f.path;
+  const strip = slot('strip', { label: 'Harbor Nights' });
+  const gridded = { ...fx.channel(9, { anchor: at(7, 0) }), grid: { slots: [strip], exceptions: [special({ date: '2026-12-09' })] } };
+  fx.use(m, fx.config({ channels: [gridded] }));
+  const rows = m.schedule.getChannelSchedule(gridded, at(8, 15, 55), at(8, 16, 30)).filter((r) => r.file);
+  const slotRow = rows.find((r) => r.start === at(8, 16));
+  assert.deepEqual(model.listingOf(slotRow, titleOf), { title: 'Harbor Nights', episode: 'Harbor 2', isNew: true, kind: 'slot', preempted: [] });
+  const loopRow = rows[0];
+  assert.equal(model.listingOf(loopRow, titleOf).kind, null, 'off the grid: as before');
+  const sp = m.schedule.getChannelSchedule(gridded, at(9, 16), at(9, 16, 30)).find((r) => r.file);
+  const listing = model.listingOf(sp, titleOf);
+  assert.deepEqual([listing.title, listing.kind, listing.isNew, listing.preempted], ['Holiday Special', 'special', true, ['Harbor Nights']]);
+  assert.equal(model.listingNote(listing), 'Preempted: Harbor Nights.');
+});

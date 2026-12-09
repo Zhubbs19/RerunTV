@@ -505,7 +505,7 @@ export function gridSourceAt(ch, atMs) {
   }
   // An exception wins over every slot it covers; a preemption with nothing of its own airs what's underneath.
   const ex = exceptionAt(ch, atMs);
-  if (ex) return ex.exception.kind === 'preempt' && !(Array.isArray(ex.exception.files) && ex.exception.files.length) ? null : exceptionSource(ex);
+  if (ex) return ex.exception.kind === 'preempt' && !(Array.isArray(ex.exception.files) && ex.exception.files.length) ? null : exceptionSource(ch, ex);
   const airing = slotAt(ch, atMs);
   if (!airing) return null;
   let byDay = memo.get(airing.slot);
@@ -535,10 +535,11 @@ export function gridSourceAt(ch, atMs) {
 /**
  * What an exception airs: a special's programs in order, or a marathon's episodes in order from its
  * first, as many as its length (with any overrun) holds, fitted like a slot's.
+ * @param {object} ch The channel (for the slots it preempts).
  * @param {{exception: object, startMs: number, endMs: number}} airing exceptionAt's answer.
- * @returns {object} The source, like a slot's (with `grid.exceptionId`).
+ * @returns {object} The source, like a slot's (with `grid.exceptionId`, and its block's `exception`).
  */
-function exceptionSource(airing) {
+function exceptionSource(ch, airing) {
   const ex = airing.exception;
   const hit = memo.get(ex);
   if (hit) return hit;
@@ -555,8 +556,18 @@ function exceptionSource(airing) {
   } else {
     files = ex.files.slice();
   }
+  // What it takes the place of, for the listing ("Preempted: …"): the slots whose airing it covers.
+  const preempts = [];
+  const day = midnightOf(airing.startMs);
+  slotsOf(ch).forEach((slot) => {
+    for (const d of [addDays(day, -1), day]) {
+      const taken = preemptionOf(ch, slot, d);
+      if (taken && taken.id === ex.id && !preempts.includes(slot.label || slot.id)) preempts.push(slot.label || slot.id);
+    }
+  });
+  const block = { ...slotBlock({ ...asSlot, files }, files.length), exception: { id: ex.id, kind: ex.kind, preempts } };
   const source = {
-    files: files.map((f) => ({ ...f })), anchor: airing.startMs, key: `grid:x:${ex.id}`, block: slotBlock({ ...asSlot, files }, files.length), single: true,
+    files: files.map((f) => ({ ...f })), anchor: airing.startMs, key: `grid:x:${ex.id}`, block, single: true,
     grid: { exceptionId: ex.id, kind: ex.kind, startMs: airing.startMs, endMs: airing.endMs },
   };
   memo.set(ex, source);

@@ -276,3 +276,40 @@ export function channelCallLetters(ch) {
   const own = ch && typeof ch.callLetters === 'string' ? ch.callLetters.trim().toUpperCase() : '';
   return own ? own.slice(0, CALL_LETTERS_MAX) : abbreviateChannelName(ch && ch.name);
 }
+
+// ---------- The listing (docs/design/20 C10) ----------
+
+/**
+ * How the guide lists an airing. On a grid the program is the slot (its name), the episode is the
+ * rotation's pick, NEW is its first time round, and an exception says what it preempted; anywhere
+ * else the program is the file's own title, as before.
+ * @param {object} entry A schedule entry (`{ file, start, end, block }`).
+ * @param {Function} titleOf A file's own title (core/util.js getDisplayTitle; passed in so this file imports nothing).
+ * @returns {{title: string, episode: ?string, isNew: boolean, kind: ?string, preempted: Array<string>}} The listing.
+ */
+export function listingOf(entry, titleOf) {
+  const file = (entry && entry.file) || {};
+  const own = titleOf(file);
+  const block = entry && entry.block;
+  const isNew = file.gridNew === true;
+  if (block && block.exception) {
+    const title = block.label || own;
+    return { title, episode: title !== own ? own : null, isNew: block.exception.kind === 'special' || isNew, kind: block.exception.kind, preempted: block.exception.preempts || [] };
+  }
+  if (block && block.grid && block.label) {
+    return { title: block.label, episode: block.label !== own ? own : null, isNew, kind: 'slot', preempted: [] };
+  }
+  return { title: own, episode: null, isNew, kind: null, preempted: [] };
+}
+
+/**
+ * The details line a listing adds to a program's description: what a special preempted, a marathon.
+ * @param {ReturnType<typeof listingOf>} listing The listing.
+ * @returns {string} The line, or ''.
+ */
+export function listingNote(listing) {
+  const parts = [];
+  if (listing.kind === 'marathon') parts.push('Marathon.');
+  if (listing.preempted.length) parts.push(`Preempted: ${listing.preempted.join(', ')}.`);
+  return parts.join(' ');
+}

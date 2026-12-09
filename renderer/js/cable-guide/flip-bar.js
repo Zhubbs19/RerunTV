@@ -6,9 +6,10 @@
 // Top line: title (highlight colour), number + call letters, clock. Below:
 // Info / Guide (and On Demand, for a library title) buttons on the left, the time range with a rating badge and
 // the description on the right.
+import { listingNote, listingOf } from '../guide/model.js';
 import { S, viewNow } from '../core/state.js';
-import { getChannelSchedule } from '../core/schedule.js';
 import { getDisplayTitle } from '../core/util.js';
+import { getChannelSchedule } from '../core/schedule.js';
 import { formatChannelNumber } from '../core/channels.js';
 import { channelCallLetters } from '../guide/model.js';
 import { virtualChannelInfo, isVirtualChannel } from '../playback/virtual.js';
@@ -90,9 +91,12 @@ export function fillFlipBar(number, ch) {
     // shows the whole program's start and end.
     const HALF_DAY = 12 * 3600000;
     entry = getChannelSchedule(ch, now - HALF_DAY, now + HALF_DAY).find((e) => e.start <= now && e.end > now) || null;
-    parts.title.textContent = entry ? getDisplayTitle(entry.file) : (ch.name || '');
+    const listing = entry ? listingOf(entry, getDisplayTitle) : null;
+    parts.title.textContent = entry ? listing.title : (ch.name || '');
     const description = entry && typeof entry.file.description === 'string' ? entry.file.description.trim() : '';
-    parts.desc.textContent = description;
+    // On a grid the episode, NEW and what a special preempted go with the description (docs/design/20 C10).
+    const lead = listing && listing.kind ? [listing.episode ? `"${listing.episode}"` : '', listing.isNew && listing.kind === 'slot' ? 'New.' : '', listingNote(listing)].filter(Boolean).join(' ') : '';
+    parts.desc.textContent = [lead, description].filter(Boolean).join(' ');
   }
   parts.range.textContent = entry ? guideRange(new Date(entry.start), new Date(entry.end), clock24) : '';
   const rating = entry ? (entry.file.rating === 'NONE' ? null : (entry.file.rating || ch.rating)) : null;
