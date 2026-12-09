@@ -720,6 +720,10 @@ export const CHANNEL_REFS = [
     inUse: (h) => h.offAir === 'simulcast' },
   { id: 'preemption', label: 'A preemption window is on', key: 'channelNumber', touch: 'preemptionWindows',
     holders: (c) => (Array.isArray(c.preemptionWindows) ? c.preemptionWindows : []) },
+  // A network promo's TONIGHT ON scene (docs/design/20 C7): the box's, a channel's or a block's own.
+  { id: 'promo-other-channel', label: 'A network promo also promotes', key: 'autoPromoOtherChannel', touch: 'channels',
+    holders: (c) => [c.commercials, ...(c.channels || []).flatMap((ch) => (ch ? [ch, ...(ch.blocks || [])] : []))].filter(Boolean),
+    inUse: (h) => Number(h.autoPromoOtherChannel) > 0 },
 ];
 
 /**

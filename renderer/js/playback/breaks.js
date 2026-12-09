@@ -30,6 +30,7 @@ import {
 } from '../core/schedule.js';
 import { S, viewNow, canPlay, breakHasPlayer } from '../core/state.js';
 import { daypartValue } from '../core/dayparts.js';
+import { programAfter } from '../core/schedule-query.js';
 import { autoHideAfter, formatClock, getDisplayTitle } from '../core/util.js';
 import { getChannel } from '../core/channels.js';
 import { overrideValue, settingById } from '../core/settings-registry.js';
@@ -305,11 +306,26 @@ const DAY_MS = 86400000;
  * @returns {string} The title, or empty when nothing is airing.
  */
 export function computeNextTitle(ch) {
+  // What really airs next, across a grid slot's or a block's end (core/schedule-query.js).
+  try {
+    const next = programAfter(ch, viewNow());
+    if (next && next.file) return nextTitleOf(next.file);
+  } catch (e) { /* fall back to the source's own next file */ }
   const source = resolveActiveSource(ch, viewNow());
   const pos = computeSourcePosition(source, viewNow());
   if (!pos || !pos.files.length) return '';
   const nextFile = pos.files[(pos.fileIndex + 1) % pos.files.length];
   return getDisplayTitle(nextFile);
+}
+
+/**
+ * A next program's title as the up-next card and the credits panel say it, with NEW for a grid airing's
+ * first time round.
+ * @param {object} file The playlist entry.
+ * @returns {string} The title.
+ */
+function nextTitleOf(file) {
+  return `${getDisplayTitle(file)}${file.gridNew ? ' · NEW' : ''}`;
 }
 
 /**
@@ -894,27 +910,38 @@ export function cancelUpNextBar() {
 
 /**
  * Show "UP NEXT: <title>" for ~8s starting ~45s before the current file
- * ends — a network promo, never interrupting content. Skipped near daypart
- * boundaries (the next thing airing would come from a different source,
- * and computing its first program up front isn't worth the complexity).
+ * ends — a network promo, never interrupting content. The title is what the
+ * schedule airs next (programAfter), across a grid slot's or a block's end.
  * @param {object} ch The channel config.
  * @param {object} pos The live position: `{ file, offset, files, fileIndex }`.
  */
 export function scheduleUpNextBar(ch, pos) {
   cancelUpNextBar();
   if (!S.config.upNext || S.config.upNext.enabled === false) return;
-  const remainingMs = (pos.file.duration - pos.offset) * 1000;
+  let remainingMs = (pos.file.duration - pos.offset) * 1000;
   // EXTRAS › "Up next appears": how long before the program ends (10-120 s, default 45).
   const leadS = Number(S.config.upNext && S.config.upNext.leadSeconds);
   const leadMs = (Number.isFinite(leadS) && leadS >= 10 ? Math.min(120, leadS) : 45) * 1000;
+  // What airs next comes from the schedule, so across a grid slot's or a block's end it names the next
+  // slot's program (docs/design/20 C7), not the next file of what's on now, and the program on now
+  // ends where that one starts.
+  let nextTitle = null;
+  try {
+    const next = programAfter(ch, viewNow());
+    if (next && next.file) {
+      nextTitle = nextTitleOf(next.file);
+      remainingMs = Math.min(remainingMs, next.start - viewNow());
+    }
+  } catch (e) { nextTitle = null; }
   if (remainingMs < leadMs + 15000) return;
-  const boundary = nextSourceBoundary(ch, viewNow());
-  if (isFinite(boundary) && boundary - viewNow() < remainingMs + leadMs) return;
-
-  const nextFile = pos.files[(pos.fileIndex + 1) % pos.files.length];
+  if (!nextTitle) {
+    const boundary = nextSourceBoundary(ch, viewNow());
+    if (isFinite(boundary) && boundary - viewNow() < remainingMs + leadMs) return;
+    nextTitle = getDisplayTitle(pos.files[(pos.fileIndex + 1) % pos.files.length]);
+  }
   S.upNextTimer = setTimeout(() => {
     if (S.currentNumber !== ch.number || !S.isPoweredOn) return;
-    upNextTitleEl.textContent = getDisplayTitle(nextFile);
+    upNextTitleEl.textContent = nextTitle;
     upNextBarEl.classList.add('show');
     playConfiguredSound('card', ch.number);
     const duration = (S.config.upNext && S.config.upNext.duration) || 8000;

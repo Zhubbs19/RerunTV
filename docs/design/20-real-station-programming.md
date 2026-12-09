@@ -416,6 +416,21 @@ Because the grid knows what airs when, the station can promote it:
   playback like the existing credits speedup, with the next slot's title.
 - **Cross-channel promos** ("Tonight on CH 12") from another channel's grid, opt-in per channel.
 
+**Built (2026-12-09, phase 7):**
+- **Tonight at**: the generated network promo (`generatedPromoScenes`, playback/station-ident.js) adds a scene
+  for the channel's next booked airing within a day (`nextBookedAiring` in core/grid.js: a slot's next
+  airing that isn't preempted, or a special or marathon), worded by `promoWhen` (TONIGHT AT 9 within the
+  broadcast day, TOMORROW AT, then the weekday), with the slot's name, the episode and ALL NEW for a first
+  airing. Setting *Promote the booked shows* (`commercials-auto-promo-tonight`, per channel and block).
+- **Cross-channel**: *Also promote channel* (`commercials-auto-promo-other`, a channel number; 0 is none)
+  adds TONIGHT AT 9 ON <that channel> from its grid. It is a `CHANNEL_REFS` row (`promo-other-channel`).
+- **Next on / credits with promo**: the UP NEXT card and the credits-squeeze panel now take what airs next
+  from the schedule (`programAfter`, core/schedule-query.js), so at a slot's or a block's end they name the
+  next slot's episode (with NEW) instead of skipping (the card) or naming the loop's next file (the panel).
+  The card's lead counts from where that next program starts.
+- **Not yet:** the generated promo as a pool type of its own (`generated: 'tonight'`), the series' art in the
+  promo, and a moving lower-third snipe separate from the UP NEXT card.
+
 ## C8. Continuity per format
 
 The format's edges carry the continuity: a movie open ("Tonight's movie") and "We now return",
@@ -1556,7 +1571,7 @@ feature, because every format relies on it.
 | 4 | **Traffic** fields, separation, flights, daypart and rating limits, positions, unsold fill, Traffic card. **Built 2026-12-09** (C6's note) | 1, 3 | Station-like ad booking |
 | 5 | **Grid and rotation**: slots, rotation orders, blocks read as slots, GRID tab, NEW/repeat. **Built 2026-12-09** (C2's and C4's notes; blocks keep resolving as before rather than being read as slots) | 2 | Booked prime time; strips; series rotation |
 | 6 | **Exceptions**: specials, preemption with slip, marathons, overruns; holiday takeovers on top (doc 19 §3). **Built 2026-12-09** except holiday takeovers (C9's note) | 5 | Real special nights |
-| 7 | **Promos from the grid**: Tonight at, Next on snipes, credits with promo, cross-channel | 5 | The station promotes itself |
+| 7 | **Promos from the grid**: Tonight at, Next on snipes, credits with promo, cross-channel. **Built 2026-12-09** (C7's note) | 5 | The station promotes itself |
 | 8 | **Listing**: guide reads the grid, preempted marks, daypart jumps | 5, 6 | A real-looking guide |
 | 9 | **PROGRAM LOG** and Air Check reasons | 4, 5 | See why everything aired |
 | 10 | **Presets and Convert to grid**; era format sets (doc 19 §2) | 5, 2 | One-click real stations |

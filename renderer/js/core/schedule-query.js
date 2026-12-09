@@ -246,6 +246,20 @@ export function querySchedule(ch, from, to, { breaks = true, offAir = true } = {
 }
 
 /**
+ * The program after the one airing at an instant, across any source change (a grid slot's end, a block's):
+ * what really airs next, not the next file of the source on now.
+ * @param {object} ch The channel config.
+ * @param {number} atMs The instant, in ms.
+ * @returns {?object} Its schedule entry ({ file, start, end, block }), or null when nothing airs in 12 hours.
+ */
+export function programAfter(ch, atMs) {
+  const { programs } = querySchedule(ch, atMs, atMs + 12 * 3600000, { breaks: false, offAir: false });
+  const now = programs.find((p) => p.start <= atMs && p.end > atMs);
+  const from = now ? now.end : atMs;
+  return programs.find((p) => p !== now && p.start >= from - SAME_AIRING_TOLERANCE_MS) || null;
+}
+
+/**
  * What the channel resolves to at one instant, and the pieces that decided
  * it. Data only: turning it into sentences is the caller's job (Air Check,
  * ON AIR), since the same facts get worded differently per screen.

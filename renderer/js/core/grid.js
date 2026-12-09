@@ -657,3 +657,45 @@ export function slotFile(f) {
   void fit; void gridNew;
   return JSON.parse(JSON.stringify(rest));
 }
+
+// ---------- What's booked next (promos from the grid, docs/design/20 C7) ----------
+
+/**
+ * The next booked airing after an instant: a slot's next airing (not preempted) or an exception with
+ * something of its own, whichever starts first, within a horizon.
+ * @param {?object} ch The channel.
+ * @param {number} fromMs After when.
+ * @param {number} [withinMs=24h] How far ahead to look.
+ * @returns {?{startMs: number, label: ?string, kind: string, files: Array<object>, isNew: boolean, id: string}} It, or null.
+ */
+export function nextBookedAiring(ch, fromMs, withinMs = DAY_MS) {
+  let best = null;
+  const consider = (cand) => { if (cand.startMs > fromMs && cand.startMs <= fromMs + withinMs && (!best || cand.startMs < best.startMs)) best = cand; };
+  slotsOf(ch).forEach((slot) => {
+    const next = nextAirings(ch, slot, fromMs, 3).find((a) => !a.preemptedBy && a.startMs > fromMs);
+    if (next) consider({ startMs: next.startMs, label: slot.label || null, kind: 'slot', files: next.files, isNew: next.files.some((f) => f.gridNew), id: slot.id });
+  });
+  exceptionsOf(ch).forEach((ex) => {
+    if (!(Array.isArray(ex.files) && ex.files.length)) return;
+    const w = exceptionWindow(ex);
+    consider({ startMs: w.startMs, label: ex.label || null, kind: ex.kind, files: ex.files, isNew: ex.kind === 'special', id: ex.id });
+  });
+  return best;
+}
+
+/**
+ * How a promo says when something airs, from the moment it airs: TONIGHT AT 9, TOMORROW AT 8, or the
+ * weekday (the broadcast day: up to 6 a.m. still counts as tonight).
+ * @param {number} startMs When it airs.
+ * @param {number} nowMs When the promo airs.
+ * @param {Function} clock Formats a Date as a clock time.
+ * @returns {string} The words.
+ */
+export function promoWhen(startMs, nowMs, clock) {
+  const bday = (ms) => midnightOf(ms - BROADCAST_DAY_START_MIN * 60000);
+  const days = Math.round((bday(startMs) - bday(nowMs)) / DAY_MS);
+  const hour = clock(new Date(startMs));
+  if (days <= 0) return new Date(startMs).getHours() >= 17 || new Date(startMs).getHours() < 6 ? `TONIGHT AT ${hour}` : `TODAY AT ${hour}`;
+  if (days === 1) return `TOMORROW AT ${hour}`;
+  return `${new Date(startMs).toLocaleDateString(undefined, { weekday: 'long' }).toUpperCase()} AT ${hour}`;
+}

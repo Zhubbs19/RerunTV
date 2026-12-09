@@ -138,3 +138,41 @@ test('exceptions: a marathon runs a series in order, an overrun pushes the rest 
   const spRows = m.schedule.getChannelSchedule(one, at(9, 16), at(9, 17, 30));
   assert.deepEqual(spRows.filter((r) => r.file).map((r) => [r.file.title, Math.round((r.end - r.start) / 60000)]), [['Special 1', 90]]);
 });
+
+// ---------- Promos from the grid (docs/design/20 C7, phase 7) ----------
+
+test('promos: the next booked show or special, said the way a station says it, and what airs after a slot', async () => {
+  const g = await fx.load('core/grid.js');
+  const strip = slot('strip', { label: 'Harbor', days: [1, 2, 3, 4, 5], start: '20:00' });
+  const ch = { number: 4, grid: { slots: [strip], exceptions: [special({ date: '2026-12-10', start: '20:00' })] } };
+  const mon = g.nextBookedAiring(ch, at(7, 12));
+  assert.deepEqual([mon.label, mon.kind, mon.startMs, mon.isNew, mon.files[0].title], ['Harbor', 'slot', at(7, 20), true, 'Harbor 1']);
+  const thu = g.nextBookedAiring(ch, at(10, 12));
+  assert.deepEqual([thu.label, thu.kind, thu.startMs], ['Holiday Special', 'special', at(10, 20)], 'a special over the slot is what is promoted');
+  assert.equal(g.nextBookedAiring(ch, at(12, 12)), null, 'nothing booked within a day');
+  assert.equal(g.nextBookedAiring({ number: 5 }, at(7, 12)), null, 'no grid, nothing to promote');
+  const clock = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
+  assert.equal(g.promoWhen(at(7, 20), at(7, 12), clock), 'TONIGHT AT 8:00');
+  assert.equal(g.promoWhen(at(7, 13), at(7, 12), clock), 'TODAY AT 1:00');
+  assert.equal(g.promoWhen(at(8, 1), at(7, 23), clock), 'TONIGHT AT 1:00', 'after midnight is still tonight');
+  assert.equal(g.promoWhen(at(8, 20), at(7, 12), clock), 'TOMORROW AT 8:00');
+  assert.match(g.promoWhen(at(10, 20), at(7, 12), clock), /^THURSDAY AT 8:00$/);
+
+  const m = await fx.modules();
+  const query = await fx.load('core/schedule-query.js');
+  const gridded = { ...fx.channel(9, { anchor: at(7, 0) }), grid: { slots: [slot('s', { start: '16:00' })] } };
+  fx.use(m, fx.config({ channels: [gridded] }));
+  const next = query.programAfter(gridded, at(8, 15, 55));
+  assert.equal(next.file.title, 'Harbor 2', 'the loop’s next file is not what airs: the slot is');
+  assert.equal(next.start, at(8, 16));
+  const after = query.programAfter(gridded, at(8, 16, 10));
+  assert.ok(after.start >= at(8, 16, 30) - 1000 && !String(after.file.title).startsWith('Harbor'), 'after the slot, the loop again');
+});
+
+test('a network promo\'s other channel is a channel reference', async () => {
+  const commands = await fx.load('core/commands.js');
+  const config = { commercials: { autoPromoOtherChannel: 0 }, channels: [{ number: 4, autoPromoOtherChannel: 12, blocks: [{ id: 'b', autoPromoOtherChannel: 4 }] }] };
+  assert.deepEqual(commands.danglingChannelRefs(config).map((d) => [d.ref.id, d.number]), [['promo-other-channel', 12]], '0 means none; 4 exists');
+  commands.remapChannelRefs(config, { 4: 7 });
+  assert.equal(config.channels[0].blocks[0].autoPromoOtherChannel, 7);
+});

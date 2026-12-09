@@ -21,6 +21,8 @@ import { formatClock, getDisplayTitle } from '../core/util.js';
 import { playConfiguredSound, playNoiseBurst, playTone } from '../core/audio.js';
 import { computeLivePosition, getChannelSchedule, resolveActiveSource } from '../core/schedule.js';
 import { savedOverlayLayout } from '../display/mode.js';
+import { nextBookedAiring, promoWhen } from '../core/grid.js';
+import { channelByNumber } from '../core/config-index.js';
 import { applyVolume } from './power.js';
 import { renderDynamicText } from './breaks.js';
 import { channelIdTextDurationS } from '../core/interstitials.js';
@@ -465,8 +467,11 @@ export function generatedPromoScenes(ch, brk) {
   const lineup = settingFor('commercials-auto-promo-lineup', where) ? promoLineup(ch, brk.windowStart) : [];
   const common = { ...base, style, covers: true, showClock: false, showNext: false, smallPrint: '', tagline: '' };
   const total = Math.max(3000, brk.windowEnd - brk.windowStart);
-  const parts = lineup.length
-    ? [[{ ...common, title: headline }, 0.32], [{ ...common, title: 'COMING UP', tagline: lineup.join('\n'), showLogo: false }, 0.38], [null, 0.3]]
+  // The middle scenes: what's booked (this channel's grid, then another channel's), then the lineup.
+  const middle = [...bookedPromoScenes(ch, brk.windowStart, where).map((scene) => ({ ...common, ...scene, showLogo: false }))];
+  if (lineup.length) middle.push({ ...common, title: 'COMING UP', tagline: lineup.join('\n'), showLogo: false });
+  const parts = middle.length
+    ? [[{ ...common, title: headline }, 0.28], ...middle.map((ident) => [ident, 0.47 / middle.length]), [null, 0.25]]
     : [[{ ...common, title: headline }, 0.5], [null, 0.5]];
   // The end card: the channel's name and slogan, the small print and the jingle's sting.
   parts[parts.length - 1][0] = { ...common, title: '{channel}', tagline: closer || '', smallPrint: base.smallPrint, showCallsign: true, motion: base.motion === 'type' ? 'zoom' : base.motion };
@@ -477,6 +482,38 @@ export function generatedPromoScenes(ch, brk) {
     at += durationMs;
     return scene;
   });
+}
+
+/**
+ * The TONIGHT AT scenes of a promo from the grid (docs/design/20 C7): this channel's next booked show or
+ * special, and another channel's when the promo is set to promote one. A channel with no grid adds none.
+ * @param {object} ch The channel the promo airs on.
+ * @param {number} atMs When the promo airs.
+ * @param {object} where Where settings are read (`{ ch, block, config, atMs }`).
+ * @returns {Array<{title: string, tagline: string}>} The scenes' words.
+ */
+export function bookedPromoScenes(ch, atMs, where) {
+  if (!settingFor('commercials-auto-promo-tonight', where)) return [];
+  const scene = (target, onOther) => {
+    const next = nextBookedAiring(target, atMs);
+    if (!next) return null;
+    const show = (next.label || (next.files[0] ? getDisplayTitle(next.files[0]) : '')).toUpperCase();
+    const episode = next.kind === 'slot' && next.files[0] ? getDisplayTitle(next.files[0]) : '';
+    const lines = [show];
+    if (episode && episode.toUpperCase() !== show) lines.push(`“${episode}”`);
+    if (next.isNew) lines.push(next.kind === 'slot' ? 'ALL NEW' : 'A SPECIAL PRESENTATION');
+    if (next.kind === 'marathon') lines.push('MARATHON');
+    const when = promoWhen(next.startMs, atMs, formatClock);
+    return { title: onOther ? `${when} ON ${(onOther.name || `CH ${formatChannelNumber(onOther.number)}`).toUpperCase()}` : when, tagline: lines.join('\n') };
+  };
+  const out = [];
+  const own = scene(ch, null);
+  if (own) out.push(own);
+  const otherNumber = Number(settingFor('commercials-auto-promo-other', where)) || 0;
+  const other = otherNumber > 0 && otherNumber !== ch.number ? channelByNumber(otherNumber) : null;
+  const theirs = other ? scene(other, other) : null;
+  if (theirs) out.push(theirs);
+  return out;
 }
 
 /**
