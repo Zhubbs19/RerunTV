@@ -43,8 +43,8 @@ const CASES = {
   set_channel_setting: { ok: [{ channel: 5, id: 'commercials-weights', value: null }, { channel: 5, block: 'b1', id: 'commercials-weights', value: true }], bad: [[{ channel: 5, id: 'commercials-weights' }, 'value is required'], [{ id: 'commercials-weights', value: true }, 'channel is required']] },
   get_program_log: { ok: [{ channel: 5 }, { channel: 5, hours: 3, text: true }], bad: [[{ channel: 5, hours: 25 }, 'at most 24'], [{}, 'channel is required']] },
   book_exception: {
-    ok: [{ channel: 5, kind: 'special', date: '2026-12-10', start: '20:00', length: 60, program: 'Show', overrun: 15 }],
-    bad: [[{ channel: 5, kind: 'stunt', date: '2026-12-10', start: '20:00', length: 60 }, 'one of'], [{ channel: 5, kind: 'special', date: 'tomorrow', start: '20:00', length: 60 }, 'expected form'], [{ channel: 5, kind: 'special', date: '2026-12-10', start: '20:00', length: 60, overrun: 300 }, 'at most 240']],
+    ok: [{ channel: 5, kind: 'special', date: '2026-12-10', start: '20:00', length: 60, program: 'Show', overrun: 15 }, { channel: 5, kind: 'stunt', date: '2026-12-10', start: '20:00', length: 60, parts: [{ program: 'Show', length: 30 }] }],
+    bad: [[{ channel: 5, kind: 'stunt night', date: '2026-12-10', start: '20:00', length: 60 }, 'one of'], [{ channel: 5, kind: 'stunt', date: '2026-12-10', start: '20:00', length: 60, parts: [{ program: 'Show' }] }, 'length is required'], [{ channel: 5, kind: 'special', date: 'tomorrow', start: '20:00', length: 60 }, 'expected form'], [{ channel: 5, kind: 'special', date: '2026-12-10', start: '20:00', length: 60, overrun: 300 }, 'at most 240']],
   },
   remove_exception: { ok: [{ channel: 5, exception: 'x-1' }], bad: [[{ channel: 5 }, 'exception is required']] },
   set_block_schedule: { ok: [{ channel: 5, block: 'b1', days: [1, 2], startHour: 6, endHour: 9 }], bad: [[{ channel: 5, block: 'b1', startHour: 24, endHour: 2 }, 'at most 23'], [{ channel: 5 }, 'block is required']] },
@@ -373,6 +373,12 @@ test('the program log tool, exceptions, block times, ad traffic and library edit
   assert.equal(box.config.channels[0].grid.exceptions[1].files.length, 4);
   assert.match((await run(ctx, 'book_exception', { channel: 5, kind: 'preempt', date: '2026-12-12', start: '20:00', length: 30, program: 'Show' })).error, /no program or paths/);
   assert.match((await run(ctx, 'book_exception', { channel: 5, kind: 'special', date: '2026-12-12', start: '20:00', length: 30 })).error, /needs either program or paths/);
+  const stunt = (await run(ctx, 'book_exception', { channel: 5, kind: 'stunt', date: '2026-12-13', start: '20:00', length: 30, label: 'Theme Night', parts: [{ program: 'Show', length: 30 }, { program: 'Show', episode: 1, length: 60 }] })).value;
+  const savedStunt = box.config.channels[0].grid.exceptions.find((x) => x.id === stunt.exception.id);
+  assert.equal(savedStunt.length, 90, 'a stunt lasts as long as its parts');
+  assert.equal(savedStunt.parts.length, 2);
+  assert.match((await run(ctx, 'book_exception', { channel: 5, kind: 'marathon', date: '2026-12-14', start: '20:00', length: 60, program: 'Show', live: true })).error, /Only a special can be live/);
+  assert.equal((await run(ctx, 'remove_exception', { channel: 5, exception: stunt.exception.id })).value.removed, stunt.exception.id);
   const grid = (await run(ctx, 'get_grid', { channel: 5, airings: 5 })).value;
   assert.ok(grid.slots[0].nextAirings.length === 5);
   assert.equal((await run(ctx, 'remove_exception', { channel: 5, exception: 'x-1' })).value.removed, 'x-1');

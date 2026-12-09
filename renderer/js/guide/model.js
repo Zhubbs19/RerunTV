@@ -285,7 +285,7 @@ export function channelCallLetters(ch) {
  * else the program is the file's own title, as before.
  * @param {object} entry A schedule entry (`{ file, start, end, block }`).
  * @param {Function} titleOf A file's own title (core/util.js getDisplayTitle; passed in so this file imports nothing).
- * @returns {{title: string, episode: ?string, isNew: boolean, kind: ?string, preempted: Array<string>}} The listing.
+ * @returns {{title: string, episode: ?string, isNew: boolean, kind: ?string, preempted: Array<string>, stunt?: string, live?: boolean}} The listing.
  */
 export function listingOf(entry, titleOf) {
   const file = (entry && entry.file) || {};
@@ -294,7 +294,11 @@ export function listingOf(entry, titleOf) {
   const isNew = file.gridNew === true;
   if (block && block.exception) {
     const title = block.label || own;
-    return { title, episode: title !== own ? own : null, isNew: block.exception.kind === 'special' || isNew, kind: block.exception.kind, preempted: block.exception.preempts || [] };
+    const x = block.exception;
+    return {
+      title, episode: title !== own ? own : null, isNew: x.kind === 'special' || x.kind === 'stunt' || isNew, kind: x.kind, preempted: x.preempts || [],
+      ...(x.stunt ? { stunt: x.stunt } : {}), ...(x.live ? { live: true } : {}),
+    };
   }
   if (block && block.grid && block.label) {
     return { title: block.label, episode: block.label !== own ? own : null, isNew, kind: 'slot', preempted: [] };
@@ -310,6 +314,8 @@ export function listingOf(entry, titleOf) {
 export function listingNote(listing) {
   const parts = [];
   if (listing.kind === 'marathon') parts.push('Marathon.');
+  if (listing.stunt) parts.push(`Part of ${listing.stunt}.`);
+  if (listing.live) parts.push('Live: it runs as long as it runs.');
   if (listing.preempted.length) parts.push(`Preempted: ${listing.preempted.join(', ')}.`);
   return parts.join(' ');
 }

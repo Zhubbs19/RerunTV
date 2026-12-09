@@ -135,7 +135,28 @@ export const EXCEPTION_KINDS = [
   ['special', 'Special'],
   ['preempt', 'Preempted (what is underneath airs)'],
   ['marathon', 'Marathon'],
+  ['stunt', 'Stunt night (several programs, one after another)'],
 ];
+
+/**
+ * A stunt night's parts that can air: each a label, its files and a length in minutes.
+ * @param {object} ex The exception.
+ * @returns {Array<object>} The parts.
+ */
+export function stuntParts(ex) {
+  return ex && ex.kind === 'stunt' && Array.isArray(ex.parts)
+    ? ex.parts.filter((p) => p && Array.isArray(p.files) && p.files.length && Number(p.length) > 0) : [];
+}
+
+/**
+ * How long a live exception's programs really run, in seconds (a sports feed runs as long as it runs).
+ * @param {object} ex The exception.
+ * @returns {number} Seconds, or 0 when it isn't live or has nothing to air.
+ */
+export function liveSeconds(ex) {
+  if (!ex || !ex.live || !Array.isArray(ex.files)) return 0;
+  return ex.files.reduce((sum, f) => sum + lengthS(f), 0);
+}
 
 /**
  * Local midnight of a 'YYYY-MM-DD' date, or null.
@@ -155,7 +176,7 @@ function dayOfDate(text) {
 export function exceptionsOf(ch) {
   const list = ch && ch.grid && Array.isArray(ch.grid.exceptions) ? ch.grid.exceptions : [];
   return list.filter((e) => e && e.id && dayOfDate(e.date) != null && minutesOf(e.start) != null && Number(e.length) > 0
-    && (e.kind === 'preempt' || (Array.isArray(e.files) && e.files.length)));
+    && (e.kind === 'preempt' || (e.kind === 'stunt' ? stuntParts(e).length > 0 : Array.isArray(e.files) && e.files.length)));
 }
 
 // ---------- Holiday takeovers (docs/design/20 C9, doc 19 §3) ----------
@@ -250,6 +271,9 @@ export function exceptionWindow(ex) {
   const min = minutesOf(ex.start);
   start.setHours(Math.floor(min / 60), min % 60, 0, 0);
   const scheduledEndMs = start.getTime() + Number(ex.length) * 60000;
+  // A live one ends when its programs do, early or late: an early end gives the rest of its time back.
+  const live = liveSeconds(ex);
+  if (live > 0) return { startMs: start.getTime(), scheduledEndMs, endMs: start.getTime() + Math.round(live * 1000), dayMs };
   return { startMs: start.getTime(), scheduledEndMs, endMs: scheduledEndMs + overrunMinutes(ex) * 60000, dayMs };
 }
 
@@ -260,6 +284,8 @@ export function exceptionWindow(ex) {
  * @returns {number} Minutes.
  */
 export function overrunMinutes(ex) {
+  const live = liveSeconds(ex);
+  if (live > 0) return Math.max(0, Math.ceil(live / 60 - Number(ex.length)));
   const raw = Math.max(0, Math.round(Number(ex.overrun) || 0));
   if (!raw) return 0;
   if (ex.kind === 'marathon') {
@@ -294,10 +320,11 @@ export function overrunDelayMs(ch, startMs) {
   let delay = 0;
   const bday = broadcastDayOf(startMs);
   exceptionsOf(ch).forEach((ex) => {
-    const over = overrunMinutes(ex);
-    if (!over) return;
+    // Exact for a live one (a game that runs 17 minutes long pushes the night 17 minutes).
     const w = exceptionWindow(ex);
-    if (w.scheduledEndMs <= startMs && w.startMs >= bday.fromMs && w.startMs < bday.toMs) delay += over * 60000;
+    const over = w.endMs - w.scheduledEndMs;
+    if (over <= 0) return;
+    if (w.scheduledEndMs <= startMs && w.startMs >= bday.fromMs && w.startMs < bday.toMs) delay += over;
   });
   return delay;
 }
@@ -410,7 +437,11 @@ export function nextGridEdge(ch, fromMs) {
     const dayMs = addDays(today, k);
     for (const slot of slots) consider(airingWindow(ch, slot, dayMs));
   }
-  exceptions.forEach((ex) => consider(exceptionWindow(ex)));
+  exceptions.forEach((ex) => {
+    const w = exceptionWindow(ex);
+    consider(w);
+    if (ex.kind === 'stunt') stuntWindows(ex, w.startMs, w.endMs).forEach(consider);
+  });
   for (let k = -1; k <= 8; k += 1) {
     exceptionsNear(ch, addDays(today, k)).forEach((ex) => { if (ex.generated) consider(exceptionWindow(ex)); });
   }
@@ -604,8 +635,9 @@ function slotBlock(slot, perAiring) {
     playOrder: 'asListed',
     // Fitted to the slot (a format can shape the breaks), unless the slot is shorts played back to back, or a
     // sequence, which plays its files as they are with no ad breaks.
-    programFit: short || isSequence(slot) ? { mode: 'off' } : { mode: 'on', gridMinutes, ...(slot.format ? { format: slot.format } : {}) },
-    ...(isSequence(slot) ? { commercials: { enabled: false } } : {}),
+    // A live feed (a sports special) airs as it is too: its own breaks are in the recording.
+    programFit: short || isSequence(slot) || slot.asIs ? { mode: 'off' } : { mode: 'on', gridMinutes, ...(slot.format ? { format: slot.format } : {}) },
+    ...(isSequence(slot) || slot.asIs ? { commercials: { enabled: false } } : {}),
   };
 }
 
@@ -624,9 +656,12 @@ export function gridSourceAt(ch, atMs) {
   }
   // An exception wins over every slot it covers; a preemption with nothing of its own airs what's underneath.
   const ex = exceptionAt(ch, atMs);
-  if (ex) return ex.exception.kind === 'preempt' && !(Array.isArray(ex.exception.files) && ex.exception.files.length) ? null : exceptionSource(ch, ex);
+  if (ex) return ex.exception.kind === 'preempt' && !(Array.isArray(ex.exception.files) && ex.exception.files.length) ? null : exceptionSource(ch, ex, atMs);
   const airing = slotAt(ch, atMs);
   if (!airing) return null;
+  // A preempted airing doesn't come back for its last minutes when the exception ends early (a short game):
+  // its episode slipped, so what's underneath airs.
+  if (preemptionOf(ch, airing.slot, airing.dayMs)) return null;
   let byDay = memo.get(airing.slot);
   if (!byDay) { byDay = new Map(); memo.set(airing.slot, byDay); }
   const hit = byDay.get(airing.dayMs);
@@ -658,12 +693,13 @@ export function gridSourceAt(ch, atMs) {
  * @param {{exception: object, startMs: number, endMs: number}} airing exceptionAt's answer.
  * @returns {object} The source, like a slot's (with `grid.exceptionId`, and its block's `exception`).
  */
-function exceptionSource(ch, airing) {
+function exceptionSource(ch, airing, atMs) {
   const ex = airing.exception;
+  if (ex.kind === 'stunt') return stuntPartSource(ch, airing, atMs);
   const hit = memo.get(ex);
   if (hit) return hit;
   const minutes = (airing.endMs - airing.startMs) / 60000;
-  const asSlot = { id: `x-${ex.id}`, days: [new Date(airing.startMs).getDay()], start: ex.start, length: minutes, label: ex.label || null, files: ex.files, format: ex.format };
+  const asSlot = { id: `x-${ex.id}`, days: [new Date(airing.startMs).getDay()], start: ex.start, length: minutes, label: ex.label || null, files: ex.files, format: ex.format, asIs: !!ex.live };
   let files;
   if (ex.kind === 'marathon') {
     const lengths = ex.files.map(lengthS).filter((n) => n > 0).sort((a, b) => a - b);
@@ -675,21 +711,77 @@ function exceptionSource(ch, airing) {
   } else {
     files = ex.files.slice();
   }
-  // What it takes the place of, for the listing ("Preempted: …"): the slots whose airing it covers.
+  const preempts = preemptedBy(ch, ex, airing.startMs);
+  const block = { ...slotBlock({ ...asSlot, files }, files.length), exception: { id: ex.id, kind: ex.kind, preempts, ...(ex.live ? { live: true } : {}) } };
+  const source = {
+    files: files.map((f) => ({ ...f })), anchor: airing.startMs, key: `grid:x:${ex.id}`, block, single: true,
+    grid: { exceptionId: ex.id, kind: ex.kind, startMs: airing.startMs, endMs: airing.endMs },
+  };
+  memo.set(ex, source);
+  return source;
+}
+
+/**
+ * What an exception takes the place of, for the listing ("Preempted: …"): the slots whose airing it covers.
+ * @param {object} ch The channel.
+ * @param {object} ex The exception.
+ * @param {number} startMs Its start.
+ * @returns {Array<string>} The slots' names.
+ */
+function preemptedBy(ch, ex, startMs) {
   const preempts = [];
-  const day = midnightOf(airing.startMs);
+  const day = midnightOf(startMs);
   slotsOf(ch).forEach((slot) => {
     for (const d of [addDays(day, -1), day]) {
       const taken = preemptionOf(ch, slot, d);
       if (taken && taken.id === ex.id && !preempts.includes(slot.label || slot.id)) preempts.push(slot.label || slot.id);
     }
   });
-  const block = { ...slotBlock({ ...asSlot, files }, files.length), exception: { id: ex.id, kind: ex.kind, preempts } };
+  return preempts;
+}
+
+/**
+ * The windows of a stunt night's parts, back to back from its start; the last takes any overrun.
+ * @param {object} ex The stunt.
+ * @param {number} startMs Its start.
+ * @param {number} endMs Its real end.
+ * @returns {Array<{part: object, index: number, startMs: number, endMs: number}>} The parts' windows.
+ */
+export function stuntWindows(ex, startMs, endMs) {
+  let cursor = startMs;
+  const parts = stuntParts(ex);
+  return parts.map((part, index) => {
+    const from = cursor;
+    cursor += Number(part.length) * 60000;
+    return { part, index, startMs: from, endMs: index === parts.length - 1 ? Math.max(cursor, endMs) : cursor };
+  });
+}
+
+/**
+ * What a stunt night airs at an instant: the part on then, fitted to its own length like a slot.
+ * @param {object} ch The channel.
+ * @param {{exception: object, startMs: number, endMs: number}} airing exceptionAt's answer.
+ * @param {number} atMs The instant.
+ * @returns {?object} The source, or null past its parts.
+ */
+function stuntPartSource(ch, airing, atMs) {
+  const ex = airing.exception;
+  const w = stuntWindows(ex, airing.startMs, airing.endMs).find((x) => atMs >= x.startMs && atMs < x.endMs);
+  if (!w) return null;
+  const hit = memo.get(w.part);
+  if (hit && hit.anchor === w.startMs) return hit;
+  const minutes = (w.endMs - w.startMs) / 60000;
+  const d = new Date(w.startMs);
+  const start = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const label = w.part.label || ex.label || null;
+  const asSlot = { id: `x-${ex.id}-${w.index}`, days: [d.getDay()], start, length: minutes, label, files: w.part.files, format: ex.format };
+  const files = w.part.files.slice();
+  const block = { ...slotBlock(asSlot, files.length), exception: { id: ex.id, kind: 'stunt', stunt: ex.label || null, part: w.index, preempts: preemptedBy(ch, ex, airing.startMs) } };
   const source = {
-    files: files.map((f) => ({ ...f })), anchor: airing.startMs, key: `grid:x:${ex.id}`, block, single: true,
-    grid: { exceptionId: ex.id, kind: ex.kind, startMs: airing.startMs, endMs: airing.endMs },
+    files: files.map((f) => ({ ...f })), anchor: w.startMs, key: `grid:x:${ex.id}:${w.index}`, block, single: true,
+    grid: { exceptionId: ex.id, kind: 'stunt', part: w.index, startMs: w.startMs, endMs: w.endMs },
   };
-  memo.set(ex, source);
+  memo.set(w.part, source);
   return source;
 }
 

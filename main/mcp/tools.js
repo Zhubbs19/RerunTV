@@ -1110,7 +1110,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         channel: CHANNEL,
-        kind: { type: 'string', enum: ['special', 'preempt', 'marathon'] },
+        kind: { type: 'string', enum: ['special', 'preempt', 'marathon', 'stunt'] },
         date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'YYYY-MM-DD' },
         start: START,
         length: { type: 'integer', minimum: 5, maximum: 1440, description: 'Minutes booked' },
@@ -1118,6 +1118,20 @@ const TOOLS = [
         paths: { type: 'array', items: { type: 'string', maxLength: 1000 }, minItems: 1, maxItems: 50, description: 'Files from the channel\'s playlists, instead of a program' },
         fromEpisode: { type: 'integer', minimum: 0, maximum: 10000, description: 'Marathon: index of the first episode' },
         overrun: { type: 'integer', minimum: 0, maximum: 240, description: 'Minutes it runs long' },
+        live: { type: 'boolean', description: 'Special only: runs as long as its recording (a sports feed), with its own breaks' },
+        parts: {
+          type: 'array', minItems: 1, maxItems: 12, description: 'Stunt night: its programs in airing order',
+          items: {
+            type: 'object',
+            properties: {
+              program: { type: 'string', maxLength: 300, description: 'A program label or key from get_grid' },
+              episode: { type: 'integer', minimum: 0, maximum: 10000, description: 'Index of the episode (default the first)' },
+              length: { type: 'integer', minimum: 15, maximum: 360, description: 'Minutes this part fills' },
+            },
+            required: ['program', 'length'],
+            additionalProperties: false,
+          },
+        },
         label: { type: 'string', maxLength: 60 },
         format: { type: 'string', maxLength: 64 },
       },
@@ -1135,7 +1149,22 @@ const TOOLS = [
       let files = null;
       let program = null;
       let label = args.label;
-      if (args.kind !== 'preempt') {
+      let parts = null;
+      if (args.live && args.kind !== 'special') throw new Error('Only a special can be live.');
+      if (args.kind === 'stunt') {
+        if (!args.parts || args.program || args.paths) throw new Error('A stunt night needs parts (and no program or paths).');
+        const programs = core.grid.programsFor(ch);
+        parts = args.parts.map((part) => {
+          const want = part.program.toLowerCase();
+          const p = programs.find((x) => x.key.toLowerCase() === want) || programs.find((x) => x.label.toLowerCase() === want) || programs.find((x) => x.label.toLowerCase().includes(want));
+          if (!p) throw new Error(`CH ${ch.number} has no program "${part.program}". Its programs: ${programs.map((x) => x.label).join(', ') || 'none'}.`);
+          const f = p.files[Math.min(p.files.length - 1, part.episode || 0)];
+          return { label: p.label, program: p.key, files: [core.grid.slotFile(f)], length: part.length };
+        });
+      } else if (args.parts) {
+        throw new Error('parts are for a stunt night.');
+      }
+      if (args.kind !== 'preempt' && args.kind !== 'stunt') {
         if (!args.program === !args.paths) throw new Error('A special or marathon needs either program or paths.');
         const programs = core.grid.programsFor(ch);
         if (args.program) {
@@ -1159,7 +1188,9 @@ const TOOLS = [
       let n = exceptions.length + 1;
       while (exceptions.some((x) => x.id === `x-${n}`)) n += 1;
       const ex = {
-        id: `x-${n}`, kind: args.kind, date: args.date, start: args.start.padStart(5, '0'), length: args.length,
+        id: `x-${n}`, kind: args.kind, date: args.date, start: args.start.padStart(5, '0'),
+        length: parts ? parts.reduce((sum, p) => sum + p.length, 0) : args.length,
+        ...(parts ? { parts } : {}), ...(args.live ? { live: true } : {}),
         ...(label ? { label: label.slice(0, 60) } : {}), ...(files ? { files } : {}), ...(program ? { program } : {}),
         ...(args.kind === 'marathon' && args.fromEpisode ? { fromEpisode: args.fromEpisode } : {}),
         ...(args.overrun ? { overrun: args.overrun } : {}), ...(args.format ? { format: args.format } : {}),

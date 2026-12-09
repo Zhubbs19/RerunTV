@@ -11,7 +11,7 @@
 //
 // Every change replaces the channel's `grid` through channel.setFields: one undo step each.
 import { S, dispatch, viewNow } from '../core/state.js';
-import { EXCEPTION_KINDS, ROTATION_ORDERS, episodesPerAiring, exceptionWindow, isSequence, takeoverBlocks, takeoverExceptionsIn, minutesOf, nextAirings, overlappingSlots, programsFor, sequenceMinutes, slotFile, slotsOf } from '../core/grid.js';
+import { EXCEPTION_KINDS, ROTATION_ORDERS, episodesPerAiring, exceptionWindow, isSequence, liveSeconds, takeoverBlocks, takeoverExceptionsIn, minutesOf, nextAirings, overlappingSlots, programsFor, sequenceMinutes, slotFile, slotsOf } from '../core/grid.js';
 import { daypartsFor } from '../core/dayparts.js';
 import { allFormats } from '../core/formats.js';
 import { basename, plural } from '../core/util.js';
@@ -417,8 +417,11 @@ function exceptionEditor(ch, exceptions, ex, programs, draw) {
   kind.addEventListener('change', () => {
     const p = programs.find((x) => x.key === ex.program) || programs[0];
     if (kind.value === 'preempt') update({ kind: 'preempt', files: undefined, program: undefined, fromEpisode: undefined }, 'Make it a preemption');
-    else if (kind.value === 'marathon' && p) update({ kind: 'marathon', program: p.key, files: p.files.map(slotFile), fromEpisode: 0 }, 'Make it a marathon');
-    else if (p) update({ kind: 'special', program: p.key, files: p.files.slice(0, 1).map(slotFile), fromEpisode: undefined }, 'Make it a special');
+    else if (kind.value === 'marathon' && p) update({ kind: 'marathon', program: p.key, files: p.files.map(slotFile), fromEpisode: 0, parts: undefined, live: undefined }, 'Make it a marathon');
+    else if (kind.value === 'stunt' && p) {
+      const part = { label: p.label, program: p.key, files: p.files.slice(0, 1).map(slotFile), length: 30 };
+      update({ kind: 'stunt', parts: [part], length: 30, files: undefined, program: undefined, fromEpisode: undefined, live: undefined }, 'Make it a stunt night');
+    } else if (p) update({ kind: 'special', program: p.key, files: p.files.slice(0, 1).map(slotFile), fromEpisode: undefined, parts: undefined }, 'Make it a special');
   });
 
   const name = h('input', { attrs: { type: 'text', maxlength: '60', id: `grid-${ch.number}-x-name` } });
@@ -443,8 +446,29 @@ function exceptionEditor(ch, exceptions, ex, programs, draw) {
   overrun.value = String(Number(ex.overrun) || 0);
   overrun.addEventListener('change', () => update({ overrun: Number(overrun.value) || undefined }, 'Change overrun'));
 
-  const fields = [field('KIND', kind), field('NAME', name), field('DATE', date), field('STARTS', start), field('BOOKED FOR', length), field('RUNS OVER', overrun)];
-  if (ex.kind !== 'preempt') {
+  const fields = [field('KIND', kind), field('NAME', name), field('DATE', date), field('STARTS', start)];
+  // A stunt night lasts as long as its parts; a live special runs as long as its recording.
+  if (ex.kind !== 'stunt') fields.push(field('BOOKED FOR', length));
+  if (ex.live) {
+    const real = Math.round(liveSeconds(ex) / 60);
+    const diff = real - Number(ex.length);
+    const text = diff > 0 ? `${diff} minutes over: later slots that night start ${diff} minutes late`
+      : diff < 0 ? `${-diff} minutes early: the rest of its time airs what’s underneath` : 'Right on time';
+    fields.push(field('RUNS', h('span', { className: 'grid-live-runs', attrs: { id: `grid-${ch.number}-x-runs` }, text: `${Math.floor(real / 60)}:${String(real % 60).padStart(2, '0')} · ${text}` })));
+  } else {
+    fields.push(field('RUNS OVER', overrun));
+  }
+  if (ex.kind === 'special') {
+    const live = h('input', { attrs: { type: 'checkbox', id: `grid-${ch.number}-x-live` } });
+    live.checked = !!ex.live;
+    live.addEventListener('change', () => update({ live: live.checked || undefined, overrun: undefined }, live.checked ? 'Make it live' : 'Not live'));
+    fields.push(field('LIVE (A SPORTS FEED)', h('span', { className: 'grid-live-toggle' }, live, h('span', { text: ' Runs as long as its recording, as it is, with its own breaks' }))));
+  }
+  if (ex.kind === 'stunt') {
+    const partsField = field('PARTS', stuntEditor(ch, ex, programs, update));
+    partsField.classList.add('grid-field-wide');
+    fields.push(partsField);
+  } else if (ex.kind !== 'preempt') {
     const program = h('select', { attrs: { id: `grid-${ch.number}-x-program` } });
     programs.forEach((p) => program.appendChild(new Option(`${p.label} (${p.files.length})`, p.key)));
     if (!programs.some((p) => p.key === ex.program)) program.insertBefore(new Option(`${ex.label || 'Its own programs'} (${(ex.files || []).length})`, ''), program.firstChild);
@@ -482,7 +506,9 @@ function exceptionEditor(ch, exceptions, ex, programs, draw) {
   wrap.appendChild(h('div', { className: 'grid-fields' }, ...fields));
   wrap.appendChild(h('p', { className: 'library-reason', text: ex.kind === 'preempt'
     ? 'The slots it covers don’t air; the channel’s blocks and loop air instead. Their episodes slip to the next airing.'
-    : 'It replaces the slots it covers on that date; their episodes slip to the next airing unless a slot says otherwise.' }));
+    : ex.kind === 'stunt'
+      ? 'Its programs air one after another, each fitted to its own part of the night; the slots it covers slip to their next airing.'
+      : 'It replaces the slots it covers on that date; their episodes slip to the next airing unless a slot says otherwise.' }));
   wrap.appendChild(h('div', { className: 'library-actions' },
     Button({
       label: 'REMOVE', variant: 'quiet',
@@ -495,6 +521,65 @@ function exceptionEditor(ch, exceptions, ex, programs, draw) {
     }),
     Button({ label: 'DONE', variant: 'quiet', onPress: () => { selectedException.delete(ch.number); draw(); } })));
   return wrap;
+}
+
+/**
+ * A stunt night's PARTS: each a program, one of its episodes and a length, in airing order (▲ ▼ ✕), and ADD A
+ * PART. The stunt's length follows its parts.
+ * @param {object} ch The channel.
+ * @param {object} ex The stunt.
+ * @param {Array<object>} programs What it can book.
+ * @param {Function} update The exception editor's update(change, label).
+ * @returns {HTMLElement} The editor.
+ */
+function stuntEditor(ch, ex, programs, update) {
+  const parts = Array.isArray(ex.parts) ? ex.parts : [];
+  const save = (next, label) => update({ parts: next, length: next.reduce((sum, p) => sum + Number(p.length || 0), 0) || 30 }, label);
+  const copy = () => JSON.parse(JSON.stringify(parts));
+  const list = h('div', { className: 'grid-sequence grid-stunt' });
+  parts.forEach((part, i) => {
+    const program = h('select', { attrs: { id: `grid-${ch.number}-x-part-${i}-program`, 'aria-label': `Part ${i + 1} program` } });
+    programs.forEach((p) => program.appendChild(new Option(p.label, p.key)));
+    if (!programs.some((p) => p.key === part.program)) program.insertBefore(new Option(part.label || 'Its own program', ''), program.firstChild);
+    program.value = programs.some((p) => p.key === part.program) ? part.program : '';
+    program.addEventListener('change', () => {
+      const p = programs.find((x) => x.key === program.value);
+      if (!p) return;
+      const next = copy();
+      next[i] = { ...next[i], program: p.key, label: p.label, files: p.files.slice(0, 1).map(slotFile) };
+      save(next, `Part ${i + 1}: ${p.label}`);
+    });
+    const picked = programs.find((p) => p.key === part.program);
+    const episode = h('select', { attrs: { id: `grid-${ch.number}-x-part-${i}-file`, 'aria-label': `Part ${i + 1} episode` } });
+    (picked ? picked.files : part.files || []).forEach((f, k) => episode.appendChild(new Option(f.title || basename(f.path), String(k))));
+    const atIdx = picked ? picked.files.findIndex((f) => part.files && part.files[0] && f.path === part.files[0].path) : 0;
+    episode.value = String(Math.max(0, atIdx));
+    episode.disabled = !picked;
+    episode.addEventListener('change', () => {
+      if (!picked) return;
+      const next = copy();
+      next[i] = { ...next[i], files: [slotFile(picked.files[Number(episode.value)])] };
+      save(next, `Part ${i + 1}: change the episode`);
+    });
+    const len = h('select', { attrs: { id: `grid-${ch.number}-x-part-${i}-length`, 'aria-label': `Part ${i + 1} length` } });
+    [30, 60, 90, 120, 150, 180].forEach((n) => len.appendChild(new Option(`${n} min`, String(n))));
+    len.value = String(part.length);
+    len.addEventListener('change', () => { const next = copy(); next[i].length = Number(len.value); save(next, `Part ${i + 1}: ${len.value} minutes`); });
+    const move = (to) => { const next = copy(); const [x] = next.splice(i, 1); next.splice(to, 0, x); save(next, 'Reorder the stunt'); };
+    list.appendChild(h('div', { className: 'grid-sequence-item grid-stunt-part' },
+      h('span', { className: 'grid-stunt-num', text: String(i + 1) }), program, episode, len,
+      Button({ label: '▲', variant: 'quiet', disabled: i === 0, onPress: () => move(i - 1) }),
+      Button({ label: '▼', variant: 'quiet', disabled: i === parts.length - 1, onPress: () => move(i + 1) }),
+      Button({ label: '✕', variant: 'quiet', disabled: parts.length === 1, onPress: () => { const next = copy(); next.splice(i, 1); save(next, 'Remove a part'); } })));
+  });
+  list.appendChild(Button({
+    label: '+ ADD A PART', variant: 'quiet', disabled: !programs.length,
+    onPress: () => {
+      const p = programs[Math.min(parts.length, programs.length - 1)];
+      save([...copy(), { label: p.label, program: p.key, files: p.files.slice(0, 1).map(slotFile), length: 30 }], `Add ${p.label} to the stunt`);
+    },
+  }));
+  return list;
 }
 
 /**

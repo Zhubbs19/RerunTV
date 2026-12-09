@@ -480,7 +480,20 @@ chosen days. The MCP tools accept `order: 'sequence'`.
   year in its span. Date ranges come from `core/schedule.js` through `setDateRangeProvider` (it imports
   grid.js). The GRID tab's EXCEPTIONS strip shows each takeover's next run as a dashed tile (read-only: it
   follows its block).
-- **Not yet:** stunt nights as a kind of their own, and a sports feed's live length.
+- **Stunt nights (built 2026-12-09):** kind `stunt` with `parts: [{ label, program, files, length }]`; its
+  `length` is the parts' sum (kept so by the editor and the MCP tool). `stuntWindows` lays the parts back to back
+  (the last takes any overrun); `stuntPartSource` airs the part on at an instant, fitted to its own length like a
+  slot, keyed per part, and the part edges are source edges. The slots it covers slip as under any exception.
+  The listing names the part and adds "Part of <stunt>." (`listingOf` → `stunt`). Editor: KIND › Stunt night shows
+  PARTS (program, episode, length; ▲ ▼ ✕; + ADD A PART).
+- **Live length (built 2026-12-09):** a special with `live: true` (a sports feed) ends when its recording does
+  (`liveSeconds`): `exceptionWindow`'s end is exact, unfitted and with no added breaks (its stand-in block is
+  `asIs`, its recording has its own). A long one pushes later slots that broadcast day by exactly the difference
+  (`overrunDelayMs` now sums real end minus booked end, which for the others is the rounded overrun as before);
+  a short one gives the rest of its booking back: a slot it preempted never comes back for its tail
+  (`gridSourceAt` skips a preempted airing), so the blocks and loop air until the next slot, which starts on
+  time. The editor's RUNS line says how long it runs and what moves. MCP `book_exception` takes `kind: 'stunt'`
+  with `parts`, and `live`.
 
 ## C10. The listing
 

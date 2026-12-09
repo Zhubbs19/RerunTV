@@ -6476,3 +6476,11 @@ html.desk-setup-open:not(.desk-setup-window) .setup-desk-note { display: inline-
 /* Holiday takeovers on the GRID tab's EXCEPTIONS strip, and the block SETTINGS button (docs/design/19 §3) */
 .grid-exception-tile.is-takeover { cursor: default; border-style: dashed; }
 .block-takeover-btn { margin: 6px 0; }
+
+/* Stunt night parts and the live switch (GRID tab exception editor, docs/design/20 C9) */
+.grid-stunt-part { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.grid-stunt-num { min-width: 1.5em; font-weight: 700; }
+.grid-live-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.grid-field-wide { grid-column: 1 / -1; }
+.grid-stunt-part { flex-wrap: nowrap; }
+.grid-live-runs, .grid-live-toggle { font-size: 0.85em; }
