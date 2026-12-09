@@ -159,6 +159,11 @@ const HELP_GUIDE = [
     'Browsing channels in the banner (OK, then ◀ ▶) shows a tab reading PREVIEW, which channel is still playing, and OK WATCH. The picture stays on the channel you were watching until you press OK.',
     'REMOTE BUTTON SOUND (PICTURE & SOUND › SOUND) adds a short beep or click to every remote or controller press. Channel and volume buttons keep their own sounds. It is off unless you turn it on.',
   ] },
+  { group: 'SECTION 5 — PICTURE & SOUND, ON SCREEN, GUIDE & TIME MACHINE', title: '5.5 Dayparts', body: [
+    'A station’s day starts at 6 a.m. and is cut into dayparts: early morning, daytime, early fringe, early news, prime access, prime time (8 to 11, 7 to 10 on Sunday), late news, late night and overnight. GUIDE & TIME MACHINE › GUIDE › DAYPARTS lists them; rename them, move their start times (Sunday can start differently), add or remove one, or put back the US dayparts.',
+    'Each daypart can set its own station IDs and trivia on the clock (whether they run, how often, how long), the logo bug, and the look and words of generated station IDs, bumpers and promos: “Add a setting for this daypart”. A channel can do the same for itself on its ADVANCED page, and move its own dayparts. A channel’s own setting wins over the box’s daypart; the channel’s daypart wins over both.',
+    'NOTE: Station IDs and trivia set to air between programs, and everything about ad breaks, stay the same all day for now: they are planned with each show.',
+  ] },
   { group: 'SECTION 6 — HOUSEHOLD, LIBRARY & SYSTEM', title: '6.1 Volume Controls', body: [
     'The box has two separate volume levels — CONTENT (your shows) and COMMERCIAL/BUMPER — both set as a percentage you can adjust live with the +/- keys. Turn up the commercial volume if your ads always sound quiet, or down if they blast.',
     'NOTE: Any individual channel or block can set its own volume, which always overrides the two sliders above.',

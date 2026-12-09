@@ -420,7 +420,7 @@ const SETTING_LABELS = {
   tagTaxonomy: 'tag taxonomy', airChecks: 'air checks', ticker: 'ticker', pluginSettingsMeta: 'plugin settings versions',
   pcPower: 'PC power', deskSetup: 'setup on the desk', programFit: 'fit to time slots', pluginProcesses: 'plug-in start-up',
   playback: 'playback', signOnCard: 'welcome-back card', audioLevelerTarget: 'leveler loudness', remote: 'remote buttons',
-  onDemand: 'On Demand', analysis: 'content analysis', import: 'import',
+  onDemand: 'On Demand', analysis: 'content analysis', import: 'import', dayparts: 'dayparts',
 };
 const SETTINGS_SECTIONS = new Set(Object.keys(SETTING_LABELS));
 
@@ -505,7 +505,7 @@ const CHANNEL_FIELDS = {
   iconOverrides: 'seasonal icons', logoBugProfiles: 'logo bug placement', dynamicOverlays: 'dynamic overlays',
   anchor: 'schedule anchor', callLetters: 'call letters', logoBugHideNumber: 'logo number', logoBugHidesOnBreak: 'logo in breaks',
   onUnplayable: 'when a file won’t play', pauseForBreaks: 'pause for ad breaks', adIntervalMinutes: 'ad break interval',
-  stationIdAuto: 'generated station ID',
+  stationIdAuto: 'generated station ID', dayparts: 'dayparts', daypartSettings: 'daypart settings',
 };
 
 registerCommand('channel.set', {

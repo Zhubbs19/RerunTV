@@ -287,7 +287,7 @@ export function showStationId(ch, brk, { sound = true, seed, always = false } = 
   const entry = brk && brk.entry;
   const atMs = viewNow();
   const block = entry ? null : identBlockAt(ch, brk.windowStart);
-  const ident = entry ? null : resolveStationIdent(ch, S.config, seed != null ? seed : brk.windowStart, block);
+  const ident = entry ? null : resolveStationIdent(ch, S.config, seed != null ? seed : brk.windowStart, block, brk.windowStart);
   if (ident && !always && !identAirsAt(ident.frequency, brk.windowStart, S.config.stationId && S.config.stationId.intervalMinutes)) {
     hideStationId();
     return;
@@ -360,8 +360,9 @@ export function previewStationIdOnTv(ch) {
  */
 export function generatedBumperIdent(ch, brk) {
   const block = identBlockAt(ch, brk.windowStart);
-  const where = { ch, block, config: S.config };
-  const ident = resolveStationIdent(ch, S.config, brk.windowStart, block);
+  // The daypart on when it airs can set its own look and words (docs/design/20 C5).
+  const where = { ch, block, config: S.config, atMs: brk.windowStart };
+  const ident = resolveStationIdent(ch, S.config, brk.windowStart, block, brk.windowStart);
   const chosen = settingFor('commercials-auto-bump-style', where);
   const style = chosen === 'same' ? (ident.covers ? ident.style : 'fullscreen') : chosen;
   const kind = brk.entry && brk.entry.kind === 'out' ? 'out' : 'in';
@@ -395,7 +396,7 @@ export function generatedBumperIdent(ch, brk) {
  */
 export function generatedBetweenIdent(ch, brk) {
   const block = identBlockAt(ch, brk.windowStart);
-  const ident = resolveStationIdent(ch, S.config, brk.windowStart, block);
+  const ident = resolveStationIdent(ch, S.config, brk.windowStart, block, brk.windowStart);
   return { ...ident, style: ident.covers ? ident.style : 'fullscreen', covers: true };
 }
 
@@ -453,8 +454,9 @@ export function promoLineup(ch, fromMs, count = 3) {
  */
 export function generatedPromoScenes(ch, brk) {
   const block = identBlockAt(ch, brk.windowStart);
-  const where = { ch, block, config: S.config };
-  const base = resolveStationIdent(ch, S.config, brk.windowStart, block);
+  // The daypart on when it airs can set its own look and words (docs/design/20 C5).
+  const where = { ch, block, config: S.config, atMs: brk.windowStart };
+  const base = resolveStationIdent(ch, S.config, brk.windowStart, block, brk.windowStart);
   const chosen = settingFor('commercials-auto-promo-style', where);
   const style = chosen === 'same' ? (base.covers ? base.style : 'fullscreen') : chosen;
   const seed = `${ch.number}:${brk.windowStart}`;

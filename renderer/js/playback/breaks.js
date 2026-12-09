@@ -29,6 +29,7 @@ import {
   computeSourcePosition, fillDayCounters, nextBlockStartMs, nextSourceBoundary, resolveActiveSource,
 } from '../core/schedule.js';
 import { S, viewNow, canPlay, breakHasPlayer } from '../core/state.js';
+import { daypartValue } from '../core/dayparts.js';
 import { autoHideAfter, formatClock, getDisplayTitle } from '../core/util.js';
 import { getChannel } from '../core/channels.js';
 import { overrideValue, settingById } from '../core/settings-registry.js';
@@ -237,8 +238,14 @@ const BREAK_LABELS = {
  * @returns {boolean} True when the logo bug hides during breaks.
  */
 export function logoBugHidesOnBreakFor(ch) {
+  // The daypart on now can set it (docs/design/20 C5): the channel's for that daypart first.
+  const where = { ch, config: S.config, atMs: viewNow() };
+  const own = daypartValue('logo-hide-breaks', where, 'channel');
+  if (own !== undefined && own !== '') return !!own;
   if (ch.logoBugHidesOnBreak === 'show') return false;
   if (ch.logoBugHidesOnBreak === true) return true;
+  const box = daypartValue('logo-hide-breaks', where, 'box');
+  if (box !== undefined && box !== '') return !!box;
   return !!(S.config.display && S.config.display.logoBugHideOnBreaks);
 }
 

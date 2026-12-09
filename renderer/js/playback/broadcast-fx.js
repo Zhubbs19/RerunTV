@@ -28,6 +28,7 @@ import { bugInPictureBox } from '../cable-guide/model.js';
 import { pictureBox } from '../cable-guide/picture-box.js';
 import { pickDeterministic, poolFor } from '../core/interstitials.js';
 import { S, viewNow, breakHasPlayer } from '../core/state.js';
+import { daypartValue } from '../core/dayparts.js';
 import { autoHideAfter, formatClock, formatHourLabel, getDisplayTitle } from '../core/util.js';
 import { creditsAudioFor, creditsSpeedupFor } from '../core/fit.js';
 
@@ -677,7 +678,13 @@ export function logoBugScale(profile) {
  * @returns {boolean} True when the number chip is hidden.
  */
 function logoBugHidesNumber(ch) {
+  // The daypart on now can set it (docs/design/20 C5): the channel's for that daypart first.
+  const where = { ch, config: S.config, atMs: viewNow() };
+  const own = daypartValue('logo-hide-number', where, 'channel');
+  if (own !== undefined && own !== '') return !!own;
   if (ch && (ch.logoBugHideNumber === true || ch.logoBugHideNumber === false)) return ch.logoBugHideNumber;
+  const box = daypartValue('logo-hide-number', where, 'box');
+  if (box !== undefined && box !== '') return !!box;
   return !!(S.config.display && S.config.display.logoBugHideNumber);
 }
 

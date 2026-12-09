@@ -23,6 +23,7 @@ import {
 import { buildUnifiedSchedulePanel } from './schedule.js';
 import { buildChannelContentTags } from './ad-panels.js';
 import { OverrideRow } from './override-row.js';
+import { renderChannelDayparts } from './dayparts.js';
 import { channelOverrides } from '../core/settings-registry.js';
 import {
   attachSliderReadout, commitOwnerFields, emptyState, remapChannelRefs, showScanStatus, hideScanStatusAfter,
@@ -1063,6 +1064,8 @@ export function renderChannelList() {
       playbackRows.className = 'setting-rows';
       channelOverrides('advanced').forEach((entry) => playbackRows.appendChild(OverrideRow(entry, ch)));
       optionGroup(advancedOptions, 'PLAYBACK', [playbackRows]);
+      // Its own dayparts (docs/design/20 C5): times, if it moves them, and settings per daypart.
+      optionGroup(advancedOptions, 'DAYPARTS', [renderChannelDayparts(ch)]);
       optionGroup(advancedOptions, 'AUDIO & CAPTIONS', [
         ...defaultCapabilityLabels.map((label) => toggleRow(label)),
         toggleRow(hideDaypartChimeLabel),

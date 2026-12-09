@@ -17,7 +17,8 @@ import { S } from './state.js';
 import { hashString, mulberry32 } from './util.js';
 import { MIN_FIT_BREAK_S, creditsSpeedupFor, setBreakReachProvider } from './fit.js';
 import { fadeSnapWindowMs, fadesOf, snapOffsetsToFades } from './fades.js';
-import { overrideValue, settingById, settingFor } from './settings-registry.js';
+import { overrideValue, settingById, settingFor, settingSource } from './settings-registry.js';
+import { daypartAt, daypartsFor, nextDaypartChange } from './dayparts.js';
 import { poolEntriesOfType } from './config-index.js';
 import { adAirs, entryAirs } from './ad-weights.js';
 import { fillToLength, reachableLengths } from './ad-fill.js';
@@ -76,13 +77,17 @@ function matchesWeeklyPreemptionWindow(atMs, w) {
 
 /**
  * A setting's effective value for the channel and block airing (settingFor: block, then channel,
- * then box, then default), read against S.config. Pure: config is part of the schedule.
+ * then box, then default), read against S.config. Pure: config is part of the schedule. With `atMs`
+ * (a clock-decided read: a station ID or trivia slot on the clock) a setting marked `daypart: true`
+ * also reads the daypart on then (docs/design/20 C5); planned reads pass no time, so plans stay the
+ * same whenever they air.
  * @param {string} id The registry id.
  * @param {?object} ch The channel config.
  * @param {?object} block The schedule block airing, or null.
+ * @param {?number} [atMs=null] The schedule time it airs at, for the daypart layers.
  * @returns {*} The value.
  */
-export function airingSetting(id, ch, block) {
+export function airingSetting(id, ch, block, atMs = null) {
   const config = S.config || {};
   if (settingMemoGen !== S.configGeneration || settingMemoConfig !== config) {
     settingMemo = new WeakMap();
@@ -95,10 +100,14 @@ export function airingSetting(id, ch, block) {
   const blockKey = block || NO_OWNER;
   let byId = byBlock.get(blockKey);
   if (!byId) { byId = new Map(); byBlock.set(blockKey, byId); }
-  if (byId.has(id)) return byId.get(id);
-  const value = settingFor(id, { ch: ch || null, block: block || null, config });
+  // A daypart-dependent read is memoised per daypart on, not per instant.
+  const entry = atMs != null && Number.isFinite(atMs) ? settingById(id) : null;
+  const daypart = entry && entry.daypart ? daypartAt(daypartsFor(config, ch), atMs) : null;
+  const key = daypart ? `${id}@${daypart.id}` : id;
+  if (byId.has(key)) return byId.get(key);
+  const value = settingFor(id, { ch: ch || null, block: block || null, config, ...(daypart ? { atMs } : {}) });
   // Objects are handed out fresh each time (a caller may change its copy); only plain values are kept.
-  if (value === null || typeof value !== 'object') byId.set(id, value);
+  if (value === null || typeof value !== 'object') byId.set(key, value);
   return value;
 }
 
@@ -118,8 +127,8 @@ let settingMemoConfig = null;
  * @param {?object} [block] The schedule block airing.
  * @returns {number} The card's length in seconds.
  */
-function triviaDurationS(ch, block) {
-  const v = Number(airingSetting('trivia-seconds', ch, block));
+function triviaDurationS(ch, block, atMs = null) {
+  const v = Number(airingSetting('trivia-seconds', ch, block, atMs));
   return Number.isFinite(v) && v >= 4 ? Math.min(20, v) : 8;
 }
 /**
@@ -128,10 +137,11 @@ function triviaDurationS(ch, block) {
  * default 5), or the channel's or block's own (BREAKS › STATION BREAKS). Part of the schedule.
  * @param {?object} [ch] The channel config.
  * @param {?object} [block] The schedule block airing.
+ * @param {?number} [atMs=null] When it airs on the clock (its daypart's own value), or null for a planned one.
  * @returns {number} Its length in seconds.
  */
-export function channelIdTextDurationS(ch, block) {
-  const v = Number(airingSetting('stationid-text-seconds', ch, block));
+export function channelIdTextDurationS(ch, block, atMs = null) {
+  const v = Number(airingSetting('stationid-text-seconds', ch, block, atMs));
   return Number.isFinite(v) && v >= 3 ? Math.min(20, v) : 5;
 }
 
@@ -140,15 +150,16 @@ export function channelIdTextDurationS(ch, block) {
  * (BREAKS › STATION BREAKS, or a channel's or block's own on its STATION ID page).
  * @param {?object} ch The channel config.
  * @param {?object} block The schedule block airing, or null.
+ * @param {?number} [atMs=null] When, for station IDs on the clock (the daypart on then); null for planned ones.
  * @returns {?number} The interval in ms, or null when station IDs are off.
  */
-export function stationIdIntervalMs(ch, block) {
-  const entry = settingById('stationid-enabled');
-  const own = overrideValue(entry, block, 'block') ?? overrideValue(entry, ch, 'channel');
+export function stationIdIntervalMs(ch, block, atMs = null) {
+  const src = settingSource('stationid-enabled', { ch, block, config: S.config || {}, atMs });
   // The box's: on unless switched off, but a config with no stationId section at all has none.
   const sid = S.config && S.config.stationId;
-  if (!(own !== undefined ? own : !!(sid && sid.enabled !== false))) return null;
-  return Math.max(1, Number(airingSetting('stationid-interval', ch, block)) || 15) * 60000;
+  const on = src.layer === 'box' || src.layer === 'default' ? !!(sid && sid.enabled !== false) : !!src.value;
+  if (!on) return null;
+  return Math.max(1, Number(airingSetting('stationid-interval', ch, block, atMs)) || 15) * 60000;
 }
 
 /**
@@ -177,11 +188,12 @@ export function triviaTiming(ch, block) {
  * The trivia cadence for the channel and block airing, like stationIdIntervalMs.
  * @param {?object} ch The channel config.
  * @param {?object} block The schedule block airing, or null.
+ * @param {?number} [atMs=null] When, for cards on the clock (the daypart on then); null for planned ones.
  * @returns {?number} The interval in ms, or null when trivia cards are off.
  */
-export function triviaIntervalMs(ch, block) {
-  if (!airingSetting('trivia-enabled', ch, block)) return null;
-  return Math.max(1, Number(airingSetting('trivia-interval', ch, block)) || 20) * 60000;
+export function triviaIntervalMs(ch, block, atMs = null) {
+  if (!airingSetting('trivia-enabled', ch, block, atMs)) return null;
+  return Math.max(1, Number(airingSetting('trivia-interval', ch, block, atMs)) || 20) * 60000;
 }
 const SIGNOFF_DURATION_S = 20;
 const SIGNON_DURATION_S = 20;
@@ -2550,10 +2562,11 @@ function breakAtSource(ch, source, atMs) {
   }
 
   // Station IDs: the box's cadence, or the channel's or block's own (BREAKS › STATION BREAKS).
-  const sidIntervalMs = stationIdTiming(ch, block) === 'clock' ? stationIdIntervalMs(ch, block) : null;
+  // On the clock, the daypart on decides (docs/design/20 C5): read at the instant asked about.
+  const sidIntervalMs = stationIdTiming(ch, block) === 'clock' ? stationIdIntervalMs(ch, block, atMs) : null;
   if (sidIntervalMs) {
     const intervalMs = sidIntervalMs;
-    const textS = channelIdTextDurationS(ch, block);
+    const textS = channelIdTextDurationS(ch, block, atMs);
     // Real US stations legally ID at/near the top of the clock hour — anchor
     // this slot to the wall-clock hour (NOT source.anchor, the content
     // loop's own arbitrary start time, which every other intervalSlot call
@@ -2574,12 +2587,12 @@ function breakAtSource(ch, source, atMs) {
   }
 
   // Trivia cards: the box's cadence, or the channel's or block's own.
-  const triviaMs = triviaTiming(ch, block) === 'clock' ? triviaIntervalMs(ch, block) : null;
+  const triviaMs = triviaTiming(ch, block) === 'clock' ? triviaIntervalMs(ch, block, atMs) : null;
   if (triviaMs) {
     const intervalMs = triviaMs;
     const { slotIndex, slotStart } = intervalSlot(source.anchor, atMs, intervalMs);
     const seedKey = `trivia:${ch.number}`;
-    const win = windowFor(pool, 'trivia', ch, block, seedKey, slotIndex, slotStart, triviaDurationS(ch, block), fileTags);
+    const win = windowFor(pool, 'trivia', ch, block, seedKey, slotIndex, slotStart, triviaDurationS(ch, block, atMs), fileTags);
     if (win && atMs >= win.windowStart && atMs < win.windowEnd) return { type: 'trivia', ...win };
   }
 
@@ -2811,7 +2824,7 @@ function nextCandidateBoundary(ch, fromMs) {
       if (bs) candidates.push(bs.fileEndMs + BOUNDARY_EPSILON_MS);
     }
   }
-  const sidIntervalMs = stationIdTiming(ch, source.block) === 'clock' ? stationIdIntervalMs(ch, source.block) : null;
+  const sidIntervalMs = stationIdTiming(ch, source.block) === 'clock' ? stationIdIntervalMs(ch, source.block, fromMs) : null;
   if (sidIntervalMs) {
     const intervalMs = sidIntervalMs;
     // Same wall-clock-hour anchor as the real resolution above (not
@@ -2821,11 +2834,16 @@ function nextCandidateBoundary(ch, fromMs) {
     const { slotStart } = intervalSlot(hourAnchorMs, fromMs, intervalMs);
     candidates.push(slotStart + intervalMs);
   }
-  const triviaMs = triviaTiming(ch, source.block) === 'clock' ? triviaIntervalMs(ch, source.block) : null;
+  const triviaMs = triviaTiming(ch, source.block) === 'clock' ? triviaIntervalMs(ch, source.block, fromMs) : null;
   if (triviaMs) {
     const intervalMs = triviaMs;
     const { slotStart } = intervalSlot(source.anchor, fromMs, intervalMs);
     candidates.push(slotStart + intervalMs);
+  }
+  // A daypart edge, when a daypart sets its own station ID or trivia cadence: the clock slots change there.
+  if (daypartsMatter(ch)) {
+    const edge = nextDaypartChange(daypartsFor(S.config || {}, ch), fromMs);
+    if (Number.isFinite(edge)) candidates.push(edge);
   }
   const bs2 = boundarySlot(source, fromMs);
   if (bs2) candidates.push(bs2.fileEndMs + BOUNDARY_EPSILON_MS);
@@ -2846,6 +2864,19 @@ function nextCandidateBoundary(ch, fromMs) {
   }
 
   return candidates.length ? Math.min(...candidates) : null;
+}
+
+/**
+ * Whether any daypart (the box's or the channel's own) sets a station ID or trivia setting, so the break
+ * timer must look again at each daypart edge.
+ * @param {object} ch The channel.
+ * @returns {boolean} True when one does.
+ */
+function daypartsMatter(ch) {
+  const ids = ['stationid-enabled', 'stationid-interval', 'stationid-text-seconds', 'trivia-enabled', 'trivia-interval', 'trivia-seconds'];
+  const sets = (settings) => !!settings && ids.some((id) => Object.prototype.hasOwnProperty.call(settings, id) && settings[id] !== '' && settings[id] != null);
+  if (daypartsFor(S.config || {}, ch).some((d) => sets(d.settings))) return true;
+  return !!(ch && ch.daypartSettings && Object.values(ch.daypartSettings).some(sets));
 }
 
 /**

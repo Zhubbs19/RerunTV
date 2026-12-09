@@ -27,23 +27,16 @@ export function displayValue(entry, value) {
 }
 
 /**
- * One override row for `owner` (a channel or a block).
- * @param {object} entry The registry entry (it must have `override[level]`).
- * @param {object} owner The channel or block config object.
- * @param {object} [opts] Options.
- * @param {string} [opts.level='channel'] 'channel' or 'block'.
- * @param {object} [opts.channel] For a block: its channel, so "Channel setting" can show the channel's value.
- * @param {Function} [opts.onChange] Called after each saved change.
- * @returns {HTMLElement} The SettingRow.
+ * A control for one setting's value, built from its registry entry: a number field, a text field, or a
+ * select (On/Off for a switch, the entry's choices otherwise) whose first option follows the level above.
+ * @param {object} entry The registry entry.
+ * @param {*} own The value set at this level, or undefined.
+ * @param {string} inherited What the "follow" option or placeholder reads.
+ * @param {string} id The control's id.
+ * @returns {{control: HTMLElement, read: Function, show: Function}} The control, `read()` (its value as a
+ *   box value, undefined to follow) and `show(value)` (puts a value back after a save).
  */
-export function OverrideRow(entry, owner, { level = 'channel', channel = null, onChange } = {}) {
-  const key = entry.override[level];
-  // A setting with no box-wide value (a channel's END CREDITS) falls back to its own default.
-  const inherited = level === 'block'
-    ? `Channel setting (${displayValue(entry, settingFor(entry, { ch: channel, config: S.config }))})`
-    : `${entry.path ? 'Box default' : 'Default'} (${displayValue(entry, boxValue(entry, S.config))})`;
-  const own = overrideValue(entry, owner, level);
-  const id = `${level}-${entry.id}-${level === 'block' ? owner.id : owner.number}`;
+export function valueControl(entry, own, inherited, id) {
   let control;
   let read;
   if (entry.type === 'number') {
@@ -89,15 +82,49 @@ export function OverrideRow(entry, owner, { level = 'channel', channel = null, o
     };
   }
   control.id = id;
+  const show = (value) => {
+    if (entry.type === 'number') control.value = value === undefined ? '' : String(value / (entry.scale || 1));
+    if (entry.type === 'text') control.value = value === undefined ? '' : String(value);
+  };
+  return { control, read, show };
+}
+
+/**
+ * The unit a number setting shows after its field, or null.
+ * @param {object} entry The registry entry.
+ * @returns {?HTMLElement} The unit's span.
+ */
+export function unitFor(entry) {
+  return entry.type === 'number' && entry.range && entry.range.unit ? Object.assign(document.createElement('span'), { className: 'setting-row-unit', textContent: entry.range.unit }) : null;
+}
+
+/**
+ * One override row for `owner` (a channel or a block).
+ * @param {object} entry The registry entry (it must have `override[level]`).
+ * @param {object} owner The channel or block config object.
+ * @param {object} [opts] Options.
+ * @param {string} [opts.level='channel'] 'channel' or 'block'.
+ * @param {object} [opts.channel] For a block: its channel, so "Channel setting" can show the channel's value.
+ * @param {Function} [opts.onChange] Called after each saved change.
+ * @returns {HTMLElement} The SettingRow.
+ */
+export function OverrideRow(entry, owner, { level = 'channel', channel = null, onChange } = {}) {
+  const key = entry.override[level];
+  // A setting with no box-wide value (a channel's END CREDITS) falls back to its own default.
+  const inherited = level === 'block'
+    ? `Channel setting (${displayValue(entry, settingFor(entry, { ch: channel, config: S.config }))})`
+    : `${entry.path ? 'Box default' : 'Default'} (${displayValue(entry, boxValue(entry, S.config))})`;
+  const own = overrideValue(entry, owner, level);
+  const id = `${level}-${entry.id}-${level === 'block' ? owner.id : owner.number}`;
+  const { control, read, show } = valueControl(entry, own, inherited, id);
   control.addEventListener('change', () => {
     const value = read();
     writeOverride(entry, owner, level, value);
-    if (entry.type === 'number') control.value = value === undefined ? '' : String(value / (entry.scale || 1));
-    if (entry.type === 'text') control.value = value === undefined ? '' : String(value);
+    show(value);
     commitOwnerFields(owner, [key[0]]);
     if (onChange) onChange(value);
   });
-  const unit = entry.type === 'number' && entry.range && entry.range.unit ? Object.assign(document.createElement('span'), { className: 'setting-row-unit', textContent: entry.range.unit }) : null;
+  const unit = unitFor(entry);
   const row = SettingRow({ key: id, label: entry.label, control: unit ? [control, unit] : control, help: entry.help || '', synonyms: entry.synonyms || '' });
   row.dataset.override = entry.id;
   if (readPath(owner, key) != null) row.classList.add('is-overridden');

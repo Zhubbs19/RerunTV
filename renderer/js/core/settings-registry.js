@@ -26,6 +26,7 @@
 import { REMOTE_BUTTON_ACTIONS, REMOTE_BUTTON_SLOTS, defaultButtonAction } from '../remote/input.js';
 import { BUILT_IN_FORMATS, allFormats } from './formats.js';
 import { CUT_ORDERS, describeCutOrder, normalizeCutOrder } from './content-marks.js';
+import { daypartValue } from './dayparts.js';
 
 /**
  * A remote button action's label: "Open the guide" for an action id, "Nothing" for none.
@@ -4013,6 +4014,29 @@ export const SETTINGS = [
 
 const BY_ID = new Map(SETTINGS.map((entry) => [entry.id, entry]));
 
+// ---------- Settings a daypart can set (docs/design/20 C5) ----------
+// Only what is decided by the clock: station IDs and trivia on the clock's cadence, the logo bug, and how
+// generated station IDs, bumpers and promos look. A loop channel's break plan is the same whenever it airs
+// (pass-independent, CLAUDE.md), so planned settings (ad load, cadence, fit) can't change by daypart until
+// phase 5's slots give programs fixed times. `daypart: true` is written onto each entry here.
+const DAYPART_SETTING_IDS = new Set([
+  'stationid-enabled', 'stationid-interval', 'stationid-text-seconds', 'trivia-enabled', 'trivia-interval', 'trivia-seconds',
+  'logo-hide-breaks', 'logo-hide-number',
+  'commercials-auto-bump-style', 'commercials-auto-bump-in-text', 'commercials-auto-bump-out-text', 'commercials-auto-bump-sound',
+  'commercials-auto-promo-style', 'commercials-auto-promo-headline', 'commercials-auto-promo-closer', 'commercials-auto-promo-lineup',
+]);
+SETTINGS.forEach((entry) => {
+  if (entry.override && entry.override.channel && (DAYPART_SETTING_IDS.has(entry.id) || entry.id.startsWith('stationid-auto-'))) entry.daypart = true;
+});
+
+/**
+ * The settings a daypart can set, in registry order.
+ * @returns {Array<object>} The registry entries.
+ */
+export function daypartSettings() {
+  return SETTINGS.filter((entry) => entry.daypart);
+}
+
 // ---------- Cards (docs/design/18 §3.1-3.2) ----------
 // A long page is split into titled cards rather than more sub-tabs. Each card
 // lists its settings in order; every setting on a carded page belongs to
@@ -4351,22 +4375,37 @@ export function clearOverrides(owner, level, homes = null) {
  */
 export const SETTING_LAYERS = [
   { id: 'block', read: (e, w) => overrideValue(e, w.block, 'block') },
+  // A daypart's own value (docs/design/20 C5), only when the caller says when (`atMs`) and only for the
+  // settings the clock decides: the channel's for that daypart beats its everyday value, and the box's for
+  // that daypart beats the box's everyday value but not a channel's own.
+  { id: 'channel-daypart', read: (e, w) => (e.daypart && w.atMs != null ? present(daypartValue(e.id, w, 'channel')) : undefined) },
   { id: 'channel', read: (e, w) => overrideValue(e, w.ch, 'channel') },
+  { id: 'daypart', read: (e, w) => (e.daypart && w.atMs != null ? present(daypartValue(e.id, w, 'box')) : undefined) },
   { id: 'box', read: (e, w) => { const v = e.path ? readPath(w.config || {}, e.path) : undefined; return unset(v) ? undefined : v; } },
   { id: 'default', read: (e) => clone(e.default) },
 ];
 
 /**
+ * A stored daypart value, or undefined for none ('' and null mean "follow").
+ * @param {*} v The stored value.
+ * @returns {*} The value, or undefined.
+ */
+function present(v) {
+  return unset(v) || v === '' ? undefined : v;
+}
+
+/**
  * A setting's effective value and the layer it came from.
  * @param {string|object} id The setting id (or entry).
- * @param {object} [where] `{ ch, block, config }`.
- * @returns {{value: *, layer: ?string}} The value and its layer id ('block', 'channel', 'box' or
- *   'default'); `{ value: undefined, layer: null }` for an unknown setting.
+ * @param {object} [where] `{ ch, block, config, atMs }`: `atMs` (the schedule time, from viewNow or an
+ *   airing's own time) turns on the daypart layers for the settings that have them.
+ * @returns {{value: *, layer: ?string}} The value and its layer id ('block', 'channel-daypart', 'channel',
+ *   'daypart', 'box' or 'default'); `{ value: undefined, layer: null }` for an unknown setting.
  */
 export function settingSource(id, where = {}) {
   const e = typeof id === 'string' ? settingById(id) : id;
   if (!e) return { value: undefined, layer: null };
-  const w = { ch: where.ch || null, block: where.block || null, config: where.config || {} };
+  const w = { ch: where.ch || null, block: where.block || null, config: where.config || {}, atMs: Number.isFinite(where.atMs) ? where.atMs : null };
   for (const layer of SETTING_LAYERS) {
     const value = layer.read(e, w);
     if (value !== undefined) return { value, layer: layer.id };
@@ -4378,7 +4417,7 @@ export function settingSource(id, where = {}) {
  * The effective value of a setting: the block's own, else the channel's own,
  * else the box-wide value, else its default (settingSource without the layer).
  * @param {string|object} id The setting id (or entry).
- * @param {object} [where] { ch, block, config }.
+ * @param {object} [where] { ch, block, config, atMs } (`atMs` for the daypart layers).
  * @returns {*} The value.
  */
 export function settingFor(id, where = {}) {

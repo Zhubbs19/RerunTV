@@ -178,11 +178,12 @@ export function pickAlternative(text, seed, salt) {
  * @param {?object} ch The channel config.
  * @param {object} config The app config.
  * @param {?object} [block] The schedule block airing, if any.
+ * @param {?number} [atMs=null] When it airs: the daypart on then can set its own look (docs/design/20 C5).
  * @returns {object} The settings, keyed as in IDENT_SETTINGS.
  */
-export function identSettingsFor(ch, config, block = null) {
+export function identSettingsFor(ch, config, block = null, atMs = null) {
   const out = {};
-  for (const [key, id] of Object.entries(IDENT_SETTINGS)) out[key] = settingFor(id, { ch, block, config });
+  for (const [key, id] of Object.entries(IDENT_SETTINGS)) out[key] = settingFor(id, { ch, block, config, atMs });
   return out;
 }
 
@@ -221,11 +222,12 @@ function clampNumber(value, min, max, fallback) {
  * @param {object} config The app config.
  * @param {string|number} seed The airing's seed: its window start, in ms (a preview passes its own).
  * @param {?object} [block] The schedule block airing then, whose own settings win.
+ * @param {?number} [atMs=null] When it airs, for the daypart's own look; a preview passes none.
  * @returns {object} The ident: every setting (see IDENT_SETTINGS) with its picks made, plus
  *   `covers` (it hides the picture) and `speedFactor` (multiplier on animation lengths).
  */
-export function resolveStationIdent(ch, config, seed, block = null) {
-  const s = identSettingsFor(ch, config, block);
+export function resolveStationIdent(ch, config, seed, block = null, atMs = null) {
+  const s = identSettingsFor(ch, config, block, atMs);
   const chSeed = `${ch ? ch.number : ''}:${seed}`;
   const pick = (value, list, salt, word = 'random') => (value === word ? pickSeeded(list, chSeed, salt) : value);
   const style = pick(s.style, ROTATE_STYLES, 'style', 'rotate');

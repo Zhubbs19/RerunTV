@@ -298,6 +298,35 @@ Rotation is a pure function: for a slot and an airing time, which episode?
   one override on a daypart, not a block per day.
 - The guide can jump by daypart ("Prime time", "Late night").
 
+**Built (2026-12-09, phase 3):**
+- `core/dayparts.js` (pure): `DEFAULT_DAYPARTS` (Part A1, Sunday's prime time and late news an hour
+  early through `sundayStartMin`), `boxDayparts`, `daypartsFor` (a channel's own list, `ch.dayparts`,
+  keeps the box's ids, so the box's settings for a daypart follow it), `daypartAt` (a time before 6 a.m.
+  belongs to the broadcast day before), `nextDaypartChange`, `daypartValue`.
+- **The layer:** `SETTING_LAYERS` is now block, the channel's own for the daypart on
+  (`ch.daypartSettings[daypartId]`), the channel, the box's daypart (`config.dayparts[i].settings`),
+  the box, the default. A channel's own everyday value beats the box's daypart (the box saying "fewer IDs
+  late at night" shouldn't overrule a channel that set its own); the order the bullet above gives put the
+  daypart above the channel, which this reverses for the box's dayparts only. Values are stored in the
+  box's form.
+- **Only what the clock decides, for now.** A loop channel's break plan has to be the same whenever it
+  airs (a position is one modulo of a constant loop length), so a setting that changes a plan can't
+  change by the time of day until phase 5 gives programs fixed slots. The daypart layer answers only
+  when the caller passes the time (`settingSource(id, { ..., atMs })`, `airingSetting(id, ch, block,
+  atMs)`), and only for settings marked `daypart: true` (`daypartSettings()`): station IDs and trivia on
+  the clock (on, how often, how long), the logo bug (hidden in breaks, number), the generated station
+  ID's whole look and the generated bumpers' and promos' look and words. Planned reads pass no time,
+  and a golden dump of 120 random configs is identical to before.
+- The break timer (`nextCandidateBoundary`) adds the next daypart edge when any daypart sets a station
+  ID or trivia setting, so a cadence that changes at 8 p.m. is looked at again at 8 p.m.
+- **Setup:** GUIDE & TIME MACHINE › GUIDE › DAYPARTS (`setup/dayparts.js`): each daypart's name, start
+  and Sunday start, ADD / REMOVE / RESET TO THE US DAYPARTS, what's on now, and per daypart its own
+  settings ("Add a setting for this daypart", grouped by card). A channel's ADVANCED page has DAYPARTS:
+  its own times (a tick) and its own settings per daypart. `settings.set ['dayparts']`;
+  `channel.setFields` `dayparts`/`daypartSettings`.
+- **Not yet:** planned settings by daypart (ad load, cadence, formats; phase 5), the guide's daypart
+  jumps (phase 8), and a block's own value per daypart (a block is already a time of day).
+
 ## C6. Traffic
 
 Pool entries gain traffic fields; the break solver (doc 19 §14) applies them as filters and weights.
@@ -1455,7 +1484,7 @@ feature, because every format relies on it.
 | 2b | **Media importer** (C12) and **show memory** (C12.1; segment items and pairing go in with phase 2): steps 1–5 and 9 first (they only use what exists), then 6 (needs 2a), 7 (needs 4's traffic fields) and 8 (needs 5's grid and 10's presets for full channels; until then it suggests today's loop channels) | 2a | Media organised and configured at import |
 | 2c | **Splicer into the importer** (C13): marks editor first (shared with 2a and 2b), then recordings in the importer, ad memory, station memory and formats from recordings, airing a recording, export | 2b, and 4 for ad traffic fields | One place to bring in tapes, recognised and reused |
 | 2d | **Built-in AI and Claude assist** (C14): a spike first (runtimes and models on this PC and on Linux), then senses and the Learner (no account, any PC), then the Looker, then the Claude plugin: identify and read cards first, then ads and tape pieces, then the schedule builder | 2b (show memory), 2c (ad and station memory), 5 for the schedule builder | Faster first imports; unknown ads named |
-| 3 | **Dayparts** as a settings layer and the Dayparts card | 0 (G3) | Settings per daypart |
+| 3 | **Dayparts** as a settings layer and the Dayparts card. **Built 2026-12-09** for the clock-decided settings (C5's note) | 0 (G3) | Settings per daypart |
 | 4 | **Traffic** fields, separation, flights, daypart and rating limits, positions, unsold fill, Traffic card | 1, 3 | Station-like ad booking |
 | 5 | **Grid and rotation**: slots, rotation orders, blocks read as slots, GRID tab, NEW/repeat | 2 | Booked prime time; strips; series rotation |
 | 6 | **Exceptions**: specials, preemption with slip, marathons, overruns; holiday takeovers on top (doc 19 §3) | 5 | Real special nights |
