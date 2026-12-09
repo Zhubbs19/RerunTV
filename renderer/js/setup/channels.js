@@ -27,7 +27,7 @@ import { OverrideRow } from './override-row.js';
 import { renderChannelDayparts } from './dayparts.js';
 import { BREAK_HOMES, breakOverrides, channelOverrides } from '../core/settings-registry.js';
 import {
-  attachSliderReadout, commitOwnerFields, emptyState, remapChannelRefs, showScanStatus, hideScanStatusAfter,
+  attachSliderReadout, commitOwnerFields, emptyState, remapChannelRefs, safeApi, showScanStatus, hideScanStatusAfter,
 } from './util.js';
 import { computeLivePosition } from '../core/schedule.js';
 import { BADGE_COLORS, S, dispatch, commitConfigPatch } from '../core/state.js';
@@ -563,11 +563,9 @@ export function renderChannelList() {
         if (!go) return;
         const groups = boxes.filter((b) => b.box.checked).map((b) => b.g.id);
         if (!groups.length) return;
-        try {
-          const name = `look-ch-${ch.number}-${(ch.name || 'untitled').trim().replace(/\s+/g, '-').toLowerCase()}`;
-          const filePath = await window.api.exportConfig(buildIdentityBundle(ch, groups), name);
-          if (filePath) showScanStatus(`LOOK EXPORTED TO ${filePath}`, 3000);
-        } catch (e) { alertDialog(`Export failed: ${e.message}`, { variant: 'error' }); }
+        const name = `look-ch-${ch.number}-${(ch.name || 'untitled').trim().replace(/\s+/g, '-').toLowerCase()}`;
+        const filePath = await safeApi('Exporting the look', () => window.api.exportConfig(buildIdentityBundle(ch, groups), name));
+        if (filePath) showScanStatus(`LOOK EXPORTED TO ${filePath}`, 3000);
       };
       const applyLook = async (bundle, from) => {
         const preview = applyIdentityBundle(deepClone(ch), bundle);
@@ -590,8 +588,7 @@ export function renderChannelList() {
         renderChannelList();
       };
       const applyLookFromFile = async () => {
-        let imported;
-        try { imported = await window.api.importConfig(); } catch (e) { alertDialog(`Import failed: ${e.message}`, { variant: 'error' }); return; }
+        const imported = await safeApi('Opening the look', () => window.api.importConfig());
         if (!imported) return;
         let bundle;
         try { bundle = normalizeIdentityBundle(imported); } catch (e) { await alertDialog(e.message, { title: 'NOT A CHANNEL LOOK', variant: 'error' }); return; }
