@@ -132,9 +132,16 @@ function buildProfile({ name, episodes, previous = null, now = Date.now() }) {
     // A file learned before its season and number were known is the same episode.
     known.delete(`?|${file}`);
     const key = keyOf(ep.season, ep.episode, file);
+    // Its title cards' pictures (learned separately, withCards) stay when it is learned again.
+    const before = known.get(key);
     known.set(key, {
       season: ep.season ?? null, episode: ep.episode ?? null, title: ep.title || null, file: partsOf(ep.ref).name,
       durationS: Math.round(ep.duration), print: packCodes(print), printAtS: Math.round(at * 10) / 10,
+      ...(before && before.cards ? { cards: before.cards } : {}),
+      // Each story's title (its card read at import), or what was known before.
+      ...(Array.isArray(ep.stories) && ep.stories.some((t) => t && t.title)
+        ? { stories: ep.stories.slice(0, 3).map((t) => ({ title: t && t.title ? String(t.title).slice(0, 200) : null })) }
+        : (before && before.stories ? { stories: before.stories } : {})),
     });
   });
   const folders = new Set(prev.naming && prev.naming.folders ? prev.naming.folders : []);
@@ -379,6 +386,89 @@ function teach(profile, sample, now = Date.now()) {
   return { ...profile, sound, marks, shape, picture, taught: { file: partsOf(sample.ref).name, at: now }, updatedAt: now };
 }
 
+// ---------- Title cards (C12.1 "Which episode": a known story's card names a re-encoded copy) ----------
+
+// How long after a story starts its title card is read, and how many of its frames are kept.
+const CARD_S = 8;
+const CARD_FPS = 2;
+const CARD_FRAMES = CARD_S * CARD_FPS;
+// How much of a known card's frames must be in a file, and by how much it must beat the next best (two
+// stories' cards often share a background; only a clear winner names the story).
+const CARD_SHARE = 0.6;
+const CARD_MARGIN = 0.2;
+
+/**
+ * Where each story's title card is in one file, from its series-matched marks: after the title sequence
+ * for the first story, after the sting for the second.
+ * @param {?object} marks The file's marks (`intro`, `story2`).
+ * @returns {Array<{story: number, startS: number, durS: number}>} The stretches to read (story 0, 1).
+ */
+function cardWindows(marks) {
+  const out = [];
+  if (marks && marks.intro && marks.intro.endS > 0) out.push({ story: 0, startS: marks.intro.endS, durS: CARD_S });
+  if (marks && marks.story2) {
+    const from = Number(marks.story2.endS) > 0 ? marks.story2.endS : (Number(marks.story2.atS) || 0) + 3;
+    if (from > 0) out.push({ story: 1, startS: from, durS: CARD_S });
+  }
+  return out;
+}
+
+/**
+ * Where to look for a story's title card in a new file of a known show: around where the show's title
+ * sequence usually ends, or after the second story's start. Wide, because a cold open moves it.
+ * @param {object} profile The show's profile.
+ * @param {?number} [storyAtS] Where the file's second story starts.
+ * @returns {Array<{story: number, startS: number, durS: number}>} The stretches to read.
+ */
+function cardSearchWindows(profile, storyAtS = null) {
+  const out = [];
+  const m = profile.marks || {};
+  if (Number.isFinite(m.introStartS) && Number.isFinite(m.introLengthS)) {
+    const end = m.introStartS + m.introLengthS;
+    out.push({ story: 0, startS: Math.max(0, end - 10), durS: CARD_S + 20 });
+  }
+  if (storyAtS > 0) out.push({ story: 1, startS: storyAtS, durS: CARD_S + 15 });
+  return out;
+}
+
+/**
+ * Keeps each file's title-card pictures on its known episode (one list of frame hashes per story).
+ * @param {object} profile The profile.
+ * @param {Map<string, Array<?Array<string>>>} cardsByFile File name -> cards by story.
+ * @returns {object} The profile with them.
+ */
+function withCards(profile, cardsByFile) {
+  if (!cardsByFile || !cardsByFile.size) return profile;
+  return {
+    ...profile,
+    episodes: (profile.episodes || []).map((ep) => {
+      const cards = cardsByFile.get(ep.file);
+      if (!cards || !cards.some((c) => c && c.length)) return ep;
+      return { ...ep, cards: cards.map((c) => (c || []).slice(0, CARD_FRAMES)) };
+    }),
+  };
+}
+
+/**
+ * The known episode whose title card for a story is in these frames, if one clearly is.
+ * @param {object} profile The show's profile.
+ * @param {Array<string>} frames Frame hashes read where the card should be.
+ * @param {number} story 0 for the first story, 1 for the second.
+ * @returns {?{season: ?number, episode: ?number, title: ?string, share: number}} The episode, or null.
+ */
+function matchCard(profile, frames, story) {
+  if (!frames || !frames.length) return null;
+  const scored = (profile.episodes || [])
+    .filter((ep) => ep.cards && ep.cards[story] && ep.cards[story].length)
+    .map((ep) => ({ ep, share: pictureShare(frames, ep.cards[story]) }))
+    .sort((a, b) => b.share - a.share);
+  if (!scored.length || scored[0].share < CARD_SHARE) return null;
+  if (scored[1] && scored[0].share - scored[1].share < CARD_MARGIN) return null;
+  const { ep, share } = scored[0];
+  const title = ep.stories && ep.stories[story] && ep.stories[story].title ? ep.stories[story].title : ep.title;
+  return { season: ep.season, episode: ep.episode, title: title || null, share: Math.round(share * 100) / 100 };
+}
+
 /**
  * Everything a profile remembers, in words and numbers for its page (no signatures).
  * @param {object} profile A profile.
@@ -392,6 +482,7 @@ function details(profile) {
     marks: profile.marks || {},
     sound: { intro: sound.intro ? sound.intro.lengthS : null, credits: sound.credits ? sound.credits.lengthS : null, sting: sound.sting ? sound.sting.lengthS : null },
     picture: !!(profile.picture && profile.picture.intro && profile.picture.intro.length),
+    cards: (profile.episodes || []).filter((e) => e.cards && e.cards.some((c) => c && c.length)).length,
     aliases: (profile.identity && profile.identity.aliases) || [],
     examples: (profile.naming && profile.naming.examples) || [],
     corrections: (profile.corrections || []).map((c) => (c.kind === 'name' ? { kind: 'name', from: c.from, at: c.at } : { kind: 'not', file: c.file, at: c.at })),
@@ -428,7 +519,12 @@ function summarize(profile) {
 function forgetPart(profile, part) {
   const out = { ...profile };
   if (part === 'episodes') out.episodes = [];
-  else if (part === 'sound') { out.sound = { intro: null, credits: null, sting: null }; out.picture = null; }
+  else if (part === 'sound') {
+    out.sound = { intro: null, credits: null, sting: null };
+    out.picture = null;
+    // Title-card pictures are part of what the show looks like.
+    out.episodes = (profile.episodes || []).map(({ cards, ...ep }) => { void cards; return ep; });
+  }
   else if (part === 'marks') out.marks = { introStartS: null, introLengthS: null, creditsFromEndS: null };
   else if (part === 'naming') out.naming = { folders: [], examples: [] };
   else if (part === 'corrections') out.corrections = [];
@@ -458,6 +554,8 @@ function normalizeImportedProfile(raw) {
       season: Number.isFinite(Number(e.season)) ? Number(e.season) : null, episode: Number.isFinite(Number(e.episode)) ? Number(e.episode) : null,
       title: e.title ? String(e.title).slice(0, 200) : null, file: e.file ? String(e.file).slice(0, 200) : null,
       durationS: Number(e.durationS) || 0, print: e.print, printAtS: Number(e.printAtS) || 0,
+      ...(Array.isArray(e.cards) ? { cards: e.cards.slice(0, 3).map((c) => (Array.isArray(c) ? c.filter((h) => typeof h === 'string' && /^[0-9a-f]{16}$/.test(h)).slice(0, CARD_FRAMES) : [])) } : {}),
+      ...(Array.isArray(e.stories) ? { stories: e.stories.slice(0, 3).map((t) => ({ title: t && t.title ? String(t.title).slice(0, 200) : null })) } : {}),
     })),
     marks: {
       introStartS: Number.isFinite(Number(p.marks && p.marks.introStartS)) ? Number(p.marks.introStartS) : null,
@@ -484,5 +582,6 @@ function exportProfile(profile) {
 }
 
 module.exports = {
+  cardWindows, cardSearchWindows, withCards, matchCard, CARD_FPS,
   buildProfile, recognize, promoFor, summarize, details, forgetPart, addCorrection, renamesOf, teach, normalizeImportedProfile, exportProfile, profileIdOf, PROFILE_VERSION,
 };

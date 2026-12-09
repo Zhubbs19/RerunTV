@@ -27,7 +27,7 @@ test('a show keeps what a match and the program page need', () => {
   assert.deepEqual(showFrom(SHOW), {
     id: 526, name: 'Workplace Comedy', mediaType: 'tv', year: '2005', premiered: '2005-03-24',
     network: 'A Network', country: 'US', schedule: { days: ['Thursday'], time: '21:00' },
-    summary: '<p>An office.</p>', imageUrl: 'https://static.tvmaze.com/m.jpg', url: null,
+    summary: '<p>An office.</p>', genres: [], imageUrl: 'https://static.tvmaze.com/m.jpg', url: null,
   });
   assert.equal(showFrom({ id: 1, name: 'Web Show', webChannel: { name: 'A Stream' } }).network, 'A Stream');
 });

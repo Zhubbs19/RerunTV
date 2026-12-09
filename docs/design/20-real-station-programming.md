@@ -613,12 +613,32 @@ remote reachable, doc 15):
   commercials, bumpers) imports, airs with breaks from the imported pool, and one undo takes it back.
 - **A series that already has a channel** is found by folder, by series name on its files, or by a
   channel named after it, and offered as new episodes for it.
-- **Not yet:**
-  - watching folders and online lookups at import;
-  - renaming files;
-  - merging parts or splitting double episodes (they are reported, not changed);
-  - genre, decade and kids' channel suggestions;
-  - a full-page flow with `openCgPage` (it is a LIBRARY page today).
+- **Built later (2026-12-04 to 12-09), so phase 2b's own steps are all in:**
+  - watched folders (C12.1's note below);
+  - **online lookups** (`import-online-details`, off): step 5's LOOK UP MISSING DETAILS ONLINE asks the
+    metadata plugins through ctx v13's `ctx.library.registerDetailsSource` (`library/details-sources.js`).
+    TVmaze Episodes answers series (episode lists, genres), TMDB Metadata answers movies. Core never
+    reaches the internet itself. `onlineDetailUpdates` fills only empty fields, each marked `online:<source>`,
+    with genres mapped to the box's own words (`boxGenreOf`);
+  - **Organise files** (`import-rename-files`, off): `planRenames` lists `Show/Season 01/Show - S01E01 -
+    Title.ext` (a double keeps both numbers, a movie becomes `Title (1994).ext`), never a file a channel
+    or the pool uses. The host's `renameFiles` moves the ticked ones with their sidecars (.nfo, subtitles),
+    the catalogue follows, and each batch is logged (store row kind `renames`). UNDO RENAMES on IMPORT's
+    first page (`undoRenames`) puts them back, and every channel and pool entry follows (`remapPathCommands`,
+    one undo step);
+  - **parts kept together**: a 'parts' finding is ticked "keep the parts together as one episode" by
+    default. `mergeParts` puts them back to back with a shared `partOf` and "(part 1 of 2)" titles, and
+    `core/play-order.js` moves such a run as one unit in every order (no `partOf`, no change);
+  - **double episodes split**: FIND WHERE THEY SPLIT reads each one's chapters and fades (the host's
+    `detectBreakMarks`), and `doubleSplitAt` takes a chapter near the middle, else a strong fade there, else
+    nothing. `splitDoubles` airs the two as parts of the file, numbered;
+  - **genre, decade and kids' channels**: `suggestThemeChannels` offers a shuffled mix when 20 or more
+    programs from two or more shows share a kids' rating or genre, a genre or a decade, offered unticked
+    (they share programs with the series channels). Grid versions wait for phase 5;
+  - **a full page**: in the cable-guide layout the TV menu's SETUP › IMPORT MEDIA opens the same flow as an
+    `openCgPage` page over the TV (`openImportPage`); in legacy it opens setup's IMPORT page.
+- **Still waiting on later phases**, as the build plan says: step 7's traffic fields (phase 4) and step 8's
+  grid, formats per slot and presets (phases 5 and 10).
 
 ### C12.1 Show memory: the importer learns each show
 
@@ -797,11 +817,22 @@ append-only migration). It's built from what was confirmed at import and grows w
   - **Pairing stories** (`import-story-pairing`): as released, or at random, where a new channel of
     split files plays its stories shuffled with a new pairing each day (play order 'shuffle').
   - **Fixed:** a profile grown again stored a file learned without its season and number twice.
-- **Not yet:**
-  - a title-card picture hash per story;
-  - OCR;
-  - "pair in order" for stories released out of order;
-  - the per-slot pairing of a format (pairing is per channel).
+- **The rest of C12.1 (2026-12-09):**
+  - **Title cards by picture:** learning a show reads each episode's cards (8 s at 2 frames a second, after
+    the title sequence for the first story and after the sting for the second; `cardWindows`) and keeps them
+    on the episode (`cards`). A file the show is known in but whose sound names no episode has the same
+    places read; a card that clearly wins (0.6 of its frames, 0.2 ahead of the next) names the episode
+    (`how: 'card'`) and, for the second story, `story2`. FORGET sound and picture forgets the cards.
+  - **OCR** (`import-ocr`: off / Windows OCR / a plugin): READ TITLE CARDS reads each two-story file's
+    cards and each recognised file still without an episode. Windows OCR is `main/library/ocr.js`
+    (Windows.Media.Ocr through a short PowerShell script, nothing downloaded); a plugin reads frames the
+    host hands it through ctx v13's `registerTextReader`. `cardTitleText` drops the show's name and credit
+    lines; `matchEpisodeTitle` matches the rest to the show's episode list (online, or show memory's
+    titles), either half of a "Title A / Title B" entry. Split parts take the story's title and number, and
+    show memory learns each story's title.
+  - **Pair in order** (`import-story-pairing` 'order'): `storiesInOrder` sorts split parts by their own
+    numbers, so stories released out of order air 1+2, 3+4.
+  - **Not yet:** pairing per slot of a format, which needs phase 5's slots.
 
 **Settings for show memory**
 
@@ -810,7 +841,7 @@ append-only migration). It's built from what was confirmed at import and grows w
 | `import-show-memory` | Remember each show's look and sound to recognise it next time | switch | on | Library › Import › Show memory |
 | `import-auto-add-known` | Add new episodes of known shows to their channel without asking | switch | off | same |
 | `import-split-stories` | Split files that hold more than one story | choice: ask / always / never | ask | same |
-| `story-pairing` | Pair stories in a half hour | choice: as released / in order / at random | as released | Breaks › Formats (and per slot) |
+| `story-pairing` | Pair stories in a half hour | choice: as released / in order / at random | as released | Library › Import today (as `import-story-pairing`); Breaks › Formats and per slot with phase 5 |
 | `import-ocr` | Read title cards to name stories | choice: off / Windows OCR / a plugin | off | Library › Import › Show memory |
 | `import-new-flag` | Mark newly added episodes NEW for their first airing | switch | on | same |
 

@@ -107,6 +107,7 @@ import { Menu, MenuButton } from '../ui/menu.js';
 import { Tabs } from '../ui/tabs.js';
 import { Toast } from '../ui/toast.js';
 import * as titleMatch from '../library/title-match.js';
+import { registerDetailsSource, registerTextReader } from '../library/details-sources.js';
 
 // Plugin registries: each maps a plugin (or theme, provider or hook event) id to what it registered.
 const channelTypeRegistry = new Map();
@@ -1042,7 +1043,10 @@ export function pluginDiagnosticsSnapshot() {
 // v12 added ctx.channels.videoSecondsAt(file, airSeconds): with shows pausing
 // for breaks, a schedule row's span includes its breaks, so a plugin seeking
 // into one maps the row offset to a video position with it.
-const CTX_VERSION = 12;
+// v13 added ctx.library: registerDetailsSource (a metadata plugin answers the
+// importer's online lookups: series, episodes, movies) and registerTextReader
+// (an OCR plugin reads title cards), library/details-sources.js.
+const CTX_VERSION = 13;
 
 // ctx.ipc.on listeners, keyed "pluginId\u0000channel". One window.api
 // listener feeds them all; ipcRenderer listeners can't be removed through
@@ -1191,6 +1195,7 @@ function installGlobalApi() {
       core, audio, channels, settings, util, search, input, ui, commands,
       ipc: pluginIpc,
       titleMatch,
+      library: { registerDetailsSource, registerTextReader },
     },
     // Bumped whenever ctx's shape changes in a way a plugin might care
     // about (see CTX_VERSION above) — a plugin can declare manifest.json's

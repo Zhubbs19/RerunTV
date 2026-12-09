@@ -1645,6 +1645,23 @@ html[data-ui="cable-guide"] .cg-page :is(.cg-key, .cg-search-result, .cg-bychan-
   box-shadow: var(--cg-focus-glow);
 }
 
+/* IMPORT as a full page (setup/importer.js openImportPage): setup's flow, scrolling under the header. */
+html[data-ui="cable-guide"] .cg-import-root {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding-right: 0.6em;
+  color: var(--cg-cell-text);
+  text-shadow: var(--cg-text-shadow);
+}
+html[data-ui="cable-guide"] .cg-import-root :is(button, select, input):focus {
+  outline: none;
+  background: var(--cg-focus-sheen), var(--cg-focus);
+  color: var(--cg-focus-text);
+  text-shadow: none;
+  box-shadow: var(--cg-focus-glow);
+}
+
 /* Search: the keyboard on the left, results on the right. */
 html[data-ui="cable-guide"] .cg-search-keys {
   position: absolute;

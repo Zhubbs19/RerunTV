@@ -63,6 +63,10 @@ export function searchActions() {
     { label: 'Add an ad pool entry', hint: 'BREAKS', run: click('interstitials-add-entry-btn'), keywords: 'commercial bumper interstitial' },
     { label: 'Add an ad pool folder', hint: 'BREAKS', run: click('interstitials-add-folder-btn'), keywords: 'commercial bumper interstitial' },
     { label: 'Add an ad preset', hint: 'BREAKS', run: click('presets-add-btn') },
+    {
+      label: 'Import media from a folder', hint: 'LIBRARY › IMPORT', run: goToTab('library', document.querySelector('.setup-subtab-btn[data-subtab="libraryimport"]')),
+      keywords: 'import add folder drive scan rename organise organize online lookup title cards',
+    },
     // The Splicer moved under IMPORT (docs/design/20 C13.7); its old name still finds it.
     {
       label: 'Open the Video Splicer', hint: 'LIBRARY › IMPORT › RECORDINGS', run: goToTab('library', document.querySelector('.setup-subtab-btn[data-subtab="librarysplicer"]')),

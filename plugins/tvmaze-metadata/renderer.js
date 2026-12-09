@@ -242,3 +242,20 @@ window.RCBPlugins.registerTitleRowAction(PLUGIN_ID, {
     container.appendChild(results);
   },
 });
+
+// The importer's online lookups (LIBRARY › IMPORT, "Look up missing details online"): a series by name,
+// then its episode list. ctx.library arrived in ctx v13; an older app simply doesn't ask.
+const library = window.RCBPlugins.ctx.library;
+if (library && typeof library.registerDetailsSource === 'function') {
+  library.registerDetailsSource({
+    id: PLUGIN_ID,
+    label: 'TVmaze',
+    async findSeries(name) {
+      const { results } = await searchShows(name);
+      return (results || []).map((s) => ({ id: s.id, name: s.name, year: s.year || null, genres: s.genres || [] }));
+    },
+    async episodes(seriesId) {
+      return (await episodesOf(seriesId)).map((e) => ({ season: e.season, number: e.number, name: e.name, summary: plainSummary(e.summary || '') }));
+    },
+  });
+}

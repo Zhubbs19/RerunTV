@@ -29,6 +29,7 @@ function showFrom(show) {
     country: network && network.country ? network.country.code : null,
     schedule,
     summary: show.summary || '',
+    genres: Array.isArray(show.genres) ? show.genres.slice(0, 8) : [],
     imageUrl: show.image ? show.image.medium || show.image.original || null : null,
     url: show.url || null,
   };

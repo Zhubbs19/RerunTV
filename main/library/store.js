@@ -52,7 +52,7 @@ function idMap(source) {
  * @returns {object} The empty index.
  */
 function emptyIndex() {
-  return { schemaVersion: SCHEMA_VERSION, roots: [], items: idMap(), series: idMap(), queries: idMap(), presets: idMap(), shows: idMap(), ads: idMap(), stations: idMap() };
+  return { schemaVersion: SCHEMA_VERSION, roots: [], items: idMap(), series: idMap(), queries: idMap(), presets: idMap(), shows: idMap(), ads: idMap(), stations: idMap(), renames: idMap() };
 }
 
 /**
@@ -103,6 +103,8 @@ function normalize(raw) {
     // Station memory's break patterns (docs/design/20 C13.3): each station's measured slots, keyed by the
     // station's id. Its bumpers and IDs stay in ad memory under its name.
     stations: idMap(raw.stations && typeof raw.stations === 'object' && !Array.isArray(raw.stations) ? raw.stations : null),
+    // The importer's "Organise files" log (docs/design/20 C12): each batch of renames, so it can be undone.
+    renames: idMap(raw.renames && typeof raw.renames === 'object' && !Array.isArray(raw.renames) ? raw.renames : null),
   };
 }
 
@@ -126,7 +128,7 @@ function migrate(index) {
 }
 
 // The id-keyed sections, each stored as one row per entry.
-const KINDS = ['items', 'series', 'queries', 'presets', 'shows', 'ads', 'stations'];
+const KINDS = ['items', 'series', 'queries', 'presets', 'shows', 'ads', 'stations', 'renames'];
 /**
  * Row key for the `saved` snapshot: kind and id, NUL-separated.
  * @param {string} kind Section name, or `meta`.
@@ -516,6 +518,15 @@ function createLibraryStore({ dir, dbDir = dir, now = () => Date.now() }) {
     return true;
   }
 
+  // ---------- Rename log ----------
+  function upsertRenameBatch(batch) {
+    const current = load();
+    const id = String(batch.id);
+    Object.defineProperty(current.renames, id, { value: { ...batch, id }, enumerable: true, configurable: true, writable: true });
+    touch();
+    return current.renames[id];
+  }
+
   return {
     SCHEMA_VERSION,
     indexPath,
@@ -539,11 +550,12 @@ function createLibraryStore({ dir, dbDir = dir, now = () => Date.now() }) {
         shows: Object.keys(current.shows || {}).length,
         ads: Object.keys(current.ads || {}).length,
         stations: Object.keys(current.stations || {}).length,
+        renames: Object.keys(current.renames || {}).length,
       };
     },
     addRoot, removeRoot, getRoot, orphanedItems,
     getItem, findByRef, itemsInRoot, allItems, addItem, updateItem, removeItem,
-    upsertSeries, upsertQuery, removeQuery, upsertPreset, removePreset, upsertShow, removeShow, upsertAd, removeAd, upsertStation, removeStation,
+    upsertSeries, upsertQuery, removeQuery, upsertPreset, removePreset, upsertShow, removeShow, upsertAd, removeAd, upsertStation, removeStation, upsertRenameBatch,
   };
 }
 

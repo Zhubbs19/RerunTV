@@ -3,7 +3,9 @@
 // (4), fills details from the files' own .nfo and tags (5), plans the analysis (6), files the ads,
 // bumpers, station IDs and promos into the pool (7) and suggests channels (8). Step 9 applies all of it:
 // the catalogue changes, then the channels and pool as one undo step. Nothing on disk is moved or
-// renamed, and nothing airs until APPLY.
+// renamed unless "Organise files" is ticked (and then it is logged, with UNDO RENAMES), and nothing airs
+// until APPLY. In the cable-guide layout the same flow also opens as a full page over the TV
+// (openImportPage, from the TV menu's SETUP).
 //
 // The decisions are library/importer.js (pure); this file asks, shows and applies.
 import { S, dispatch, viewNow } from '../core/state.js';
@@ -20,9 +22,12 @@ import { renderShowMemory, renderTeach, startTeaching, teaching } from './show-m
 import { call, probeDurations, readItemDetails } from './library.js';
 import { acceptGroup, analyzeItem, suggestGroups } from '../library/tagging.js';
 import {
-  TAPE_AIRING, adEntriesFromImport, applyRecognitions, decadeOf, findCleanup, importCommands, importKind, needsRecognition, piecesAfterEdit, piecesAsClips,
-  recordingCandidate, recordingSuggestions, suggestChannels, tapeChannel,
+  TAPE_AIRING, adEntriesFromImport, applyRecognitions, cardTitleText, decadeOf, doubleSplitAt, findCleanup, importCommands, importKind, matchEpisodeTitle,
+  mergeParts, needsRecognition, onlineDetailUpdates, piecesAfterEdit, piecesAsClips, planRenames, recordingCandidate, recordingSuggestions,
+  remapPathCommands, splitDoubles, storiesInOrder, suggestChannels, suggestThemeChannels, tapeChannel, titleLikeness,
 } from '../library/importer.js';
+import { detailsSources, textReaderList } from '../library/details-sources.js';
+import { openCgPage } from '../cable-guide/page.js';
 import { modelFromPieces, piecesFromModel } from '../library/splice-plan.js';
 import { openMarksEditor } from './marks-editor.js';
 import { DAYPARTS, breakPatterns, daypartLabel, daypartOf, formatFromPatterns, formatFromRecording } from '../core/formats.js';
@@ -75,7 +80,32 @@ const I = {
   renamed: 0,
   // Recordings found in the folder (C13): ref -> { pieces (each with `use`), airWhole, open }.
   recordings: new Map(),
+  // Multi-part episodes kept together (findCleanup 'parts', by partsKey), and double episodes split:
+  // ref -> { atS, how, episodes }, with whether to split them, and the ones looked at with no clear split.
+  merge: new Set(),
+  doubles: new Map(),
+  doublesOn: true,
+  doublesLooked: new Set(),
+  // What a metadata plugin found (step 5): { found, updates, note }.
+  online: null,
+  // Title cards read (OCR): a line saying what was named.
+  cards: '',
+  // Organise files: rename at APPLY, and what the renames did.
+  organise: false,
+  renameResult: null,
+  // The rename log, for UNDO RENAMES (null until fetched).
+  renameLog: null,
 };
+
+// The IMPORT flow's own full page in the cable-guide layout (openImportPage), when it is open.
+let pageRoot = null;
+
+/**
+ * The key a multi-part finding is remembered by.
+ * @param {object} f A findCleanup 'parts' finding.
+ * @returns {string} Its key.
+ */
+const partsKey = (f) => f.ids.join('|');
 
 /**
  * The box's import settings, with defaults.
@@ -87,7 +117,10 @@ function prefs() {
     suggestChannels: p.suggestChannels !== false,
     showMemory: p.showMemory !== false,
     splitStories: ['ask', 'always', 'never'].includes(p.splitStories) ? p.splitStories : 'ask',
-    storyPairing: p.storyPairing === 'random' ? 'random' : 'released',
+    storyPairing: ['random', 'order'].includes(p.storyPairing) ? p.storyPairing : 'released',
+    onlineDetails: p.onlineDetails === true,
+    renameFiles: p.renameFiles === true,
+    ocr: ['windows', 'plugin'].includes(p.ocr) ? p.ocr : 'off',
     detectRecordings: p.detectRecordings !== false,
     adMemory: p.adMemory !== false,
     stationMemory: p.stationMemory !== false,
@@ -107,6 +140,7 @@ function reset() {
     root: null, items: [], groups: [], groupPick: new Set(), findings: [], skip: new Set(), ads: [], adPick: new Set(),
     channels: [], channelPick: new Set(), names: new Map(), analyse: null, details: { read: 0, found: 0 }, applied: null, error: '',
     recognized: 0, learning: '', stories: new Map(), storiesLooked: false, splitOn: prefs().splitStories !== 'never', groupNames: new Map(), renamed: 0, recordings: new Map(),
+    merge: new Set(), doubles: new Map(), doublesOn: true, doublesLooked: new Set(), online: null, cards: '', organise: false, renameResult: null,
   });
 }
 
@@ -121,6 +155,8 @@ function plan() {
   I.findings.forEach((f) => {
     if (f.type === 'duplicate') f.ids.filter((id) => id !== f.keep).forEach((id) => I.skip.add(id));
     if (LEAVE_OUT_BY_DEFAULT.has(f.type)) f.ids.forEach((id) => I.skip.add(id));
+    // An episode in parts is kept together unless you untick it.
+    if (f.type === 'parts') I.merge.add(partsKey(f));
   });
   const pool = (S.config.interstitials && S.config.interstitials.pool) || [];
   I.ads = adEntriesFromImport(I.items.filter((item) => !I.skip.has(item.id)), pool, randomInterstitialId);
@@ -134,12 +170,24 @@ function plan() {
  */
 function replanChannels() {
   const p = prefs();
-  const splits = I.splitOn && I.stories.size ? new Map([...I.stories].map(([ref, s]) => [ref, s.atS])) : null;
-  I.channels = p.suggestChannels ? suggestChannels(I.items, S.config, { minEpisodes: p.minEpisodes, skip: I.skip, splits }) : [];
-  // Stories paired at random: a new channel of split files plays its stories shuffled, so each half hour
-  // pairs two at random (a new shuffle every day, core/play-order.js).
-  if (p.storyPairing === 'random') I.channels.forEach((c) => { if (c.addTo == null && c.files.some((f) => f.inS != null)) c.playOrder = 'shuffle'; });
-  I.channelPick = new Set(I.channels.map((c) => c.key));
+  const splits = I.splitOn && I.stories.size ? new Map(I.stories) : null;
+  const themesTicked = new Set([...I.channelPick].filter((key) => key.startsWith('theme:')));
+  const series = p.suggestChannels ? suggestChannels(I.items, S.config, { minEpisodes: p.minEpisodes, skip: I.skip, splits }) : [];
+  // Genre, decade and kids' channels: offered, unticked (they share programs with the series channels).
+  const themes = p.suggestChannels ? suggestThemeChannels(I.items, S.config, { skip: I.skip }) : [];
+  // Parts kept together and double episodes split, on every suggestion alike.
+  const merging = I.findings.filter((f) => f.type === 'parts' && I.merge.has(partsKey(f)));
+  const doubles = I.doublesOn ? I.doubles : null;
+  I.channels = [...series, ...themes].map((c) => ({ ...c, files: splitDoubles(mergeParts(c.files, merging), doubles) }));
+  I.channels.forEach((c) => {
+    if (c.addTo != null || !c.files.some((f) => f.inS != null && !f.episodeNumber)) return;
+    // Stories paired at random: a new channel of split files plays its stories shuffled, so each half hour
+    // pairs two at random (a new shuffle every day, core/play-order.js). In order: by the stories' own
+    // numbers, where their cards were read.
+    if (p.storyPairing === 'random') c.playOrder = 'shuffle';
+    else if (p.storyPairing === 'order') c.files = storiesInOrder(c.files);
+  });
+  I.channelPick = new Set(I.channels.filter((c) => c.kind !== 'theme' || themesTicked.has(c.key)).map((c) => c.key));
 }
 
 /**
@@ -353,6 +401,172 @@ async function lookForStories(task = null) {
 }
 
 /**
+ * Finds where each double episode (step 4, "S01E01-E02") splits: a chapter near its middle, else a
+ * strong fade to black there (the host's break detection, cached).
+ * @returns {Promise<void>}
+ */
+async function findDoubleSplits() {
+  const doubles = I.findings.filter((f) => f.type === 'double' && !I.skip.has(f.ids[0]));
+  if (!doubles.length) return;
+  const task = beginTask('FINDING WHERE EACH DOUBLE EPISODE SPLITS…');
+  try {
+    for (const f of doubles) {
+      const item = I.items.find((x) => x.id === f.ids[0]);
+      if (!item || I.doubles.has(item.ref)) continue;
+      task.update(`READING ${basename(item.ref).toUpperCase()}…`);
+      // eslint-disable-next-line no-await-in-loop -- one file at a time
+      const analysis = await call('detectBreakMarks', { ref: item.ref }).catch(() => null);
+      const at = doubleSplitAt(analysis, item.duration);
+      I.doublesLooked.add(item.ref);
+      if (at) I.doubles.set(item.ref, { ...at, episodes: f.episodes });
+    }
+    replanChannels();
+  } finally {
+    task.end();
+  }
+}
+
+/**
+ * Step 5's online lookups, through the metadata plugins that registered (ctx.library): each series' episode
+ * list and genres, and each movie's description. Only what a file is missing is filled, at APPLY.
+ * @returns {Promise<void>}
+ */
+async function lookUpOnline() {
+  const sources = detailsSources();
+  if (!sources.length) { I.online = { found: { series: {}, movies: {} }, updates: [], note: 'No metadata plugin is on (PLUGINS: TVmaze Episodes, TMDB Metadata).' }; return; }
+  const task = beginTask('LOOKING UP DETAILS ONLINE…');
+  const found = { series: {}, movies: {} };
+  const errors = [];
+  try {
+    const names = [...new Set([
+      ...I.groups.filter((g) => I.groupPick.has(g.key) && g.fields.series).map((g) => I.groupNames.get(g.key) || g.fields.series),
+      ...I.items.filter((x) => !I.skip.has(x.id) && x.series && x.series.name).map((x) => x.series.name),
+      ...I.items.filter((x) => !I.skip.has(x.id) && ['episode', 'short'].includes(importKind(x).kind)).map((x) => analyzeItem(x).series).filter(Boolean),
+    ])].slice(0, 40);
+    for (const name of names) {
+      for (const source of sources.filter((x) => typeof x.findSeries === 'function' && typeof x.episodes === 'function')) {
+        task.update(`LOOKING UP ${name.toUpperCase()} ON ${String(source.label).toUpperCase()}…`);
+        try {
+          // eslint-disable-next-line no-await-in-loop -- one lookup at a time, kind to the service
+          const hits = await source.findSeries(name);
+          const hit = (hits || []).find((h) => titleLikeness(name, h.name) >= 0.8);
+          if (!hit) continue;
+          // eslint-disable-next-line no-await-in-loop -- one lookup at a time
+          const episodes = await source.episodes(hit.id);
+          found.series[name] = { source: source.label, id: hit.id, name: hit.name, genres: hit.genres || [], episodes: episodes || [] };
+          break;
+        } catch (e) {
+          errors.push(e.message);
+        }
+      }
+    }
+    const movies = I.items.filter((x) => !I.skip.has(x.id) && importKind(x).kind === 'movie' && !x.description).slice(0, 60);
+    for (const item of movies) {
+      const a = analyzeItem(item);
+      const title = item.title || a.title;
+      if (!title) continue;
+      for (const source of sources.filter((x) => typeof x.findMovie === 'function')) {
+        task.update(`LOOKING UP ${String(title).toUpperCase()} ON ${String(source.label).toUpperCase()}…`);
+        try {
+          // eslint-disable-next-line no-await-in-loop -- one lookup at a time
+          const hits = await source.findMovie(title, a.year || null);
+          const hit = (hits || []).find((h) => titleLikeness(title, h.title) >= 0.8 && (!a.year || !h.year || Math.abs(Number(h.year) - a.year) <= 1));
+          if (hit) { found.movies[item.id] = { source: source.label, ...hit }; break; }
+        } catch (e) {
+          errors.push(e.message);
+        }
+      }
+    }
+    const updates = onlineDetailUpdates(I.items, found);
+    const seriesFound = Object.keys(found.series).length;
+    I.online = {
+      found, updates,
+      note: `${plural(seriesFound, 'series')} and ${plural(Object.keys(found.movies).length, 'movie')} found online; details for ${plural(updates.length, 'file')} that had none.${errors.length ? ` (${errors[0]})` : ''}`,
+    };
+  } finally {
+    task.end();
+  }
+}
+
+/**
+ * The episode list to name stories from: what was looked up online for the show, else the episodes show
+ * memory knows by title.
+ * @param {string} name The show.
+ * @param {?string} profileId Its show memory profile.
+ * @returns {Promise<Array<object>>} `{ season, number, name }`.
+ */
+async function episodeListFor(name, profileId) {
+  const online = I.online && I.online.found.series[name];
+  if (online && online.episodes.length) return online.episodes;
+  if (!profileId) return [];
+  const show = await call('getShow', { id: profileId }).catch(() => null);
+  return show ? (show.episodeList || []).filter((e) => e.title).map((e) => ({ season: e.season, number: e.episode, name: e.title })) : [];
+}
+
+/**
+ * Reads the title cards (C12.1 OCR, `import-ocr`) of the files that hold two stories, and of recognised
+ * files whose episode is still unknown, and names each story from the show's episode list.
+ * @returns {Promise<void>}
+ */
+async function readTitleCards() {
+  const how = prefs().ocr;
+  const reader = how === 'plugin' ? textReaderList()[0] : null;
+  if (how === 'plugin' && !reader) { I.cards = 'No plugin that reads title cards is on (PLUGINS).'; return; }
+  const refs = [...new Set([...I.stories.keys(), ...I.items.filter((x) => x.memory && x.memory.episode == null).map((x) => x.ref)])];
+  if (!refs.length) return;
+  const task = beginTask('READING TITLE CARDS…');
+  let named = 0;
+  let read = 0;
+  try {
+    for (const ref of refs) {
+      const item = I.items.find((x) => x.ref === ref);
+      if (!item) continue;
+      const showName = (item.memory && item.memory.name) || (item.series && item.series.name) || analyzeItem(item).series || null;
+      const story = I.stories.get(ref);
+      task.update(`READING ${basename(ref).toUpperCase()}…`);
+      // eslint-disable-next-line no-await-in-loop -- one file at a time
+      const result = await call('readCards', { ref, profileId: item.memory ? item.memory.profileId : null, storyAtS: story ? story.atS : null, engine: reader ? 'frames' : 'windows' });
+      if (!result.available) { I.cards = 'Windows OCR isn’t available here (it needs Windows 10 or later with an OCR language).'; return; }
+      const titles = [];
+      for (const st of result.stories) {
+        let reads = st.reads || [];
+        if (reader) {
+          // eslint-disable-next-line no-await-in-loop -- one frame at a time
+          reads = await Promise.all((st.frames || []).map((frame) => Promise.resolve(reader.read({ path: frame })).catch(() => [])));
+          call('releaseCardFrames', { dir: st.dir }).catch(() => {});
+        }
+        titles[st.story] = cardTitleText(reads, showName);
+      }
+      read += 1;
+      // eslint-disable-next-line no-await-in-loop -- per show, cached by the plugin
+      const list = await episodeListFor(showName, item.memory ? item.memory.profileId : null);
+      const named0 = titles.map((t) => {
+        if (!t) return null;
+        const m = matchEpisodeTitle(t, list);
+        return m ? { title: m.title, season: m.season, number: m.number } : { title: t };
+      });
+      if (story) {
+        if (named0.some(Boolean)) { I.stories.set(ref, { ...story, stories: [named0[0] || {}, named0[1] || {}] }); named += 1; }
+      } else if (named0[0]) {
+        // A one-story file of a known show: its card names the episode.
+        const n = named0[0];
+        I.items = I.items.map((x) => {
+          if (x.id !== item.id) return x;
+          const own = (x.local && x.local.fields) || {};
+          const fields = { title: n.title, ...(n.number != null ? { season: n.season, episode: n.number } : {}) };
+          return { ...x, local: { ...(x.local || {}), fields: { ...fields, ...own }, sources: { ...Object.fromEntries(Object.keys(fields).map((k) => [k, 'its title card'])), ...((x.local && x.local.sources) || {}) } } };
+        });
+        named += 1;
+      }
+    }
+    I.cards = `Read the title cards of ${plural(read, 'file')}; named the stories of ${plural(named, 'file')}.`;
+    plan();
+  } finally {
+    task.end();
+  }
+}
+
+/**
  * After APPLY: the series that were accepted are learned (or grown) in show memory, in the background.
  * @param {Array<object>} groups The accepted groups.
  * @returns {Promise<void>}
@@ -364,7 +578,11 @@ async function learnAccepted(groups) {
     entries: g.itemIds.filter((id) => !I.skip.has(id) && byId.has(id)).map((id) => {
       const extra = g.perItem[id] || {};
       const item = byId.get(id);
-      return { ref: item.ref, season: extra.season ?? (item.series && item.series.season), episode: extra.episode ?? (item.series && item.series.episode), title: extra.title || item.title || null };
+      const split = I.stories.get(item.ref);
+      return {
+        ref: item.ref, season: extra.season ?? (item.series && item.series.season), episode: extra.episode ?? (item.series && item.series.episode), title: extra.title || item.title || null,
+        ...(split && split.stories ? { stories: split.stories.map((t) => ({ title: (t && t.title) || null })) } : {}),
+      };
     }),
   })).filter((show) => show.entries.length);
   // Series named before this import (their items already had a series) are learned too.
@@ -464,15 +682,45 @@ async function applyImport() {
     });
     const updates = acceptedGroups.flatMap((g) => acceptGroup(g, byId));
     if (updates.length) await call('applyItemUpdates', { updates });
-    // The channels are planned again from the accepted details, so series names and order follow them.
-    if (updates.length) {
+    const ids = new Set(I.items.map((item) => item.id));
+    const refetch = async () => {
       const index = await call('getIndex');
-      const ids = new Set(I.items.map((item) => item.id));
-      I.items = Object.values(index.items || {}).filter((item) => ids.has(item.id));
+      // What show memory and title cards worked out stays on the items (it isn't in the catalogue).
+      const extra = new Map(I.items.map((item) => [item.id, item]));
+      I.items = Object.values(index.items || {}).filter((item) => ids.has(item.id)).map((item) => {
+        const was = extra.get(item.id);
+        return was && was.memory ? { ...item, memory: was.memory, local: { ...(item.local || {}), ...(was.local || {}) } } : item;
+      });
+    };
+    if (updates.length) await refetch();
+    // Online details (step 5), on top of what was accepted: only what is still empty.
+    let online = 0;
+    if (I.online && I.online.found) {
+      const more = onlineDetailUpdates(I.items, I.online.found);
+      if (more.length) { await call('applyItemUpdates', { updates: more }); online = more.length; await refetch(); }
+    }
+    // Organise files: renamed into Show/Season folders, logged for UNDO RENAMES. The ads, recordings and
+    // anything a channel uses stay where they are.
+    if (I.organise && prefs().renameFiles) {
+      const moves = planRenames(I.items, I.root.ref, S.config, { skip: I.skip });
+      if (moves.length) {
+        task.update(`RENAMING ${plural(moves.length, 'FILE').toUpperCase()}…`);
+        const result = await call('renameFiles', { moves, label: `Import ${basename(I.root.ref)}` });
+        I.renameResult = result;
+        I.renameLog = null;
+        const moved = new Map(result.done.map((m) => [m.from, m.to]));
+        const remapKeys = (map) => new Map([...map].map(([ref, v]) => [moved.get(ref) || ref, v]));
+        I.stories = remapKeys(I.stories);
+        I.doubles = remapKeys(I.doubles);
+        if (moved.size) await refetch();
+      }
+    }
+    // The channels are planned again from the accepted details, so series names and order follow them.
+    if (updates.length || online || (I.renameResult && I.renameResult.done.length)) {
       const keep = new Set(I.channelPick);
       const before = I.channels.map((c) => c.key);
       replanChannels();
-      I.channelPick = new Set(I.channels.map((c) => c.key).filter((key) => keep.has(key) || !before.includes(key)));
+      I.channelPick = new Set(I.channels.map((c) => c.key).filter((key) => keep.has(key) || (!before.includes(key) && !key.startsWith('theme:'))));
     }
     const chosen = I.channels.filter((c) => I.channelPick.has(c.key)).map((c) => ({ ...c, name: I.names.get(c.key) || c.name }));
     const used = new Set();
@@ -538,8 +786,9 @@ async function applyImport() {
     }
     const added = commands.filter((c) => c.type === 'channel.insert').map((c) => c.channel.number);
     I.applied = {
-      catalogued: updates.length, channels: added, extended: commands.filter((c) => c.type === 'channel.setFields').map((c) => c.channel),
+      catalogued: updates.length, online, channels: added, extended: commands.filter((c) => c.type === 'channel.setFields').map((c) => c.channel),
       ads: commands.filter((c) => c.type === 'item.insert').length,
+      renamed: I.renameResult ? I.renameResult.done.length : 0, renameFailed: I.renameResult ? I.renameResult.failed : [],
     };
     renderChannelList();
     if (prefs().showMemory) {
@@ -603,7 +852,8 @@ function firstPrograms(number) {
  * Draws the IMPORT page.
  */
 export function renderImporter() {
-  const root = document.getElementById('library-import-root');
+  // The full page when it is open (it sits over the TV, and setup's copy isn't on screen), else setup's.
+  const root = pageRoot && pageRoot.isConnected ? pageRoot : document.getElementById('library-import-root');
   if (!root) return;
   root.replaceChildren();
   if (!window.api || typeof window.api.libraryCall !== 'function') {
@@ -625,6 +875,7 @@ export function renderImporter() {
   if (!I.root || !I.items.length) {
     if (I.root && !I.busy) root.appendChild(EmptyState({ message: 'No video files were found in that folder.' }));
     renderWatch(root);
+    renderRenameLog(root);
     if (prefs().showMemory) {
       if (I.shows == null) call('listShows').then((shows) => { I.shows = shows; renderImporter(); }).catch(() => { I.shows = []; });
       else renderShows(root);
@@ -637,6 +888,9 @@ export function renderImporter() {
     root.appendChild(stepHead(9, 'Done', 'Undo takes the channels and ads back in one step.'));
     const lines = [
       `${plural(I.items.length, 'file')} catalogued; details accepted for ${plural(a.catalogued, 'file')}.`,
+      a.online ? `Details found online for ${plural(a.online, 'file')}.` : '',
+      a.renamed ? `Renamed ${plural(a.renamed, 'file')} into Show/Season folders (UNDO RENAMES puts them back).` : '',
+      a.renameFailed && a.renameFailed.length ? `${plural(a.renameFailed.length, 'file')} couldn’t be renamed: ${a.renameFailed.slice(0, 3).map((f) => `${basename(f.from)} (${f.error})`).join(', ')}.` : '',
       a.channels.length ? `New channels: ${a.channels.map((n) => `CH ${n}`).join(', ')}.` : 'No new channels.',
       a.extended.length ? `New episodes added to ${a.extended.map((n) => `CH ${n}`).join(', ')}.` : '',
       a.ads ? `${plural(a.ads, 'ad')} added to the pool.` : '',
@@ -792,11 +1046,35 @@ export function renderImporter() {
         replanChannels();
         renderImporter();
       }, `leave out ${nameOf(id)}${f.keep === id ? ' (the copy kept)' : ''}`)));
+    } else if (f.type === 'parts') {
+      row.appendChild(h('span', { className: 'library-reason', text: ` ${f.ids.map(nameOf).join(', ')}` }));
+      row.appendChild(tick(I.merge.has(partsKey(f)), (on) => {
+        if (on) I.merge.add(partsKey(f)); else I.merge.delete(partsKey(f));
+        replanChannels();
+      }, 'keep the parts together as one episode'));
+    } else if (f.type === 'double') {
+      const item = I.items.find((x) => x.id === f.ids[0]);
+      const split = item && I.doubles.get(item.ref);
+      row.appendChild(h('span', { className: 'library-reason', text: ` ${f.ids.map(nameOf).join(', ')}` }));
+      if (split) {
+        row.appendChild(h('span', { className: 'library-reason', text: ` · splits at ${formatDuration(split.atS)} (${split.how})` }));
+      } else if (item && I.doublesLooked.has(item.ref)) {
+        row.appendChild(h('span', { className: 'library-reason', text: ' · no clear place to split; it airs as one program' }));
+      }
     } else if (f.ids.length) {
       row.appendChild(h('span', { className: 'library-reason', text: ` ${f.ids.map(nameOf).join(', ')}` }));
     }
     root.appendChild(row);
   });
+  // Double episodes: find where each splits, then air each as its own episode (parts of the file).
+  const doubleFindings = I.findings.filter((f) => f.type === 'double');
+  if (doubleFindings.length) {
+    const unread = doubleFindings.some((f) => { const item = I.items.find((x) => x.id === f.ids[0]); return item && !I.doublesLooked.has(item.ref); });
+    root.appendChild(h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-cleanup' } },
+      unread ? Button({ label: 'FIND WHERE THEY SPLIT', variant: 'quiet', disabled: I.busy, onPress: () => findDoubleSplits().catch((e) => alertDialog(e.message)).finally(() => renderImporter()) }) : null,
+      I.doubles.size ? tick(I.doublesOn, (on) => { I.doublesOn = on; replanChannels(); renderImporter(); },
+        `air ${plural(I.doubles.size, 'double episode')} as two episodes each (nothing re-encoded)`) : null));
+  }
 
   // Two stories in a file (C12.1): split into parts, nothing re-encoded.
   if (prefs().splitStories !== 'never') {
@@ -813,10 +1091,48 @@ export function renderImporter() {
     }
   }
 
+  // Title cards (C12.1 OCR): name each story, or a recognised file's episode, from its card.
+  const cardFiles = I.stories.size + I.items.filter((x) => x.memory && x.memory.episode == null).length;
+  if (prefs().ocr !== 'off' && cardFiles) {
+    root.appendChild(h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-cleanup' } },
+      Button({ label: 'READ TITLE CARDS', variant: 'quiet', disabled: I.busy, onPress: () => readTitleCards().catch((e) => alertDialog(e.message)).finally(() => renderImporter()) }),
+      h('span', { className: 'library-reason', text: I.cards ? ` ${I.cards}` : ` Names stories from their title cards (${prefs().ocr === 'windows' ? 'Windows OCR' : 'a plugin'}).` })));
+  }
+  if (I.stories.size && [...I.stories.values()].some((st) => st.stories)) {
+    I.stories.forEach((st, ref) => {
+      if (!st.stories) return;
+      const names = st.stories.map((t, i) => (t && t.title ? `${t.title}${t.number != null ? ` (${t.season != null ? `${t.season}x` : ''}${t.number})` : ''}` : `story ${i + 1}`)).join(' · ');
+      root.appendChild(h('p', { className: 'library-reason', text: `${basename(ref)}: ${names}` }));
+    });
+  }
+
   // 5. Details
   root.appendChild(stepHead(5, 'Details', I.details.found
     ? `${plural(I.details.found, 'file')} had details of their own (.nfo files or tags); they fill titles, episodes and ratings where a file has none.`
     : 'Titles come from the file names; no .nfo files or tags were found.'));
+  if (prefs().onlineDetails) {
+    const sources = detailsSources();
+    root.appendChild(h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-details' } },
+      sources.length ? Button({
+        label: I.online ? 'LOOK UP AGAIN' : 'LOOK UP MISSING DETAILS ONLINE', variant: 'quiet', disabled: I.busy,
+        onPress: () => lookUpOnline().catch((e) => alertDialog(e.message)).finally(() => renderImporter()),
+      }) : null,
+      h('span', { className: 'library-reason', text: ` ${I.online ? I.online.note : sources.length ? `Through ${sources.map((x) => x.label).join(' and ')}; only what a file is missing.` : 'Turn on TVmaze Episodes or TMDB Metadata (PLUGINS) to look online.'}` })));
+  }
+
+  // Organise files (only when asked): renames listed first, logged so they can be undone.
+  if (prefs().renameFiles) {
+    const moves = planRenames(I.items, I.root.ref, S.config, { skip: I.skip });
+    const rel = (p) => (String(p).toLowerCase().startsWith(String(I.root.ref).toLowerCase()) ? String(p).slice(String(I.root.ref).length).replace(/^[\\/]/, '') : p);
+    root.appendChild(h('div', { className: 'import-step-head' }, h('strong', { text: 'Organise files' }),
+      h('span', { className: 'library-reason', text: moves.length ? ' Renamed into Show/Season folders at APPLY, with what step 3 accepted. Logged: UNDO RENAMES puts them back.' : ' Every episode and movie is already named that way (or a channel uses it).' })));
+    if (moves.length) {
+      root.appendChild(h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-organise' } },
+        tick(I.organise, (on) => { I.organise = on; }, `rename ${plural(moves.length, 'file')}`)));
+      moves.slice(0, 12).forEach((m) => root.appendChild(h('p', { className: 'library-reason import-rename', text: `${rel(m.from)} → ${rel(m.to)}` })));
+      if (moves.length > 12) root.appendChild(h('p', { className: 'library-reason', text: `…and ${moves.length - 12} more.` }));
+    }
+  }
 
   // 6. Analyse
   const toRead = I.items.filter((item) => !I.skip.has(item.id) && item.duration > 0).length;
@@ -841,7 +1157,8 @@ export function renderImporter() {
     name.addEventListener('change', () => I.names.set(c.key, name.value.trim() || c.name));
     root.appendChild(h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-channels' } },
       tick(I.channelPick.has(c.key), (on) => { if (on) I.channelPick.add(c.key); else I.channelPick.delete(c.key); },
-        c.addTo != null ? `Add ${plural(c.files.length, 'new file')} to CH ${c.addTo}` : `New channel · ${plural(c.files.length, 'program')}`),
+        c.addTo != null ? `Add ${plural(c.files.length, 'new file')} to CH ${c.addTo}`
+          : `${c.kind === 'theme' ? `New ${{ kids: 'kids’', genre: 'genre', era: 'decade' }[c.theme.type]} channel, shuffled` : 'New channel'} · ${plural(c.files.length, 'program')}`),
       c.addTo != null ? h('span', { className: 'library-reason', text: ` ${c.name}` }) : name));
   });
 
@@ -881,9 +1198,71 @@ function renderWatch(root) {
   })));
 }
 
+/**
+ * The rename log (Organise files), newest first, with UNDO RENAMES: files go back, and every channel and
+ * ad that points at a moved file follows (one undo step).
+ * @param {HTMLElement} root Where to draw.
+ */
+function renderRenameLog(root) {
+  if (I.renameLog == null) {
+    I.renameLog = [];
+    call('listRenames').then((log) => { I.renameLog = log; if (log.length) renderImporter(); }).catch(() => {});
+    return;
+  }
+  const open = I.renameLog.filter((b) => !b.undone);
+  if (!open.length) return;
+  root.appendChild(h('div', { className: 'import-step-head' }, h('strong', { text: 'Renamed files' }),
+    h('span', { className: 'library-reason', text: ' What Organise files moved. Undo puts each file back where it was.' })));
+  open.slice(0, 5).forEach((b) => root.appendChild(h('div', { className: 'import-row', attrs: { 'data-nav-zone': 'import-renames' } },
+    h('span', { text: `${new Date(b.at).toLocaleString()} · ${b.label || 'Import'} · ${plural(b.count, 'file')}` }),
+    h('span', { className: 'library-reason', text: ` e.g. ${b.examples.map((e) => `${e.from} → ${e.to}`).join('; ')}` }),
+    Button({
+      label: 'UNDO RENAMES', variant: 'quiet', disabled: I.busy,
+      onPress: async () => {
+        const task = beginTask('PUTTING FILES BACK…');
+        try {
+          const result = await call('undoRenames', { batchId: b.id });
+          const moves = new Map(result.done.map((m) => [m.from, m.to]));
+          const commands = remapPathCommands(S.config, moves);
+          if (commands.length) dispatch(commands, { label: 'Undo renames' });
+          if (result.failed.length) alertDialog(`${plural(result.failed.length, 'file')} couldn’t be put back: ${result.failed.slice(0, 3).map((f) => `${basename(f.from)} (${f.error})`).join(', ')}.`);
+        } catch (e) {
+          alertDialog(e.message);
+        } finally {
+          task.end();
+          I.renameLog = null;
+          renderImporter();
+        }
+      },
+    }))));
+}
+
+/**
+ * IMPORT as a full cable-guide page over the TV (C12: "a full page, openCgPage in the cable-guide layout"),
+ * for a remote on the couch: the same flow, the same state, with Back to close it. In the legacy layout
+ * the TV menu opens setup's IMPORT page instead.
+ * @returns {object} The open page.
+ */
+export function openImportPage() {
+  return openCgPage({
+    name: 'import',
+    build(body, page) {
+      const root = h('div', { className: 'library-root cg-import-root', attrs: { 'data-nav-zone': 'import-page' } });
+      body.appendChild(root);
+      pageRoot = root;
+      page.header.setFocus({ where: 'Library', name: 'Import Media', help: 'Point it at a folder: it works out what everything is, suggests channels, and applies it all in one undo step.' });
+      renderImporter();
+    },
+    onClose() {
+      pageRoot = null;
+      renderImporter();
+    },
+  });
+}
+
 // The one JOBS list, under the import (the Splicer page shows the same list).
 if (typeof document !== 'undefined') {
   mountJobsList({ list: document.getElementById('import-jobs'), panel: document.getElementById('import-jobs-panel'), clear: document.getElementById('import-jobs-clear-btn') });
 }
 
-export const __test = { I, plan, reset, importFolder, applyImport };
+export const __test = { I, plan, reset, importFolder, applyImport, replanChannels, lookUpOnline, readTitleCards, findDoubleSplits };

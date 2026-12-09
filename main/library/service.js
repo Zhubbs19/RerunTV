@@ -23,6 +23,7 @@ const showMemory = require('./show-memory');
 const recordings = require('./recordings');
 const { runDetect, runProbe } = require('../media/breakdetect');
 const { cacheTable } = require('../util/db');
+const ocr = require('./ocr');
 
 // One readLocalMetadata call reads at most this many files. The caller sends a
 // folder's worth at a time, which is also what the reader's "a title shared
@@ -504,7 +505,7 @@ function createLibraryService({
           const fp = await prints.codesOf(e.ref);
           if (!fp) continue;
           const hit = matched.results[e.ref];
-          episodes.push({ ref: e.ref, codes: fp.codes, duration: fp.duration, marks: hit ? hit.marks : null, season: e.season, episode: e.episode, title: e.title });
+          episodes.push({ ref: e.ref, codes: fp.codes, duration: fp.duration, marks: hit ? hit.marks : null, season: e.season, episode: e.episode, title: e.title, stories: Array.isArray(e.stories) ? e.stories : null });
         }
         if (!episodes.length) continue;
         const id = showMemory.profileIdOf(name);
@@ -519,6 +520,19 @@ function createLibraryService({
             if (frames && frames.length) profile = { ...profile, picture: { intro: frames } };
           }
         }
+        // Each story's title card, as pictures, so a copy with other sound is still known by its card.
+        const cardsByFile = new Map();
+        for (const ep of episodes) {
+          const windows = showMemory.cardWindows(ep.marks);
+          if (!windows.length) continue;
+          const cards = [];
+          for (const w of windows) {
+            // eslint-disable-next-line no-await-in-loop -- one read at a time
+            cards[w.story] = await hashFrames(ep.ref, w.startS, w.durS, showMemory.CARD_FPS);
+          }
+          cardsByFile.set(path.basename(ep.ref), cards);
+        }
+        profile = showMemory.withCards(profile, cardsByFile);
         store.upsertShow(profile);
         learned.push(showMemory.summarize(profile));
       }
@@ -546,6 +560,21 @@ function createLibraryService({
           // Two a second, so each of the signature's frames has one close to it in time.
           const frames = await hashFrames(ref, 0, 600, 2);
           if (frames && frames.length) hit = showMemory.recognize(profiles, { ref, codes: fp ? fp.codes : null, duration: fp ? fp.duration : 0, frames }) || hit;
+        }
+        // The show is known but not the episode (a copy with other sound, a new rip): a known story's title
+        // card in the picture names it.
+        if (hit && hit.how !== 'episode') {
+          const profile = profiles.find((p) => p.id === hit.profileId);
+          if (profile && (profile.episodes || []).some((ep) => ep.cards && ep.cards.length)) {
+            for (const w of showMemory.cardSearchWindows(profile, hit.storyAtS)) {
+              // eslint-disable-next-line no-await-in-loop -- one read at a time
+              const frames = await hashFrames(ref, w.startS, w.durS, showMemory.CARD_FPS);
+              const card = showMemory.matchCard(profile, frames, w.story);
+              if (!card) continue;
+              if (w.story === 0) hit = { ...hit, how: 'card', confidence: Math.max(hit.confidence, 0.9), season: card.season, episode: card.episode, title: card.title };
+              else hit = { ...hit, story2: { season: card.season, episode: card.episode, title: card.title } };
+            }
+          }
         }
         results[ref] = hit;
         // eslint-disable-next-line no-await-in-loop -- let other calls through between files
@@ -877,6 +906,122 @@ function createLibraryService({
       return showMemory.summarize(profile);
     },
 
+    // ---------- Organise files (docs/design/20 C12, `import-rename-files`) ----------
+
+    // Renames files into Show/Season folders, as the importer listed them (library/importer.js
+    // planRenames): each one only when the item still points at it and nothing is at the new name. A
+    // file's sidecars (.nfo, subtitles) with the same name go with it. The catalogue follows, and the batch
+    // is logged so UNDO RENAMES can put everything back. Host-only: it moves files on this computer.
+    renameFiles({ moves, label = null }) {
+      if (!Array.isArray(moves) || !moves.length) throw new Error('A list of renames is required.');
+      const done = [];
+      const failed = [];
+      for (const move of moves.slice(0, 5000)) {
+        const item = move && store.getItem(move.id);
+        const from = move && move.from;
+        const to = move && move.to;
+        const why = !item ? 'not in the catalogue'
+          : item.ref !== from ? 'the catalogue has it elsewhere'
+            : !isLocalVideo(from) || !isLocalVideo(to) ? 'not a local video'
+              : path.extname(from).toLowerCase() !== path.extname(to).toLowerCase() ? 'its type would change'
+                : fs.existsSync(to) ? 'a file already has that name' : null;
+        if (why) { failed.push({ from, to, error: why }); continue; }
+        try {
+          fs.mkdirSync(path.dirname(to), { recursive: true });
+          fs.renameSync(from, to);
+        } catch (e) {
+          failed.push({ from, to, error: e.code === 'EXDEV' ? 'it would move to another drive' : e.message });
+          continue;
+        }
+        const sidecars = organiseSidecars(from, to);
+        store.updateItem(item.id, { ref: to });
+        done.push({ id: item.id, from, to, sidecars });
+      }
+      let batch = null;
+      if (done.length) {
+        batch = store.upsertRenameBatch({ id: `renames-${now()}`, at: now(), label: label ? String(label).slice(0, 120) : null, moves: done, undone: false });
+        store.save();
+      }
+      return { done, failed, batchId: batch ? batch.id : null };
+    },
+
+    // Puts a batch of renames back, last first; the catalogue follows. Host-only.
+    undoRenames({ batchId }) {
+      const batch = (store.load().renames || {})[batchId];
+      if (!batch) throw new Error('That batch of renames isn’t in the log.');
+      if (batch.undone) return { done: [], failed: [] };
+      const done = [];
+      const failed = [];
+      batch.moves.slice().reverse().forEach((m) => {
+        if (!fs.existsSync(m.to) || fs.existsSync(m.from)) { failed.push({ from: m.to, to: m.from, error: fs.existsSync(m.from) ? 'a file is back at the old name' : 'the file isn’t where it was moved' }); return; }
+        try {
+          fs.mkdirSync(path.dirname(m.from), { recursive: true });
+          fs.renameSync(m.to, m.from);
+          (m.sidecars || []).forEach((sc) => { try { if (fs.existsSync(sc.to) && !fs.existsSync(sc.from)) fs.renameSync(sc.to, sc.from); } catch (e) { /* the video is what matters */ } });
+        } catch (e) {
+          failed.push({ from: m.to, to: m.from, error: e.message });
+          return;
+        }
+        const item = store.getItem(m.id);
+        if (item && item.ref === m.to) store.updateItem(m.id, { ref: m.from });
+        done.push({ id: m.id, from: m.to, to: m.from });
+      });
+      store.upsertRenameBatch({ ...batch, undone: !failed.length, undoneAt: now() });
+      store.save();
+      return { done, failed };
+    },
+
+    // The rename log, newest first (no paths beyond the counts and a few examples).
+    listRenames() {
+      return Object.values(store.load().renames || {}).sort((a, b) => b.at - a.at).slice(0, 50).map((b) => ({
+        id: b.id, at: b.at, label: b.label || null, count: (b.moves || []).length, undone: !!b.undone,
+        examples: (b.moves || []).slice(0, 3).map((m) => ({ from: path.basename(m.from), to: path.basename(m.to) })),
+      }));
+    },
+
+    // ---------- Reading title cards (C12.1 OCR, `import-ocr`) ----------
+
+    // Whether Windows' own OCR can be used on this computer.
+    ocrStatus() {
+      return { windows: ocr.windowsOcrAvailable(), ffmpeg: !!getFfmpegPath() };
+    },
+
+    // The text on a file's title cards: where a known show's cards sit (or the first story's usual place
+    // when the show isn't known), read with Windows' OCR. With `engine: 'frames'` the frames are returned
+    // instead (as PNG paths, for a plugin to read; release them with releaseCardFrames). Host-only.
+    async readCards({ ref, profileId = null, storyAtS = null, engine = 'windows' }) {
+      if (!isLocalVideo(ref)) throw new Error('A local video file is required.');
+      const ffmpegPath = getFfmpegPath();
+      if (!ffmpegPath) return { available: false, stories: [] };
+      if (engine === 'windows' && !ocr.windowsOcrAvailable()) return { available: false, stories: [] };
+      const profile = profileId ? (store.load().shows || {})[profileId] : null;
+      let windows = profile ? showMemory.cardSearchWindows(profile, storyAtS) : [];
+      if (!windows.some((w) => w.story === 0)) windows = [{ story: 0, startS: 20, durS: 60 }, ...windows];
+      if (storyAtS > 0 && !windows.some((w) => w.story === 1)) windows.push({ story: 1, startS: storyAtS, durS: 25 });
+      const stories = [];
+      for (const w of windows) {
+        // eslint-disable-next-line no-await-in-loop -- one read at a time
+        const grabbed = await ocr.grabFrames(ffmpegPath, ref, w.startS, w.durS, 5);
+        if (engine === 'frames') { stories.push({ story: w.story, frames: grabbed.frames, dir: grabbed.dir }); continue; }
+        const reads = [];
+        for (const frame of grabbed.frames) {
+          // eslint-disable-next-line no-await-in-loop -- one OCR run at a time
+          const lines = await ocr.windowsOcr(frame);
+          if (lines === null) { ocr.removeFrames(grabbed.dir); return { available: false, stories: [] }; }
+          reads.push(lines);
+        }
+        ocr.removeFrames(grabbed.dir);
+        stories.push({ story: w.story, reads });
+      }
+      return { available: true, stories };
+    },
+
+    // Removes frames readCards handed out for a plugin to read.
+    releaseCardFrames({ dir }) {
+      ocr.removeFrames(dir);
+      return { released: true };
+    },
+
     // Applies a root move the renderer planned and previewed (root-move.js).
     moveRoot({ index }) {
       if (!index || !Array.isArray(index.roots)) throw new Error('A planned index is required.');
@@ -889,6 +1034,23 @@ function createLibraryService({
       return store.stats();
     },
   };
+
+  // A video's sidecars (same name, another extension: .nfo, .srt, -thumb.jpg) moved beside its new name.
+  function organiseSidecars(from, to) {
+    const moved = [];
+    const dir = path.dirname(from);
+    const stem = path.basename(from, path.extname(from));
+    const newStem = path.basename(to, path.extname(to));
+    let names;
+    try { names = fs.readdirSync(dir); } catch (e) { names = []; }
+    names.filter((n) => n !== path.basename(from) && n.startsWith(stem) && /^(\.[a-z]{2,3})?(\.(nfo|srt|ass|ssa|vtt|sub|idx|jpg|png))$|^-thumb\.(jpg|png)$/i.test(n.slice(stem.length)))
+      .forEach((n) => {
+        const src = path.join(dir, n);
+        const dest = path.join(path.dirname(to), newStem + n.slice(stem.length));
+        try { if (!fs.existsSync(dest)) { fs.renameSync(src, dest); moved.push({ from: src, to: dest }); } } catch (e) { /* the video is what matters */ }
+      });
+    return moved;
+  }
 
   // The single entry point both transports use. `remote` is set by the LAN
   // route itself, never by the caller.

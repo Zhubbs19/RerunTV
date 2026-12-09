@@ -821,7 +821,7 @@
         <div class="settings-grid">
         <div class="panel span-full">
           <div class="panel-toggle">IMPORT MEDIA</div>
-          <span class="panel-status">Point it at a folder: it works out what everything is, finds what needs tidying, fills the ad pool and suggests channels. Nothing on disk is moved or renamed, and nothing airs until you apply it, in one undo step.</span>
+          <span class="panel-status">Point it at a folder: it works out what everything is, finds what needs tidying, fills the ad pool and suggests channels. Nothing on disk is moved or renamed unless you ask, and nothing airs until you apply it, in one undo step.</span>
           <div id="library-import-root" class="library-root"></div>
         </div>
         <div class="panel span-full" id="import-jobs-panel" hidden>
@@ -862,8 +862,23 @@
             </div>
             <div class="setting-row" data-setting="import-story-pairing" data-synonyms="import two stories pairs pairing shuffle segments">
               <label class="setting-row-label" for="import-story-pairing">Pair stories in a half hour</label>
-              <div class="setting-row-control"><select id="import-story-pairing"><option value="released">As released</option><option value="random">At random</option></select></div>
-              <p class="setting-row-help">As released keeps the two stories that came in one file together; at random pairs any two stories of the show in each half hour, newly each day.</p>
+              <div class="setting-row-control"><select id="import-story-pairing"><option value="released">As released</option><option value="order">In order</option><option value="random">At random</option></select></div>
+              <p class="setting-row-help">As released keeps the two stories that came in one file together; in order pairs them by their own numbers (1 and 2, 3 and 4) where their title cards were read; at random pairs any two stories of the show in each half hour, newly each day.</p>
+            </div>
+            <div class="setting-row" data-setting="import-ocr" data-synonyms="import ocr read title card text story names episode titles">
+              <label class="setting-row-label" for="import-ocr">Read title cards to name stories</label>
+              <div class="setting-row-control"><select id="import-ocr"><option value="off">Off</option><option value="windows">Windows OCR</option><option value="plugin">A plugin</option></select></div>
+              <p class="setting-row-help">Reads the words on each story’s title card and matches them to the show’s episode list. Windows OCR is built into Windows; a plugin can offer another reader. Off, cards are still known by their picture once a story has been confirmed.</p>
+            </div>
+            <div class="setting-row" data-setting="import-online-details" data-synonyms="import online lookup tvmaze tmdb episode titles descriptions genres internet">
+              <label class="setting-row-label" for="import-online-details">Look up missing details online</label>
+              <div class="setting-row-control"><input type="checkbox" id="import-online-details"></div>
+              <p class="setting-row-help">Episode titles, descriptions and genres a file doesn’t have come from a metadata plugin (TVmaze Episodes, TMDB Metadata). Only through a plugin you’ve approved; nothing you set is replaced.</p>
+            </div>
+            <div class="setting-row" data-setting="import-rename-files" data-synonyms="import rename organise organize files folders season move">
+              <label class="setting-row-label" for="import-rename-files">Offer to rename files into Show/Season folders</label>
+              <div class="setting-row-control"><input type="checkbox" id="import-rename-files"></div>
+              <p class="setting-row-help">Lists each rename first (Show/Season 01/Show - S01E01 - Title), moves only what you tick, and keeps a log so UNDO RENAMES puts every file back. Files a channel already uses are left where they are.</p>
             </div>
             <div class="setting-row" data-setting="import-detect-recordings" data-synonyms="import recording tape vhs as aired commercials split splicer">
               <label class="setting-row-label" for="import-detect-recordings">Spot recordings with ads in them</label>

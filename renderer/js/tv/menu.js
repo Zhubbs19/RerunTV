@@ -270,6 +270,20 @@ function onDemandItems() {
 }
 
 /**
+ * Opens IMPORT: the full page in the cable-guide layout, setup's LIBRARY › IMPORT page otherwise. Loaded
+ * on demand, so the TV menu doesn't pull the setup screen's modules in.
+ */
+function openImport() {
+  if (cableGuide()) {
+    import('../setup/importer.js').then((m) => m.openImportPage()).catch(() => showSetupScreen());
+    return;
+  }
+  showSetupScreen();
+  document.querySelector('.setup-tab-btn[data-tab="library"]')?.click();
+  document.querySelector('.setup-subtab-btn[data-subtab="libraryimport"]')?.click();
+}
+
+/**
  * Builds the TV-mode root menu: guide actions, the guide, cable-guide pages, the time machine and the sections.
  * @returns {Array<object>} The menu items.
  */
@@ -333,6 +347,10 @@ function tvRootItems() {
     // screen is still one choice away for a keyboard and mouse.
     section('SETUP', 'TV MENU · SETUP', () => [
       ...tvSetupItems(section),
+      // Bringing in media (docs/design/20 C12): a full page over the TV in the cable-guide layout, setup's
+      // LIBRARY › IMPORT otherwise. Host only: it reads folders on this computer.
+      ...(window.api && typeof window.api.libraryCall === 'function'
+        ? [{ label: 'IMPORT MEDIA', help: 'Point it at a folder: it works out what everything is and suggests channels.', run: () => openImport() }] : []),
       { label: 'OPEN FULL SETUP', run: () => showSetupScreen() },
       // Setup on the desk monitor (docs/design/16): opens it there whatever
       // "Open setup there from" says; the TV keeps playing.

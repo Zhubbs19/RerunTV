@@ -324,22 +324,410 @@ export function adEntriesFromImport(items, existingPool, newId) {
 
 /**
  * A playlist with each two-story file as two parts (C12.1): the file with an in and an out point each,
- * nothing re-encoded, in order, so the two stories that came in one half hour stay together.
+ * nothing re-encoded, in order, so the two stories that came in one half hour stay together. A story
+ * whose title or number is known (its card read, or matched to the series' episode list) carries it.
  * @param {Array<object>} files Playlist entries.
- * @param {?Map<string, number>} splits Where each file's second story starts, by path.
+ * @param {?Map<string, (number|object)>} splits Where each file's second story starts, by path: a
+ *   number, or `{ atS, stories?: [{ title?, season?, number? }, { ... }] }`.
  * @returns {Array<object>} The playlist.
  */
 export function splitStories(files, splits) {
   if (!splits || !splits.size) return files;
   return files.flatMap((file) => {
-    const at = splits.get(file.path);
+    const split = splits.get(file.path);
+    const at = typeof split === 'number' ? split : split && split.atS;
     if (!(at > 60) || !(file.duration - at > 60)) return [file];
+    const stories = (split && typeof split === 'object' && Array.isArray(split.stories)) ? split.stories : [];
     const name = file.title || null;
+    const part = (i, entry) => {
+      const story = stories[i] || {};
+      const out = { ...entry };
+      if (story.title) out.title = story.title;
+      else if (name) out.title = `${name} (${i + 1} of 2)`;
+      if (story.number != null) out.story = { season: story.season ?? null, number: story.number };
+      return out;
+    };
+    return [part(0, segmentEntry(file, 0, at)), part(1, segmentEntry(file, at, file.duration))];
+  });
+}
+
+/**
+ * Stories "paired in order" (`import-story-pairing` 'order'): split parts sorted by their own story
+ * numbers, so stories released out of order (story 1 with story 5 in one half hour) air as 1+2, 3+4.
+ * Parts with no number keep their place after the numbered ones; files that aren't stories stay where
+ * they are relative to each other.
+ * @param {Array<object>} files Playlist entries (splitStories' parts carry `story`).
+ * @returns {Array<object>} The playlist.
+ */
+export function storiesInOrder(files) {
+  const numbered = files.filter((f) => f.story && f.story.number != null);
+  if (numbered.length < 2) return files;
+  const key = (f) => [(f.story.season ?? 0), f.story.number];
+  const sorted = numbered.slice().sort((a, b) => key(a)[0] - key(b)[0] || key(a)[1] - key(b)[1]);
+  let k = 0;
+  return files.map((f) => (f.story && f.story.number != null ? sorted[k++] : f));
+}
+
+/**
+ * The best place to split a file holding two episodes (C12 step 4, "S01E01-E02"): a chapter boundary
+ * nearest its middle, else the strongest break mark between 35% and 65% of it, else nothing (a guess at
+ * the middle would cut a scene).
+ * @param {?object} analysis The host's detectBreakMarks result (`marks`, `chapters`, `duration`).
+ * @param {number} duration The file's length, seconds.
+ * @returns {?{atS: number, how: string}} Where the second episode starts, and how it was found.
+ */
+export function doubleSplitAt(analysis, duration) {
+  const d = Number(duration) || (analysis && analysis.duration) || 0;
+  if (!analysis || !(d > 0)) return null;
+  const mid = d / 2;
+  const inMiddle = (s) => s >= d * 0.35 && s <= d * 0.65;
+  const chapter = (analysis.chapters || []).map((c) => c.start).filter((s) => s > 0 && inMiddle(s))
+    .sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))[0];
+  if (chapter != null) return { atS: Math.round(chapter * 10) / 10, how: 'a chapter' };
+  const mark = (analysis.marks || []).filter((m) => inMiddle(m.at))
+    .sort((a, b) => b.strength - a.strength || Math.abs(a.at - mid) - Math.abs(b.at - mid))[0];
+  return mark && mark.strength >= 0.6 ? { atS: mark.at, how: 'a fade to black' } : null;
+}
+
+/**
+ * A playlist with each double episode split into its two episodes (parts of the file, nothing
+ * re-encoded), each numbered as its own episode.
+ * @param {Array<object>} files Playlist entries.
+ * @param {?Map<string, {atS: number, episodes: Array<number>}>} doubles Where each double file splits, by path.
+ * @returns {Array<object>} The playlist.
+ */
+export function splitDoubles(files, doubles) {
+  if (!doubles || !doubles.size) return files;
+  return files.flatMap((file) => {
+    const d = doubles.get(file.path);
+    if (!d || file.inS != null || !(d.atS > 60) || !(file.duration - d.atS > 60)) return [file];
+    const [a, b] = d.episodes || [];
+    const name = file.title ? String(file.title).replace(/\s*\(?\b(?:e\d+\s*-\s*e?\d+)\)?/i, '').trim() : null;
     return [
-      { ...segmentEntry(file, 0, at), ...(name ? { title: `${name} (1 of 2)` } : {}) },
-      { ...segmentEntry(file, at, file.duration), ...(name ? { title: `${name} (2 of 2)` } : {}) },
+      { ...segmentEntry(file, 0, d.atS), ...(name ? { title: `${name}${a != null ? ` (episode ${a})` : ' (1 of 2)'}` } : {}), ...(a != null ? { episodeNumber: a } : {}) },
+      { ...segmentEntry(file, d.atS, file.duration), ...(name ? { title: `${name}${b != null ? ` (episode ${b})` : ' (2 of 2)'}` } : {}), ...(b != null ? { episodeNumber: b } : {}) },
     ];
   });
+}
+
+/**
+ * A playlist with each multi-part episode kept together (C12 step 4, "merge"): its parts in part order,
+ * back to back, sharing a `partOf` key, so a shuffled channel moves them as one program
+ * (core/play-order.js) and the guide titles them "(part 1 of 2)".
+ * @param {Array<object>} files Playlist entries (each with `item`).
+ * @param {Array<object>} findings findCleanup's 'parts' findings to merge (`ids` in part order).
+ * @returns {Array<object>} The playlist.
+ */
+export function mergeParts(files, findings) {
+  const groups = (findings || []).filter((f) => f.type === 'parts' && f.ids.length >= 2);
+  if (!groups.length) return files;
+  const groupOf = new Map();
+  groups.forEach((g) => g.ids.forEach((id, i) => groupOf.set(id, { g, i })));
+  const placed = new Set();
+  const byItem = new Map(files.map((f) => [f.item, f]));
+  const out = [];
+  files.forEach((file) => {
+    const hit = groupOf.get(file.item);
+    if (!hit) { out.push(file); return; }
+    if (placed.has(hit.g)) return;
+    placed.add(hit.g);
+    const key = `parts:${hit.g.ids[0]}`;
+    const parts = hit.g.ids.map((id) => byItem.get(id)).filter(Boolean);
+    parts.forEach((p, i) => {
+      // Its own title, else its file name, without the part.
+      const own = p.title || fileName(p.path).replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[._]+/g, ' ');
+      const base = String(own).replace(/\s*[-–(]?\s*\b(?:part|pt)\.?\s*\d+\b\)?|\s*\(\d of \d\)/i, '').replace(/\s*[-–]\s*$/, '').trim() || null;
+      out.push({ ...p, partOf: key, ...(base ? { title: `${base} (part ${i + 1} of ${parts.length})` } : {}) });
+    });
+  });
+  return out;
+}
+
+// Ratings a kids' channel takes (US TV and film).
+const KIDS_RATINGS = new Set(['TV-Y', 'TV-Y7', 'TV-Y7-FV', 'TV-G', 'G']);
+// Genres that make a program a kids' program on their own.
+const KIDS_GENRES = new Set(['kids', 'cartoon', 'family']);
+// Genres too broad (or already their own channel kind) to make a channel of.
+const NO_GENRE_CHANNEL = new Set(['music', 'holiday']);
+
+/**
+ * What a program is about, for the theme channels (C12 step 8): its genres (the box's own words), its
+ * decade and whether it is for kids.
+ * @param {object} item A library item.
+ * @returns {{genres: Array<string>, era: ?string, kids: boolean}} Its theme.
+ */
+export function themeOf(item) {
+  const a = analyzeItem(item);
+  const genres = [...new Set([...((item.facets && item.facets.genre) || []), ...(a.genre || [])].map((g) => String(g).toLowerCase()))];
+  // A decade from a year in the file's or its folder's name, not from any digits in the path (a long
+  // number in a folder name can hold "1936").
+  const era = (item.facets && item.facets.era) || (a.year ? `${Math.floor(a.year / 10) * 10}s` : null);
+  const rating = String(item.rating || a.rating || '').toUpperCase().replace(/\s+/g, '');
+  return { genres, era, kids: KIDS_RATINGS.has(rating) || genres.some((g) => KIDS_GENRES.has(g)) };
+}
+
+/**
+ * Genre, decade and kids' channels from what was imported (C12 step 8): a mix of several series and
+ * movies that share a genre, a decade or a kids' rating. Until the grid of phase 5 exists each is a
+ * shuffled loop. A theme with too few programs, from too few shows, or a channel of that name already
+ * in the box, isn't offered.
+ * @param {Array<object>} items The imported library items.
+ * @param {object} config The box config (existing channel names).
+ * @param {object} [opts] Options.
+ * @param {Set<string>} [opts.skip] Item ids left out in clean-up.
+ * @param {number} [opts.minPrograms=20] Programs a theme channel needs.
+ * @param {number} [opts.minShows=2] Different series or movies it needs.
+ * @returns {Array<object>} `{ key, name, kind: 'theme', theme: { type, value }, files, playOrder }`.
+ */
+export function suggestThemeChannels(items, config, { skip = new Set(), minPrograms = 20, minShows = 2 } = {}) {
+  const usable = items.filter((item) => !skip.has(item.id) && item.duration > 0 && ['episode', 'movie', 'short'].includes(importKind(item).kind));
+  const sourceOf = (item) => (item.series && item.series.name) || analyzeItem(item).series || `movie:${item.id}`;
+  const themes = new Map();
+  const add = (type, value, name, item) => {
+    const key = `theme:${type}:${value}`;
+    if (!themes.has(key)) themes.set(key, { key, type, value, name, list: [] });
+    themes.get(key).list.push(item);
+  };
+  usable.forEach((item) => {
+    const t = themeOf(item);
+    if (t.kids) add('kids', 'kids', 'Kids', item);
+    t.genres.filter((g) => !NO_GENRE_CHANNEL.has(g) && !KIDS_GENRES.has(g)).forEach((g) => add('genre', g, g.split(/[-\s]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' '), item));
+    if (t.era) add('era', t.era, `The ${t.era}`, item);
+  });
+  const taken = new Set(((config && config.channels) || []).map((ch) => String(ch.name || '').trim().toLowerCase()));
+  const order = { kids: 0, genre: 1, era: 2 };
+  return [...themes.values()]
+    .filter((t) => t.list.length >= minPrograms && new Set(t.list.map(sourceOf)).size >= minShows && !taken.has(t.name.toLowerCase()))
+    .sort((a, b) => order[a.type] - order[b.type] || b.list.length - a.list.length || collator.compare(a.name, b.name))
+    .map((t) => ({
+      key: t.key, name: t.name, kind: 'theme', theme: { type: t.type, value: t.value }, playOrder: 'shuffle',
+      files: materializeItems(t.list, { order: 'series' }).files,
+    }));
+}
+
+// ---------- Organise files (C12 "Rules": rename into Show/Season folders, only when asked) ----------
+
+/**
+ * A name a file can have on every system: no reserved characters, no trailing dots or spaces.
+ * @param {string} text The name.
+ * @returns {string} The safe name.
+ */
+function safeName(text) {
+  return String(text || '').replace(/[/\\:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 150);
+}
+
+/**
+ * Where each episode and movie would go when its files are organised: `Show/Season 01/Show - S01E01 -
+ * Title.ext` under the folder the show's files share, and `Movie (1994).ext` beside where it is. Files
+ * already named that way, files any channel or the ad pool uses, and moves onto a name another file
+ * has, aren't offered.
+ * @param {Array<object>} items The imported items (details accepted).
+ * @param {string} root The imported folder.
+ * @param {object} config The box config (files in use).
+ * @param {object} [opts] Options.
+ * @param {Set<string>} [opts.skip] Item ids left out in clean-up.
+ * @returns {Array<{id: string, from: string, to: string}>} The renames, in order.
+ */
+export function planRenames(items, root, config, { skip = new Set() } = {}) {
+  const sep = String(root).includes('\\') ? '\\' : '/';
+  const base = String(root).replace(/[\\/]+$/, '');
+  const used = new Set();
+  ((config && config.channels) || []).forEach((ch) => (ch.files || []).forEach((f) => used.add(String(f.path).toLowerCase())));
+  (((config && config.interstitials) || {}).pool || []).forEach((e) => { if (e && e.file && e.file.path) used.add(String(e.file.path).toLowerCase()); });
+  const taken = new Set(items.map((i) => String(i.ref).toLowerCase()));
+  const out = [];
+  items.forEach((item) => {
+    if (skip.has(item.id) || used.has(String(item.ref).toLowerCase()) || /^mediasource:/.test(item.ref)) return;
+    const kind = importKind(item).kind;
+    const a = analyzeItem(item);
+    const ext = (/\.[a-z0-9]{2,5}$/i.exec(item.ref) || [''])[0];
+    const series = (item.series && item.series.name) || a.series;
+    const season = item.series && item.series.season != null ? item.series.season : a.season;
+    const episode = item.series && item.series.episode != null ? item.series.episode : a.episode;
+    let to = null;
+    if ((kind === 'episode' || kind === 'short') && series && season != null && episode != null && season < 1900) {
+      const show = safeName(series);
+      // Two episodes in one file keep both numbers (S01E05-E06).
+      const dbl = DOUBLE_EPISODE.exec(fileName(item.ref));
+      const last = dbl && Number(dbl[3]) > Number(dbl[2]) && Number(dbl[2]) === Number(episode) ? Number(dbl[3]) : null;
+      const code = `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}${last != null ? `-E${String(last).padStart(2, '0')}` : ''}`;
+      // A title that is only an episode code or number left over from the name ("E06") isn't one.
+      const junk = (t) => /^(?:s\d+)?[ ._-]*(?:e|ep|episode|part|pt)?[ ._-]*\d+$/i.test(String(t).trim()) || EPISODE_CODE.test(String(t));
+      const title = item.title && String(item.title).toLowerCase() !== String(series).toLowerCase() && !junk(item.title) ? safeName(item.title) : '';
+      to = [base, show, `Season ${String(season).padStart(2, '0')}`, `${show} - ${code}${title ? ` - ${title}` : ''}${ext}`].join(sep);
+    } else if (kind === 'movie') {
+      const title = safeName(item.title || a.title);
+      const year = item.year || a.year;
+      if (!title) return;
+      to = `${String(item.ref).replace(/[\\/][^\\/]*$/, '')}${sep}${title}${year ? ` (${year})` : ''}${ext}`;
+    }
+    if (!to || to.toLowerCase() === String(item.ref).toLowerCase() || taken.has(to.toLowerCase())) return;
+    taken.add(to.toLowerCase());
+    out.push({ id: item.id, from: item.ref, to });
+  });
+  return out;
+}
+
+/**
+ * Config paths after files moved (renames applied or undone): every channel file and pool entry on a
+ * moved path points at its new one. Pure; returns the changes rather than making them.
+ * @param {object} config The box config.
+ * @param {Map<string, string>} moves Old path -> new path.
+ * @returns {Array<object>} Commands for `dispatch` (channel.setFields, item.set on the pool).
+ */
+export function remapPathCommands(config, moves) {
+  if (!moves || !moves.size) return [];
+  const lower = new Map([...moves].map(([a, b]) => [String(a).toLowerCase(), b]));
+  const to = (p) => lower.get(String(p || '').toLowerCase());
+  const out = [];
+  ((config && config.channels) || []).forEach((ch) => {
+    if (!(ch.files || []).some((f) => to(f.path))) return;
+    out.push({ type: 'channel.setFields', channel: ch.number, fields: { files: ch.files.map((f) => (to(f.path) ? { ...f, path: to(f.path) } : f)) } });
+  });
+  (((config && config.interstitials) || {}).pool || []).forEach((e) => {
+    if (e && e.file && to(e.file.path)) out.push({ type: 'item.set', collection: 'pool', id: e.id, fields: { file: { ...e.file, path: to(e.file.path) } } });
+  });
+  return out;
+}
+
+// ---------- Online details (C12 step 5, `import-online-details`) ----------
+
+/**
+ * A name made comparable: lower case, no punctuation or leading "the".
+ * @param {string} text A title.
+ * @returns {string} The plain form.
+ */
+export function plainTitle(text) {
+  return String(text || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/^the /, '').trim();
+}
+
+/**
+ * How alike two titles are, 0..1 (shared words over all words, with a bonus for one containing the other).
+ * @param {string} a A title.
+ * @param {string} b Another.
+ * @returns {number} The likeness.
+ */
+export function titleLikeness(a, b) {
+  const x = plainTitle(a);
+  const y = plainTitle(b);
+  if (!x || !y) return 0;
+  if (x === y) return 1;
+  const wx = new Set(x.split(' '));
+  const wy = new Set(y.split(' '));
+  const shared = [...wx].filter((w) => wy.has(w)).length;
+  const score = (2 * shared) / (wx.size + wy.size);
+  return Math.min(1, (x.includes(y) || y.includes(x) ? 0.2 : 0) + score);
+}
+
+/**
+ * An episode list's entry for read card text (OCR) or a story title: the most alike title, 0.6 or more.
+ * "Title A / Title B" entries (two stories listed together) count either half.
+ * @param {string} text What was read.
+ * @param {Array<object>} episodes `{ season, number, name }`.
+ * @returns {?{season: number, number: number, title: string, likeness: number}} The match, or null.
+ */
+export function matchEpisodeTitle(text, episodes) {
+  let best = null;
+  (episodes || []).forEach((ep) => {
+    if (!ep || !ep.name) return;
+    const halves = String(ep.name).split(/\s+\/\s+|\s*;\s*/);
+    halves.forEach((half) => {
+      const likeness = titleLikeness(text, half);
+      if (likeness >= 0.6 && (!best || likeness > best.likeness)) best = { season: ep.season, number: ep.number, title: half.trim(), likeness: Math.round(likeness * 100) / 100 };
+    });
+  });
+  return best;
+}
+
+// Lines on a title card that aren't its title.
+const CARD_NOISE = /\b(written|directed|story|storyboard|produced|animation|animated|music|by|presents|copyright|all rights|starring|in|color|technicolor|episode|part)\b|©|\(c\)/i;
+
+/**
+ * A story's title from what OCR read on its title card's frames (C12.1): of each frame's lines, the ones
+ * that aren't the show's name or a credit, joined; the frame with the most such text wins.
+ * @param {Array<Array<string>>} reads The lines read in each frame.
+ * @param {?string} showName The show, whose name on the card isn't the title.
+ * @returns {?string} The title, or null when nothing read looks like one.
+ */
+export function cardTitleText(reads, showName = null) {
+  const show = plainTitle(showName);
+  let best = null;
+  (reads || []).forEach((lines) => {
+    const kept = (lines || []).map((l) => String(l).replace(/\s+/g, ' ').trim()).filter((l) => {
+      const letters = l.replace(/[^a-z]/gi, '');
+      if (letters.length < 3 || letters.length < l.replace(/\s/g, '').length * 0.6) return false;
+      const plain = plainTitle(l);
+      if (show && (plain === show || show.includes(plain))) return false;
+      return !(CARD_NOISE.test(l) && l.split(' ').length <= 6 && /\bby\b|©|\(c\)|copyright|presents|directed|written|produced|animation/i.test(l));
+    });
+    const text = kept.slice(0, 2).join(' ').trim();
+    if (text && (!best || text.length > best.length)) best = text;
+  });
+  return best ? best.slice(0, 120) : null;
+}
+
+/**
+ * Catalogue updates from what a details source (TVmaze, TMDB) knows (C12 step 5): episode titles and
+ * descriptions by season and number, a series' genres and a movie's year, genres and description. Only
+ * empty fields are filled (C11's priority: yours > NFO > tags > online), each with its source.
+ * @param {Array<object>} items The imported items.
+ * @param {object} found What was looked up: `series` (name -> `{ source, genres?, episodes: [{ season,
+ *   number, name, summary }] }`) and `movies` (item id -> `{ source, title?, year?, genres?, overview? }`).
+ * @returns {Array<object>} `{ id, fields }` rows for the host's applyItemUpdates (`fields.provenance`
+ *   names `online:<source>` for each field filled).
+ */
+export function onlineDetailUpdates(items, found) {
+  const out = [];
+  const empty = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
+  const plain = (html) => String(html || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  items.forEach((item) => {
+    const a = analyzeItem(item);
+    const fields = {};
+    const provenance = {};
+    const series = (item.series && item.series.name) || a.series;
+    const s = series && found.series && found.series[series];
+    if (s) {
+      const season = item.series && item.series.season != null ? item.series.season : a.season;
+      const episode = item.series && item.series.episode != null ? item.series.episode : a.episode;
+      const ep = (s.episodes || []).find((e) => e.season === season && e.number === episode);
+      if (ep) {
+        if (ep.name && (empty(item.title) || plainTitle(item.title) === plainTitle(series))) { fields.title = ep.name; provenance.title = `online:${s.source}`; }
+        if (ep.summary && empty(item.description)) { fields.description = plain(ep.summary).slice(0, 2000); provenance.description = `online:${s.source}`; }
+      }
+      const genres = (s.genres || []).map(boxGenreOf).filter(Boolean);
+      if (genres.length && empty(item.facets && item.facets.genre)) { fields.facets = { ...(item.facets || {}), genre: [...new Set(genres)] }; provenance.genre = `online:${s.source}`; }
+    }
+    const m = found.movies && found.movies[item.id];
+    if (m) {
+      if (m.overview && empty(item.description)) { fields.description = plain(m.overview).slice(0, 2000); provenance.description = `online:${m.source}`; }
+      const genres = (m.genres || []).map(boxGenreOf).filter(Boolean);
+      if (genres.length && empty(item.facets && item.facets.genre)) { fields.facets = { ...(item.facets || {}), genre: [...new Set(genres)] }; provenance.genre = `online:${m.source}`; }
+      if (m.year && empty(item.facets && item.facets.era)) {
+        fields.facets = { ...(fields.facets || item.facets || {}), era: `${Math.floor(Number(m.year) / 10) * 10}s` };
+        provenance.era = `online:${m.source}`;
+      }
+    }
+    if (Object.keys(fields).length) out.push({ id: item.id, fields: { ...fields, provenance: { ...(item.provenance || {}), ...provenance } } });
+  });
+  return out;
+}
+
+// Genre words a details source uses, as the box's own (core/util.js GENRE_KEYWORDS's words).
+const ONLINE_GENRES = {
+  comedy: 'comedy', sitcom: 'sitcom', drama: 'drama', horror: 'horror', thriller: 'thriller', suspense: 'thriller', action: 'action',
+  'action & adventure': 'action', adventure: 'adventure', documentary: 'documentary', children: 'kids', kids: 'kids', family: 'family',
+  animation: 'cartoon', anime: 'anime', 'science-fiction': 'sci-fi', 'science fiction': 'sci-fi', 'sci-fi & fantasy': 'sci-fi', fantasy: 'fantasy',
+  romance: 'romance', crime: 'crime', mystery: 'mystery', western: 'western', music: 'music', musical: 'musical', sports: 'sports',
+  news: 'news', talk: 'talk', 'talk show': 'talk', 'game show': 'game-show', reality: 'reality', soap: 'soap', variety: 'variety',
+};
+
+/**
+ * A details source's genre as the box's own genre word.
+ * @param {string} genre "Science-Fiction", "Children", "Animation"…
+ * @returns {?string} The box's word, or null when it has none.
+ */
+export function boxGenreOf(genre) {
+  return ONLINE_GENRES[String(genre || '').trim().toLowerCase()] || null;
 }
 
 /**

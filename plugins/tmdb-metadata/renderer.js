@@ -265,3 +265,19 @@ window.RCBPlugins.registerTitleRowAction('tmdb-metadata', {
     container.appendChild(results);
   },
 });
+
+// The importer's online lookups (LIBRARY › IMPORT): a movie by its title and year. Needs the API key;
+// without one it finds nothing. ctx.library arrived in ctx v13; an older app simply doesn't ask.
+const tmdbLibrary = window.RCBPlugins.ctx.library;
+if (tmdbLibrary && typeof tmdbLibrary.registerDetailsSource === 'function') {
+  tmdbLibrary.registerDetailsSource({
+    id: PLUGIN_ID,
+    label: 'TMDB',
+    async findMovie(title, year) {
+      const apiKey = tmdbS.config.tmdb && tmdbS.config.tmdb.apiKey;
+      if (!apiKey) return [];
+      const { results } = await tmdbSearch({ apiKey, query: year ? `${title} ${year}` : title, prefer: 'movie' });
+      return (results || []).filter((r) => r.mediaType === 'movie').map((r) => ({ id: r.id, title: r.title, year: r.year || null, overview: r.overview || '' }));
+    },
+  });
+}

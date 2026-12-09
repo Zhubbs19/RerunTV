@@ -1505,6 +1505,35 @@ screens read `file.series`, `file.tmdb` (`posterUrl`, `cast`, `episode.airDate`)
 `renderer/js/library/program-details.js`. `plugins/tvmaze-metadata/` is a small complete
 example.
 
+### Answering the importer: `ctx.library` (ctx v13)
+
+LIBRARY › IMPORT asks plugins, never the internet itself, for what a file is missing and for the words on a
+title card. Register from your `renderer.js`:
+
+```js
+const { library } = window.RCBPlugins.ctx;
+if (library) {
+  library.registerDetailsSource({
+    id: 'my-metadata', label: 'My Source',
+    // Any of the three; leave out what your source can't answer.
+    async findSeries(name) { return [{ id: 1, name: 'Harbor Days', year: '1994', genres: ['Comedy'] }]; },
+    async episodes(seriesId) { return [{ season: 1, number: 2, name: 'The Dock', summary: 'Plain text.' }]; },
+    async findMovie(title, year) { return [{ id: 7, title: 'Lost River', year: '1994', overview: '…', genres: ['Drama'] }]; },
+  });
+  library.registerTextReader({
+    id: 'my-ocr', label: 'My OCR',
+    // A PNG frame on this computer; call your own main.js through ctx.ipc to read it.
+    async read({ path }) { return ['The Lost Lighthouse']; },
+  });
+}
+```
+
+Both return an unregister function. Results come best first; the importer keeps a series or movie only
+when its title is close to the file's (and, for a movie, within a year), fills only empty fields and
+marks each as `online:<label>`. Genres are mapped to the box's own words ("Science-Fiction" becomes
+`sci-fi`). TVmaze Episodes and TMDB Metadata are the built-in examples. Check `ctx.library` exists before
+using it, or declare `"minCtxVersion": 13`.
+
 ### Calling your own `main.js`: `ctx.ipc` (ctx v10)
 
 Your renderer and settings code reach your own `main.js` through the generic

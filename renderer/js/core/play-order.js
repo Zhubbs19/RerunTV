@@ -53,7 +53,8 @@ function shuffled(list, seed) {
 function byFolder(files) {
   const groups = new Map();
   files.forEach((f) => {
-    const key = folderOf(f);
+    // A unit of parts (orderFiles) is filed under its first part's folder.
+    const key = folderOf(Array.isArray(f) ? f[0] : f);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(f);
   });
@@ -69,8 +70,30 @@ function byFolder(files) {
  */
 export function orderFiles(files, order, seed) {
   if (!files || files.length < 2 || order === 'asListed' || !PLAY_ORDERS.includes(order)) return files;
-  if (order === 'shuffle') return shuffled(files, `shuffle:${seed}`);
-  const groups = byFolder(files);
+  // An episode in parts (files sharing `partOf`, next to each other) moves as one program. With no parts
+  // every unit is one file, and each order below is exactly what it was.
+  if (files.some((f) => f && f.partOf)) {
+    const units = [];
+    files.forEach((f) => {
+      const last = units[units.length - 1];
+      if (f && f.partOf && last && last[0].partOf === f.partOf) last.push(f); else units.push([f]);
+    });
+    if (units.length < files.length) return orderUnits(units, order, seed).flat();
+  }
+  return orderUnits(files, order, seed);
+}
+
+/**
+ * Units (files, or an episode's parts as one array) in a play order.
+ * @param {Array} units The units, in listed order.
+ * @param {string} order One of PLAY_ORDERS.
+ * @param {string} seed Seeds the shuffles.
+ * @returns {Array} The units in that order.
+ */
+function orderUnits(units, order, seed) {
+  if (units.length < 2) return units;
+  if (order === 'shuffle') return shuffled(units, `shuffle:${seed}`);
+  const groups = byFolder(units);
   if (order === 'seasons') return groups.flatMap((g, i) => shuffled(g, `season:${seed}:${i}`));
   // Rotation: one episode of each show in turn; a show that runs out drops out.
   const out = [];
