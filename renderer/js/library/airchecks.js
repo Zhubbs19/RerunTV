@@ -23,6 +23,8 @@ import { S, viewNow, commitInPlace, setViewedTime } from '../core/state.js';
 import { updateTimeShiftBadge } from '../playback/timemachine.js';
 import { formatClock, getDisplayTitle } from '../core/util.js';
 import { currentProfile, personalCommand } from '../personal/state.js';
+import { explainAt } from '../core/schedule-query.js';
+import { sourceOf, spotReason } from '../core/program-log.js';
 
 // Enough to be useful as a shortlist without turning the TV menu into a
 // scrolling list; older ones drop off the end as new ones are added.
@@ -80,6 +82,40 @@ export function airCheckLabel(mark) {
 }
 
 /**
+ * What decided the moment, as the PROGRAM LOG says it: the grid slot (or block, or exception) and its
+ * format, and in a break the spot and why it is there. Best-effort: a mark is still made without it.
+ * @param {object} ch The channel.
+ * @param {number} atMs The moment.
+ * @returns {{source?: string, spot?: string}} The words, when there are any.
+ */
+export function airCheckWhy(ch, atMs) {
+  try {
+    const info = explainAt(ch, atMs);
+    const src = sourceOf(info.source && info.source.block);
+    const out = {};
+    if (src.kind !== 'loop') out.source = `${src.kind}${src.name ? ` “${src.name}”` : ''}${src.format ? `, format ${src.format}` : ''}`;
+    const brk = info.break;
+    if (brk && brk.entry) {
+      const name = brk.entry.name || brk.entry.title || (brk.entry.file ? getDisplayTitle(brk.entry.file) : brk.type);
+      const why = spotReason(brk, ch, info.source && info.source.block && !info.source.block.grid ? info.source.block : null);
+      out.spot = `${name}${why ? ` (${why})` : ''}`;
+    }
+    return out;
+  } catch (e) {
+    return {};
+  }
+}
+
+/**
+ * The longer description of a mark for the setup list: where it came from and the spot on.
+ * @param {object} mark An air-check mark.
+ * @returns {string} The words, or ''.
+ */
+export function airCheckDetail(mark) {
+  return [mark.source, mark.spot ? `in a break: ${mark.spot}` : ''].filter(Boolean).join(' · ');
+}
+
+/**
  * Marks the current moment on the tuned channel and flashes a confirmation.
  * Uses the viewing clock, and keeps at most `AIR_CHECK_MAX` marks.
  * @returns {?object} The new mark, or `null` when nothing is tuned.
@@ -97,6 +133,8 @@ export function saveAirCheck() {
     channelNumber: ch.number,
     channelName: ch.name || '',
     title: pos && pos.file ? getDisplayTitle(pos.file) : '',
+    // Where it came from and, in a break, why that spot was on: the PROGRAM LOG's words (docs/design/20 D).
+    ...airCheckWhy(ch, viewNow()),
     // The viewing clock, not the wall clock: marking something while
     // time-shifted has to come back to that same point in the schedule, not
     // to whenever the key happened to be pressed.

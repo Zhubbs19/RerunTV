@@ -28,6 +28,7 @@ import { MONTHS, BADGE_COLORS, S, WEEKDAYS, commitInPlace, commitItemEdit, dispa
 import { alertDialog, confirmDialog } from './dialogs.js';
 import { buildOnAirPanel } from './onair.js';
 import { buildGridPanel } from './grid.js';
+import { buildProgramLogPanel } from './program-log.js';
 import { hasGrid } from '../core/grid.js';
 import { basenameNoExt, formatHourLabel, getDisplayTitle } from '../core/util.js';
 
@@ -1445,16 +1446,23 @@ export function buildUnifiedSchedulePanel(ch, panelEl) {
   gridBtn.className = 'btn edit-tab-btn';
   gridBtn.textContent = 'GRID';
   gridBtn.setAttribute('role', 'tab');
+  // LOG (docs/design/20 Part D, phase 9): the program log, read-only.
+  const logBtn = document.createElement('button');
+  logBtn.className = 'btn edit-tab-btn';
+  logBtn.textContent = 'LOG';
+  logBtn.setAttribute('role', 'tab');
   if (hasGrid(ch)) viewToggle.appendChild(gridBtn);
   viewToggle.appendChild(onAirBtn);
   if (!hasGrid(ch)) viewToggle.appendChild(gridBtn);
   viewToggle.appendChild(blocksBtn);
   viewToggle.appendChild(calendarBtn);
+  viewToggle.appendChild(logBtn);
 
   const body = document.createElement('div');
   body.id = `channel-${ch.number}-schedule-panel`;
   body.setAttribute('role', 'tabpanel');
-  [gridBtn, onAirBtn, blocksBtn, calendarBtn].forEach((button) => button.setAttribute('aria-controls', body.id));
+  [gridBtn, onAirBtn, blocksBtn, calendarBtn, logBtn].forEach((button) => button.setAttribute('aria-controls', body.id));
+  logBtn.id = `channel-${ch.number}-schedule-tab-log`;
   gridBtn.id = `channel-${ch.number}-schedule-tab-grid`;
   onAirBtn.id = `channel-${ch.number}-schedule-tab-onair`;
   blocksBtn.id = `channel-${ch.number}-schedule-tab-blocks`;
@@ -1486,6 +1494,8 @@ export function buildUnifiedSchedulePanel(ch, panelEl) {
     calendarBtn.classList.toggle('active', activeView === 'calendar');
     blocksBtn.setAttribute('aria-selected', String(activeView === 'blocks'));
     calendarBtn.setAttribute('aria-selected', String(activeView === 'calendar'));
+    logBtn.classList.toggle('active', activeView === 'log');
+    logBtn.setAttribute('aria-selected', String(activeView === 'log'));
     body.setAttribute('aria-labelledby', `channel-${ch.number}-schedule-tab-${activeView}`);
     body.innerHTML = '';
     if (activeView === 'grid') {
@@ -1494,6 +1504,8 @@ export function buildUnifiedSchedulePanel(ch, panelEl) {
       buildOnAirPanel(ch, body, { onEditBlock: jumpToBlock, colorFor: calendarSourceColor, blockLabel: blockPickerLabel });
     } else if (activeView === 'blocks') {
       buildSchedulePanel(ch, body);
+    } else if (activeView === 'log') {
+      buildProgramLogPanel(ch, body);
     } else {
       buildCalendarPanel([ch], body, { onEditBlock: jumpToBlock });
     }
@@ -1503,6 +1515,7 @@ export function buildUnifiedSchedulePanel(ch, panelEl) {
   onAirBtn.addEventListener('click', () => { activeView = 'onair'; renderView(); });
   blocksBtn.addEventListener('click', () => { activeView = 'blocks'; renderView(); });
   calendarBtn.addEventListener('click', () => { activeView = 'calendar'; renderView(); });
+  logBtn.addEventListener('click', () => { activeView = 'log'; renderView(); });
 
   renderView();
 }

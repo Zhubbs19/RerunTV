@@ -11,7 +11,7 @@ import { initBackups, renderBackupsList as renderBackupsListFeature } from './ba
 import { renderCommercialsPanel, renderStandbyPanel } from './interstitials.js';
 import { renderChannelList } from './channels.js';
 import { reminderAutoTuneEl, reminderNotifyEl, remindersListEl, remindersClearAllBtn, airChecksListEl, airChecksClearAllBtn, keepDisplayAwakeEl, playbackResyncEnabledEl, viewingHistoryEnabledEl, historyListEl, historyTotalTimeEl, historyRowCountEl, historyTopChannelEl, historyTopTitleEl, historyRefreshBtn, historyClearBtn } from '../core/dom.js';
-import { airCheckLabel, airChecks, clearAirChecks, removeAirCheck } from '../library/airchecks.js';
+import { airCheckDetail, airCheckLabel, airChecks, clearAirChecks, removeAirCheck } from '../library/airchecks.js';
 import { clearViewingHistory, formatWatchTime, listViewingHistory, summarizeHistory } from '../playback/history.js';
 import { currentProfile, personalCommand } from '../personal/state.js';
 import { renderSettingsPanels } from './settings.js';
@@ -181,7 +181,8 @@ export function renderAirChecksPanel() {
     label.className = 'block-count';
     const channel = getChannel(mark.channelNumber);
     const name = (channel && channel.name) || mark.channelName || 'UNNAMED';
-    label.textContent = `${airCheckLabel(mark)} · ${name} · ${new Date(mark.at).toLocaleDateString()}`;
+    const detail = airCheckDetail(mark);
+    label.textContent = `${airCheckLabel(mark)} · ${name} · ${new Date(mark.at).toLocaleDateString()}${detail ? ` · ${detail}` : ''}`;
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'btn';

@@ -1509,6 +1509,16 @@ remote reachable by zone.
 | **Presets** | LIBRARY › PRESETS | New presets that build a whole grid: "1985 network affiliate", "1995 kids' Saturday morning", "1998 cable classics network", "2005 movie channel". |
 | **TV menu** | Channel menu | GRID (read-only board), SKIP TO DAYPART, and the slot's NOW / NEXT with rotation info. Editing stays on setup with mouse or remote (doc 15). |
 
+**PROGRAM LOG and Air Check: built (2026-12-09, phase 9).** `core/program-log.js` (pure) lists a span from
+the same resolvers playback uses: each program with where it came from (`sourceOf`: grid slot and format,
+exception, block, the loop), its parts between breaks, each break and its spots in order with why each is
+there (`spotReason`: handpicked and from which layer, its advertiser, category, flight, dayparts and position,
+swapped by traffic, unsold time, generated, or an unfilled placeholder). SCHEDULE › LOG (`setup/program-log.js`)
+shows it an hour, three hours or the broadcast day at a time, with ‹ › and NOW, and COPY AS TEXT puts the
+printed form (`logText`) on the clipboard. An air check now records `source` and, in a break, `spot` with its
+reason (`airCheckWhy`); the setup list shows them. Not yet: a file export (it would need a save path through
+main/ui/pickers.js) and printing.
+
 A "Convert to grid" tool on a loop channel proposes a grid: it groups the channel's files by series
 (library identity), suggests slots by episode length and count, and shows the proposed week as a diff
 before applying, in one undoable step.
@@ -1587,7 +1597,7 @@ feature, because every format relies on it.
 | 6 | **Exceptions**: specials, preemption with slip, marathons, overruns; holiday takeovers on top (doc 19 §3). **Built 2026-12-09** except holiday takeovers (C9's note) | 5 | Real special nights |
 | 7 | **Promos from the grid**: Tonight at, Next on snipes, credits with promo, cross-channel. **Built 2026-12-09** (C7's note) | 5 | The station promotes itself |
 | 8 | **Listing**: guide reads the grid, preempted marks, daypart jumps. **Built 2026-12-09** (C10's note) | 5, 6 | A real-looking guide |
-| 9 | **PROGRAM LOG** and Air Check reasons | 4, 5 | See why everything aired |
+| 9 | **PROGRAM LOG** and Air Check reasons. **Built 2026-12-09** (Part D's note) | 4, 5 | See why everything aired |
 | 10 | **Presets and Convert to grid**; era format sets (doc 19 §2) | 5, 2 | One-click real stations |
 | 11 | Doc 19's remaining features (affiliates, bundles, sign-off, TV overrides) on the new model | 5 | |
 
