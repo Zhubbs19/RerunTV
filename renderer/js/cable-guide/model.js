@@ -23,8 +23,9 @@ export function isCableGuidePack(pack) {
 // The cable-guide screens are laid out on a grid `units` wide: 60 in TV mode
 // (1 unit = 16px at 960 wide), denser on a desktop window (cable-guide.css's
 // --grid-units). The live-video box hangs from the top-right corner of the
-// header: 20.5 × 11.5 units, 1.75 units in from the right. Classic insets it
-// from the top and frames it, so it is a little shorter.
+// header: 20.5 × 11.5 units, the header's whole height, 1.75 units in from the
+// right. Classic's sits flush in the corner, as on the 2008 boxes, so the
+// header's band stops at its left edge instead of stepping round it.
 export const GRID_UNITS = 60;
 
 /**
@@ -40,10 +41,10 @@ export function pictureBoxRect(width, height, guideLayout = 'hd', units = GRID_U
   const unit = width / (units > 0 ? units : GRID_UNITS);
   const classic = guideLayout === 'classic';
   const w = 20.5 * unit;
-  const h = (classic ? 9.8 : 11.5) * unit;
+  const h = 11.5 * unit;
   return {
-    left: Math.round(width - (1.75 + 20.5) * unit),
-    top: Math.round((classic ? 0.9 : 0) * unit),
+    left: Math.round(width - ((classic ? 0 : 1.75) + 20.5) * unit),
+    top: 0,
     width: Math.round(w),
     height: Math.round(Math.min(h, height)),
   };

@@ -26,7 +26,7 @@ test('every pack draws as a cable-guide skin; one made before the skins is mappe
 test('the picture box sits in the header corner on the 60-unit grid', async () => {
   const { pictureBoxRect } = await load();
   assert.deepEqual(pictureBoxRect(960, 540, 'hd'), { left: 604, top: 0, width: 328, height: 184 });
-  assert.deepEqual(pictureBoxRect(960, 540, 'classic'), { left: 604, top: 14, width: 328, height: 157 });
+  assert.deepEqual(pictureBoxRect(960, 540, 'classic'), { left: 632, top: 0, width: 328, height: 184 }, 'Classic sits flush in the corner');
   assert.deepEqual(pictureBoxRect(1920, 1080, 'hd'), { left: 1208, top: 0, width: 656, height: 368 });
   assert.deepEqual(pictureBoxRect(1680, 945, 'hd', 84), { left: 1235, top: 0, width: 410, height: 230 }, 'a desktop window runs a denser grid');
   assert.equal(pictureBoxRect(0, 540), null);
