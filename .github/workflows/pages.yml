@@ -1,14 +1,18 @@
 name: Pages
 
 # Publishes the GitHub Pages site: the Vite + React app in site/ plus the TypeDoc code reference
-# under api/ (site/vite.config.mjs). Runs when master moves, when a release is published (the
-# Download button points at the newest installer), and by hand. Pages must be set to deploy
-# from GitHub Actions (Settings > Pages > Source).
+# under api/ (site/vite.config.mjs). Runs when master moves, when an installer build finishes, and
+# by hand. The Download buttons are links to the newest release's files, fixed when the site is
+# built, and publishing a beta deletes the one before it, so the site must be rebuilt after every
+# release. The `release` event can't do that: GitHub sends no events for a release that a workflow
+# creates with its own token, which is how build-installer.yml publishes. Pages must be set to
+# deploy from GitHub Actions (Settings > Pages > Source).
 on:
   push:
     branches: [master]
-  release:
-    types: [published]
+  workflow_run:
+    workflows: [Build installer]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -23,7 +27,8 @@ jobs:
   build:
     name: Build the site
     # Pages on a private copy would need a paid plan and publish publicly anyway. Skip it there.
-    if: ${{ !github.event.repository.private }}
+    # After an installer build, only a successful one published a new release.
+    if: ${{ !github.event.repository.private && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
