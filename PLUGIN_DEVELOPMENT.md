@@ -979,18 +979,22 @@ or a theme changes.
 Bundles a CRT theme's look with the behavioral bits a handful of themes also
 carry beyond CSS — CRT bias defaults, a channel-change static style,
 channel/power SFX, ambient audio texture, and an optional border/bezel image
-for non-16:9 content. Every first-party theme plugin
-(`plugins/theme-*/`) uses this — see any of them for a full worked example,
-or `plugins/theme-wood-console-70s/renderer.js` for one that uses every
-optional field.
+for non-16:9 content. The three first-party theme plugins
+(`plugins/theme-cable-guide-classic-05/`, `-hd-15/` and
+`plugins/theme-cloud-guide-16/`) use this; see any of them for a worked
+example. The older era packs were retired (docs/design/22 §5): a stored id
+of theirs now loads as one of those three, and an installed copy of one is
+skipped at start-up.
 
 ```js
-window.RCBPlugins.registerThemePack('wood-console-70s', {
-  label: 'WOOD-GRAIN CONSOLE (1978 FOREST & BRASS)', // required
-  group: 'ERA (BY DECADE)',   // optional — <optgroup> in the theme <select>;
-                               // reuse 'ERA (BY DECADE)' / 'REAL CABLE-BOX UI' /
-                               // 'BROADCAST/STUDIO' / 'STYLIZED' where it fits
-  preview: {                  // optional — stable browser-card swatch;
+window.RCBPlugins.registerThemePack('my-console-78', {
+  label: 'MY CONSOLE (1978)', // required
+  group: 'CABLE GUIDE',       // optional — <optgroup> in the theme <select>
+  description: 'A late-70s console set: forest green and brass.', // optional —
+                               // the line under the theme page's card
+  ui: 'cable-guide',          // optional — turn on the cable-guide layout
+  guideLayout: 'classic',     // optional, with ui — 'classic', 'hd' or 'cloud'
+  preview: {                  // optional — stable theme-card swatch;
     background: '#050f0a',   // CSS colors, shown without applying the theme
     accent: '#b5893a',
     secondary: '#e8dcae',
@@ -1038,7 +1042,7 @@ window.RCBPlugins.registerEra({
   label: '1988 — My Plugin\'s Take', // required
   range: [1988, 1988], // required, [startYear, endYear] — shown next to the label
   presentation: { // required — only the keys you list are touched
-    theme: 'wood-console-70s', // must be a registered theme pack id
+    theme: 'my-console-78', // must be a registered theme pack id
     crtEnabled: true, crtScanlines: 75, crtCurvature: 50, crtGrain: 65,
     resolution: 'sd240', aspect: '4:3', uiExtent: 'confined', clock24: false,
   },
@@ -1103,10 +1107,10 @@ unknown slot, a breaks pool naming an unknown slot) surface immediately at
 registration, the same as a malformed `.rerun-template.json` import would.
 
 `id` here is the *theme* id (`S.config.theme`'s value, e.g.
-`"wood-console-70s"`) — mirroring how the pack's own CSS keys off
+`"cable-guide-hd-15"`) — mirroring how the pack's own CSS keys off
 `html[data-theme="<id>"]` — not necessarily your plugin's manifest `id`
-(a plugin folder named `theme-wood-console-70s` registering theme id
-`wood-console-70s` is the normal convention). Every field but `label` is
+(a plugin folder named `theme-cable-guide-hd-15` registering theme id
+`cable-guide-hd-15` is the normal convention). Every field but `label` is
 optional; a color-only theme (most of them) registers just `{ label }`
 (plus maybe `borderImage`), and every core lookup falls back to today's
 generic defaults when a field is absent — same as if no pack were

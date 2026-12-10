@@ -1,5 +1,5 @@
 // Theme picker pieces: theme group ordering, the inline theme font settings,
-// guide genre colours and the theme browser overlay. Split out of settings.js.
+// guide genre colours and the theme cards. Split out of settings.js.
 import { applyTheme, profileThemeOverride } from '../display/themes.js';
 import { onPersonalStateChange, personalCommand } from '../personal/state.js';
 import { S, dispatch } from '../core/state.js';
@@ -9,7 +9,7 @@ import { themeCheckBadge, themeCheckResult } from '../display/theme-check.js';
 import { Badge } from '../ui/button.js';
 import { DEFAULT_GUIDE_GENRES, defaultGuideGenreColor, guideGenreThemeConfig, normalizeGuideGenre } from '../guide/genres.js';
 import { renderThemeFontSettings } from './plugin-settings.js';
-import { themeSelect, themeBrowserToggle, themeBrowserCurrentLabel, themeBrowserEl, themeBrowserSearch, themeBrowserClose, themeBrowserGroups, themeBrowserEmpty } from '../core/dom.js';
+import { themeSelect } from '../core/dom.js';
 
 // Theme options now come from installed "pack" plugins (registerThemePack,
 // plugins.js) instead of a hardcoded HTML <option> list — rebuilt each time
@@ -124,92 +124,76 @@ export function renderGuideGenreSettings() {
 }
 
 /**
- * Hides the theme browser overlay.
- * @param {object} [opts] Options.
- * @param {boolean} [opts.restoreFocus=false] Move focus back to the toggle button.
- */
-function closeThemeBrowser({ restoreFocus = false } = {}) {
-  if (!themeBrowserEl) return;
-  themeBrowserEl.classList.add('hidden');
-  document.body.classList.remove('theme-browser-open');
-  themeBrowserToggle.setAttribute('aria-expanded', 'false');
-  if (restoreFocus) themeBrowserToggle.focus();
-}
-
-/**
- * Renders the theme browser grid from the installed packs, filtered by its search box and grouped in `THEME_GROUP_ORDER`, with a contrast badge on themes that fail the check.
+ * Draws the theme row's cards, one per skin a picker may offer (docs/design/22 §5): a preview in
+ * the pack's colours, its name, its one-line description and its screen shape, with a contrast
+ * badge on a pack that fails the check. Picking a card sets the theme select, whose change
+ * handler saves and paints it.
  */
 export function renderThemeBrowser() {
-  if (!themeBrowserGroups) return;
+  const cards = document.getElementById('theme-cards');
+  if (!cards) return;
   const entries = selectableThemeEntries();
-  const query = themeBrowserSearch ? themeBrowserSearch.value.trim().toLowerCase() : '';
   const currentId = themeSelect.value || S.config.theme || DEFAULT_THEME_ID;
-  const current = entries.find((entry) => entry.id === currentId);
-  themeBrowserCurrentLabel.textContent = current ? current.label : `${currentId} (PLUGIN NOT INSTALLED)`;
-  themeBrowserGroups.innerHTML = '';
-
-  const byGroup = new Map();
+  cards.innerHTML = '';
   entries.forEach((entry) => {
-    if (query && !`${entry.label} ${entry.group}`.toLowerCase().includes(query)) return;
-    if (!byGroup.has(entry.group)) byGroup.set(entry.group, []);
-    byGroup.get(entry.group).push(entry);
-  });
-  const groups = Array.from(byGroup.keys()).sort((a, b) => {
-    const ai = THEME_GROUP_ORDER.indexOf(a);
-    const bi = THEME_GROUP_ORDER.indexOf(b);
-    if (ai === -1 && bi === -1) return a.localeCompare(b);
-    if (ai === -1) return 1;
-    if (bi === -1) return -1;
-    return ai - bi;
-  });
-  groups.forEach((groupName) => {
-    const section = document.createElement('section');
-    section.className = 'theme-browser-group';
-    const heading = document.createElement('div');
-    heading.className = 'theme-browser-group-title';
-    heading.textContent = groupName;
-    section.appendChild(heading);
-    const grid = document.createElement('div');
-    grid.className = 'theme-browser-grid';
-    byGroup.get(groupName).sort((a, b) => a.label.localeCompare(b.label)).forEach((entry) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = `theme-browser-option${entry.id === currentId ? ' active' : ''}`;
-      button.dataset.themeId = entry.id;
-      button.setAttribute('aria-pressed', String(entry.id === currentId));
-      const swatch = document.createElement('span');
-      swatch.className = 'theme-browser-swatch';
-      swatch.dataset.previewTheme = entry.id;
-      const preview = entry.preview || {};
-      swatch.style.setProperty('--theme-preview-bg', preview.background || '#101522');
-      swatch.style.setProperty('--theme-preview-accent', preview.accent || '#d7dbe7');
-      swatch.style.setProperty('--theme-preview-secondary', preview.secondary || '#68728a');
-      const label = document.createElement('span');
-      label.textContent = entry.label;
-      button.append(swatch, label);
-      // docs/design/04 §4.4: a theme that fails the contrast check still loads,
-      // and says so here. The tooltip lists the failing pairs.
-      const check = themeCheckResult(entry.id);
-      const badge = themeCheckBadge(check);
-      if (badge) {
-        button.appendChild(Badge({
-          text: badge === 'low' ? 'Low contrast' : 'Low contrast (exempt)',
-          tone: 'warning',
-          className: 'theme-browser-contrast',
-          title: check.failures.map((f) => `${f.pair}: ${f.ratio}:1, needs ${f.min}:1${f.exempt ? ` (exempt: ${f.exempt})` : ''}`).join('\n'),
-        }));
-      }
-      button.addEventListener('click', () => {
-        themeSelect.value = entry.id;
-        themeSelect.dispatchEvent(new Event('change', { bubbles: true }));
-        closeThemeBrowser({ restoreFocus: true });
-      });
-      grid.appendChild(button);
+    const active = entry.id === currentId;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `theme-card${active ? ' active' : ''}`;
+    card.dataset.themeId = entry.id;
+    card.setAttribute('role', 'radio');
+    card.setAttribute('aria-checked', String(active));
+    const preview = entry.preview || {};
+    const swatch = document.createElement('span');
+    swatch.className = 'theme-card-preview';
+    swatch.setAttribute('aria-hidden', 'true');
+    swatch.style.setProperty('--theme-preview-bg', preview.background || '#101522');
+    swatch.style.setProperty('--theme-preview-accent', preview.accent || '#d7dbe7');
+    swatch.style.setProperty('--theme-preview-secondary', preview.secondary || '#68728a');
+    swatch.innerHTML = '<span class="theme-card-bar"></span><span class="theme-card-row"></span><span class="theme-card-row"></span><span class="theme-card-row"></span>';
+    const name = document.createElement('span');
+    name.className = 'theme-card-name';
+    name.textContent = entry.label;
+    card.append(swatch, name);
+    if (entry.description) {
+      const description = document.createElement('span');
+      description.className = 'theme-card-desc';
+      description.textContent = entry.description;
+      card.appendChild(description);
+    }
+    if (entry.screenShape) {
+      const shape = document.createElement('span');
+      shape.className = 'theme-card-shape';
+      shape.textContent = `Screen ${entry.screenShape}`;
+      card.appendChild(shape);
+    }
+    // docs/design/04 §4.4: a theme that fails the contrast check still loads,
+    // and says so here. The tooltip lists the failing pairs.
+    const check = themeCheckResult(entry.id);
+    const badge = themeCheckBadge(check);
+    if (badge) {
+      card.appendChild(Badge({
+        text: badge === 'low' ? 'Low contrast' : 'Low contrast (exempt)',
+        tone: 'warning',
+        className: 'theme-card-contrast',
+        title: check.failures.map((f) => `${f.pair}: ${f.ratio}:1, needs ${f.min}:1${f.exempt ? ` (exempt: ${f.exempt})` : ''}`).join('\n'),
+      }));
+    }
+    card.addEventListener('click', () => {
+      if (themeSelect.value === entry.id) return;
+      themeSelect.value = entry.id;
+      themeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      cards.querySelector(`[data-theme-id="${CSS.escape(entry.id)}"]`)?.focus();
     });
-    section.appendChild(grid);
-    themeBrowserGroups.appendChild(section);
+    cards.appendChild(card);
   });
-  themeBrowserEmpty.classList.toggle('hidden', groups.length > 0);
+  // A stored theme whose pack isn't installed keeps painting the base palette; say which it is.
+  if (!entries.some((entry) => entry.id === currentId)) {
+    const missing = document.createElement('p');
+    missing.className = 'theme-cards-missing';
+    missing.textContent = `The saved theme, ${currentId}, is not installed. Pick one of these.`;
+    cards.appendChild(missing);
+  }
   renderProfileThemeOverride(entries);
 }
 
@@ -256,43 +240,4 @@ themeSelect.addEventListener('change', () => {
   renderThemeBrowser();
   renderGuideGenreSettings();
   renderThemeFontSettingsInline();
-});
-if (themeBrowserToggle) {
-  themeBrowserToggle.addEventListener('click', () => {
-    const opening = themeBrowserEl.classList.contains('hidden');
-    themeBrowserEl.classList.toggle('hidden', !opening);
-    document.body.classList.toggle('theme-browser-open', opening);
-    themeBrowserToggle.setAttribute('aria-expanded', String(opening));
-    if (opening) {
-      renderThemeBrowser();
-      themeBrowserSearch.focus();
-    }
-  });
-}
-if (themeBrowserSearch) {
-  themeBrowserSearch.addEventListener('input', renderThemeBrowser);
-  themeBrowserSearch.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeThemeBrowser({ restoreFocus: true });
-  });
-}
-if (themeBrowserClose) {
-  themeBrowserClose.addEventListener('click', () => closeThemeBrowser({ restoreFocus: true }));
-}
-if (themeBrowserEl) {
-  themeBrowserEl.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeThemeBrowser({ restoreFocus: true });
-    if (event.key === 'Tab') {
-      const focusable = Array.from(themeBrowserEl.querySelectorAll('button:not(:disabled), input:not(:disabled)'));
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    }
-  });
-}
-document.addEventListener('pointerdown', (event) => {
-  if (!themeBrowserEl || themeBrowserEl.classList.contains('hidden')) return;
-  if (themeBrowserEl.contains(event.target) || themeBrowserToggle.contains(event.target)) return;
-  closeThemeBrowser();
 });

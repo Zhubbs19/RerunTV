@@ -24,7 +24,7 @@ window.RCBPlugins.registerPluginSettings('screensaver', {
         <div class="panel-interval">
           VARIANT
           <select data-el="variant">
-            <option value="auto">AUTO (MATCHES ACTIVE THEME ERA)</option>
+            <option value="auto">AUTO (BOUNCING LOGO)</option>
             <option value="bounce">BOUNCING BRAND MARK</option>
             <option value="testcard">TEST CARD &amp; REFERENCE TONE</option>
             <option value="standby">PLEASE STAND BY SLATE</option>
@@ -33,7 +33,7 @@ window.RCBPlugins.registerPluginSettings('screensaver', {
           </select>
         </div>
       </div>
-      <span class="panel-status">AUTO picks the idle-state style that matches the active guide/OSD theme era. Choosing a specific variant shows it regardless of theme.</span>
+      <span class="panel-status">AUTO shows the bouncing logo. Pick another style to show it instead.</span>
     `;
     const q = (sel) => container.querySelector(`[data-el="${sel}"]`);
     const enabledEl = q('enabled');

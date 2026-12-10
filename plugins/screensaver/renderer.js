@@ -1,10 +1,10 @@
 // Idle screensaver — migrated as-is from the old core power.js. Builds its
 // own DOM (same "own your DOM" pattern as eas-alerts) and appends into
 // .crt, replacing the old core-owned #screensaver markup. A bouncing brand
-// mark by default; four theme eras (tokens.css) swap this for an
-// era-appropriate idle state instead via the html[data-theme] rules in
-// style.css — a test pattern, a stand-by slate, a promo scroll, or a
-// signal-diagnostics readout.
+// mark by default (VARIANT "auto"); the settings panel's VARIANT picker can
+// choose a test pattern, a stand-by slate, a promo scroll, or a
+// signal-diagnostics readout instead. The era theme packs that used to pick
+// those by themselves were retired (docs/design/22 §5).
 // This plugin's own config namespace, seeded here (not by core) — see
 // PLUGIN_DEVELOPMENT.md.
 if (!S.config.screensaver) S.config.screensaver = { enabled: false, intervalMinutes: 5, variant: 'auto' };

@@ -219,4 +219,4 @@ function migrateRenamedPlugins(config) {
   return changed;
 }
 
-module.exports = { migrateRenamedPlugins, currentThemeId, RENAMED_PLUGIN_IDS, RENAMED_THEME_IDS, RETIRED_THEME_IDS, THEME_ACCENTS };
+module.exports = { migrateRenamedPlugins, currentThemeId, RENAMED_PLUGIN_IDS, RENAMED_THEME_IDS, RETIRED_PLUGIN_IDS, RETIRED_THEME_IDS, THEME_ACCENTS };

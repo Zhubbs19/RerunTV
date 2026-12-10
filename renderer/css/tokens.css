@@ -39,15 +39,13 @@
   src: url('../fonts/archivo-narrow-var.woff2') format('woff2');
 }
 
-/* Added for the Nine Signals theme packs (theme-master-control, -cable-box-
-   osd, -outrun-synthwave, and others since removed; the fonts stay pickable
-   as display-font overrides) — bundled locally
+/* Added for theme packs that have since been retired; the fonts stay
+   pickable as display-font overrides — bundled locally
    like every other font here, not loaded from Google Fonts at runtime, per
    the app's offline-first rule. Declared in core so a theme pack's own
    style.css only ever needs to reference the family name via
-   --font-display/--font-ui, the same way analog-90s already reuses
-   core-bundled Archivo Narrow/Barlow Condensed instead of shipping its own
-   font files. */
+   --font-display/--font-ui, reusing core-bundled fonts instead of shipping
+   its own font files. */
 @font-face {
   font-family: 'IBM Plex Mono';
   font-style: normal;

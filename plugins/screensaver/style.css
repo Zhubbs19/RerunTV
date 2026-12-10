@@ -41,15 +41,14 @@
 }
 .crt.power-off .screensaver { display: none; }
 
-/* Era-specific idle states (four theme eras, tokens.css) — the bouncing
-   logo is a fine default, but real idle screens looked very different
-   across decades: a color-bar test pattern with reference tone, a "please
-   stand by" slate, a network keeping its own promo scrolling even at idle,
-   or (for the satellite era) a diagnostics readout. Each variant is hidden
-   by default and only shown under its own html[data-theme] — see the
-   bottom of this block — with the default bounce hidden there in turn. */
-/* display is set ONLY here and by the theme-scoped rules at the bottom of
-   this block — never inside an individual .screensaver-X rule below, even
+/* Other idle states — real idle screens looked very different across
+   decades: a color-bar test pattern with reference tone, a "please stand
+   by" slate, a network keeping its own promo scrolling even at idle, or a
+   satellite box's diagnostics readout. Each variant is hidden by default
+   and shown only when the VARIANT picker forces it (the ss-force-* rules
+   at the bottom), with the default bounce hidden there in turn. */
+/* display is set ONLY here and by the ss-force-* rules at the bottom of
+   this file — never inside an individual .screensaver-X rule below, even
    though each of those is itself a flex box. Those two rules are otherwise
    the same specificity (one class each), so whichever comes later in the
    file wins the tie regardless of theme — putting `display` in both places
@@ -184,23 +183,8 @@
   .standby-slate { animation: none; opacity: 1; }
 }
 
-html[data-theme="wood-console-70s"] #screensaver .screensaver-bounce { display: none; }
-html[data-theme="wood-console-70s"] #screensaver .screensaver-testcard { display: flex; }
-
-html[data-theme="uhf-public-access-80s"] #screensaver .screensaver-bounce { display: none; }
-html[data-theme="uhf-public-access-80s"] #screensaver .screensaver-standby { display: flex; }
-
-html[data-theme="network-primetime-90s"] #screensaver .screensaver-bounce { display: none; }
-html[data-theme="network-primetime-90s"] #screensaver .screensaver-lineup { display: flex; }
-
-html[data-theme="digital-satellite-2000s"] #screensaver .screensaver-bounce { display: none; }
-html[data-theme="digital-satellite-2000s"] #screensaver .screensaver-diagnostics { display: flex; }
-
-/* User-forced variant (screensaver settings panel's VARIANT picker)
-   overrides whatever the active theme would otherwise pick above — !important
-   rather than higher specificity so it wins regardless of which theme rule
-   would otherwise apply. "auto" (the default) adds none of these classes,
-   leaving the theme-driven rules above in full control. */
+/* The variant picked in the screensaver settings panel's VARIANT picker.
+   "auto" (the default) adds none of these classes and shows the bounce. */
 #screensaver.ss-force-bounce .screensaver-variant { display: none !important; }
 #screensaver.ss-force-bounce .screensaver-bounce { display: block !important; }
 

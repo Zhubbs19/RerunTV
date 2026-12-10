@@ -1,7 +1,6 @@
-// Guide/OSD era skin. Swaps the palette tokens in tokens.css by setting a
-// data-theme attribute on <html> — see the [data-theme="analog-90s"]
-// override block there. Set on <html> (not just #tv-screen) so the setup
-// screen re-skins along with the TV screen.
+// Guide/OSD skin. Sets the data-theme attribute on <html>, which the active
+// theme pack's style.css keys its tokens off. Set on <html> (not just
+// #tv-screen) so the setup screen re-skins along with the TV screen.
 import { applyCrtState, applyTvBezel, pushRemoteState } from '../playback/power.js';
 import { getThemePack, pluginStylesReady, runCoreHooks, themePackEntries } from '../plugin/host.js';
 import { checkThemesWhenIdle } from './theme-check.js';

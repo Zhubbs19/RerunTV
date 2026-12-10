@@ -40,6 +40,7 @@ const {
 const { recordDiagnostic } = require('../diagnostics/diagnostics');
 const { configHost } = require('../config/config');
 const { callMediaService } = require('../media/dispatch');
+const { RETIRED_PLUGIN_IDS } = require('../config/renamed-plugins');
 
 /**
  * Returns the folder installed plugins live in.
@@ -117,6 +118,19 @@ const FOLDED_INTO_CORE = {
 };
 // Folded-into-core plugin ids already logged this run, so each is reported once.
 const reportedFoldedIntoCore = new Set();
+
+/**
+ * Why an installed plugin is never loaded any more, or null when it may load: its feature is now
+ * part of RerunTV (FOLDED_INTO_CORE), or it is a retired theme pack whose theme id now paints as
+ * one of the three cable-guide skins (main/config/renamed-plugins.js, docs/design/22 §5).
+ * @param {string} id The plugin's manifest id.
+ * @returns {?string} The reason, worded to follow "Skipped the old <name> plugin: ", or null.
+ */
+function retiredPluginReason(id) {
+  if (FOLDED_INTO_CORE[id]) return FOLDED_INTO_CORE[id];
+  if (RETIRED_PLUGIN_IDS.has(id)) return 'its theme is retired; RerunTV uses the Classic ’05, HD ’15 and Cloud ’16 cable-guide skins now.';
+  return null;
+}
 
 /**
  * Returns the path of the ledger of plugin folders that bundled-plugin seeding installed.
@@ -437,12 +451,14 @@ function discoverPluginsUncached() {
         continue;
       }
       seen.add(manifest.id);
-      if (FOLDED_INTO_CORE[manifest.id]) {
+      const retired = retiredPluginReason(manifest.id);
+      if (retired) {
         // Left on disk (it may hold the person's own edits) but never loaded:
-        // core now owns its IPC channels and its data folder.
+        // core now owns its IPC channels and its data folder, or its theme id
+        // is mapped to a skin (renamed-plugins.js).
         if (!reportedFoldedIntoCore.has(manifest.id)) {
           reportedFoldedIntoCore.add(manifest.id);
-          recordDiagnostic('plugin-loader', 'log', `Skipped the old ${manifest.name || manifest.id} plugin: ${FOLDED_INTO_CORE[manifest.id]}`);
+          recordDiagnostic('plugin-loader', 'log', `Skipped the old ${manifest.name || manifest.id} plugin: ${retired}`);
         }
         continue;
       }

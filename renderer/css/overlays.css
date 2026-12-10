@@ -94,9 +94,6 @@ body:has(.crt.power-off) #guide-overlay {
   100% { transform: scaleY(60) scaleX(1); opacity: 0; }
 }
 
-/* Analog era's power-fx line animation/keyframes moved to
-   plugins/theme-analog-90s/style.css (theme-pack-plugins migration). */
-
 @media (prefers-reduced-motion: reduce) {
   .crt.powering-off .crt-power-fx,
   .crt.powering-off .crt-power-fx-line,
@@ -1172,10 +1169,6 @@ body:has(.crt.power-off) .upnext-bar { display: none; }
 .rating-bug { display: var(--rating-bug-display, block); }
 body:has(.crt.guide-active) .rating-bug,
 body:has(.crt.power-off) .rating-bug { display: none; }
-/* wood-console-70s's "no rating bug before 1997" override moved to
-   plugins/theme-wood-console-70s/style.css (theme-pack-plugins migration);
-   uhf-public-access-80s/analog-90s/cable-box-osd/scrolling-guide-94 use the
-   same override for the same historical reason (see each pack's style.css). */
 
 /* Movie-style full-screen rating card (MPAA analogue to the TV Parental
    Guidelines corner bug above) — shown instead of .rating-bug when the
@@ -2258,8 +2251,6 @@ html:is(.remote-nav, [data-mode="tv"]) .tv-menu-btn:focus {
   .channel-entry.digit-flash { animation: none; }
 }
 
-/* analog-90s's flat channel-entry plate override moved to
-   plugins/theme-analog-90s/style.css (theme-pack-plugins migration). */
 
 /* Touch control bar — LAN viewer on a phone/tablet only (touch-controls.js,
    built and shown entirely via JS, never present on the host). z-index 14:

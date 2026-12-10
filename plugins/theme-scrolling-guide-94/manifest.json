@@ -1,9 +1,0 @@
-{
-  "id": "theme-scrolling-guide-94",
-  "name": "Scrolling Guide '94",
-  "version": "1.0.0",
-  "description": "Theme pack: early interactive scrolling guide with royal blue and amber-yellow, flat panels, sharp corners, and analog signal texture.",
-  "category": "theme",
-  "renderer": "renderer.js",
-  "style": "style.css"
-}

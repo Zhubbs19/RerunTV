@@ -11,6 +11,8 @@ window.RCBPlugins.registerThemePack('cable-guide-classic-05', {
   label: "CABLE GUIDE CLASSIC '05",
   group: 'CABLE GUIDE',
   preview: { background: '#001b84', accent: '#eaef8b', secondary: '#92b8dd' },
+  // One line under the theme page's card (setup/theme-browser.js).
+  description: 'A mid-2000s standard-definition box on a tube set: a blue grid, yellow highlight and rounded buttons.',
   ui: 'cable-guide',
   guideLayout: 'classic',
   // An SD box: it puts out 4:3 whatever the show, so a widescreen show is

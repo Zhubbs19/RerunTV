@@ -12,6 +12,8 @@ window.RCBPlugins.registerThemePack('cloud-guide-16', {
   label: "CLOUD GUIDE '16",
   group: 'CABLE GUIDE',
   preview: { background: '#111a29', accent: '#4f83ff', secondary: '#48d17a' },
+  // One line under the theme page's card (setup/theme-browser.js).
+  description: 'A 2016 cloud guide: tabs along the top, posters, rounded cells and large light type.',
   ui: 'cable-guide',
   guideLayout: 'cloud',
   // An HD box: it puts out 16:9 whatever the show, so a 4:3 show is

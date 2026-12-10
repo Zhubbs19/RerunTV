@@ -649,11 +649,11 @@ export function getMediaSourcePicker(providerId) {
  * underneath the frame. Omitted entirely, a modest default inset is used
  * instead (DEFAULT_SAFE_AREA_PCT, power.js) so every existing pack still
  * gets this "content auto-fits inside the border" behavior for free.
- * `id` is the theme id (`S.config.theme` value, e.g. "wood-console-70s"),
+ * `id` is the theme id (`S.config.theme` value, e.g. "cable-guide-hd-15"),
  * NOT the plugin id — mirrors how CSS already keys off the theme id via
  * `[data-theme]`, so a pack plugin's manifest id can differ from its theme
- * id (e.g. plugin id "theme-wood-console-70s", theme id
- * "wood-console-70s") without the two needing to be kept in sync by hand.
+ * id (e.g. plugin id "theme-cable-guide-hd-15", theme id
+ * "cable-guide-hd-15") without the two needing to be kept in sync by hand.
  * Every field but `label` is optional — a color-only theme (most of them)
  * registers just `{ label }` (plus maybe `borderImage`), and core's own
  * lookups (crtBias/staticStyle/sfx/ambientTexture) all fall back to today's
@@ -708,13 +708,11 @@ export function getThemePack(id) {
 }
 
 /**
- * For the theme <select> (setup-settings.js) to build its option list from
- * whatever pack plugins are actually installed+enabled, instead of a
- * hardcoded 10-option HTML block — always includes 'digital-2000s' even
- * with zero pack plugins installed, since that theme's look is just core's
- * own base :root palette (no override CSS, no plugin required) and must
- * stay available as the safe zero-plugins default.
- * @returns {Array<object>} `{ id, label, group, preview, ... }` per theme.
+ * Every registered theme pack, for the theme pickers and the companion's theme list. There is no
+ * built-in entry any more (docs/design/22 §5): the old `digital-2000s` look was core's base `:root`
+ * palette, and a box whose packs are all missing still paints that palette, but it is no longer
+ * offered as a theme.
+ * @returns {Array<object>} `{ id, label, group, preview, description, screenShape, ... }` per theme.
  */
 export function themePackEntries() {
   const entries = Array.from(themePackRegistry.entries())
@@ -727,23 +725,18 @@ export function themePackEntries() {
       guideLayout: typeof def.guideLayout === 'string' ? def.guideLayout : null,
       // 'cable-guide' turns on the cable-guide layout (cable-guide/mode.js).
       ui: def.ui === 'cable-guide' ? 'cable-guide' : 'legacy',
+      // The theme page's cards (setup/theme-browser.js).
+      description: typeof def.description === 'string' ? def.description : '',
+      screenShape: typeof def.screenShape === 'string' ? def.screenShape : null,
     }));
-  if (!themePackRegistry.has('digital-2000s')) {
-    entries.unshift({
-      id: 'digital-2000s',
-      label: 'DIGITAL CABLE (MID 2000s BLUE)',
-      group: 'ERA (BY DECADE)',
-      preview: { background: '#000d1a', accent: '#00bfff', secondary: '#7fd4ff' },
-    });
-  }
   return entries;
 }
 
 /**
  * The theme packs a theme picker may offer: every registered pack except the retired ones
- * (display/theme-ids.js, docs/design/22 §5), the three primary skins first in their order. A
- * retired pack still registers until it is removed, so a stored id keeps painting; it is just
- * never offered.
+ * (display/theme-ids.js, docs/design/22 §5), the three primary skins first in their order. The
+ * retired packs no longer ship and are skipped at discovery, so the filter only matters for a
+ * copy someone installed by hand under a retired id.
  * @returns {Array<object>} Entries in themePackEntries' shape.
  */
 export function selectableThemeEntries() {

@@ -1600,25 +1600,15 @@
             <div class="setting-row setting-row-wide" data-setting="guide-theme" data-synonyms="theme skin look style era" data-simple-settings>
               <span class="setting-row-label">Guide theme</span>
               <div class="setting-row-control">
-              <!-- Options are built at runtime from the installed theme packs
-                   that may be offered (renderThemeSelectOptions in
-                   setup/settings.js, selectableThemeEntries in plugin/host.js).
-                   The static option is the default skin (display/theme-ids.js). -->
+              <!-- The value the cards below set. Options are built at runtime from the installed
+                   theme packs that may be offered (renderThemeSelectOptions in setup/settings.js,
+                   selectableThemeEntries in plugin/host.js). The static option is the default skin
+                   (display/theme-ids.js). -->
               <select id="theme-select" class="theme-select-native" tabindex="-1" aria-hidden="true">
                 <option value="cable-guide-hd-15">CABLE GUIDE HD '15</option>
               </select>
-              <button id="theme-browser-toggle" class="theme-browser-current" type="button" aria-expanded="false" aria-controls="theme-browser">
-                <span id="theme-browser-current-label">CABLE GUIDE HD '15</span>
-                <span class="theme-browser-change">CHANGE…</span>
-              </button>
-              <div id="theme-browser" class="theme-browser hidden" role="dialog" aria-modal="true" aria-label="Choose guide theme">
-                <div class="theme-browser-toolbar">
-                  <input id="theme-browser-search" type="search" placeholder="Search themes…" aria-label="Search themes">
-                  <button id="theme-browser-close" class="btn" type="button" aria-label="Close theme browser">CLOSE</button>
-                </div>
-                <div id="theme-browser-groups" class="theme-browser-groups"></div>
-                <div id="theme-browser-empty" class="plugins-empty hidden">NO THEMES MATCH YOUR SEARCH.</div>
-              </div>
+              <!-- One card per skin (docs/design/22 §5, setup/theme-browser.js renderThemeBrowser). -->
+              <div id="theme-cards" class="theme-cards" role="radiogroup" aria-label="Guide theme"></div>
               </div>
               <p class="setting-row-help">The whole look of the guide, menus and on-screen cards.</p>
               <div id="theme-profile-override" class="theme-profile-override hidden" role="status">

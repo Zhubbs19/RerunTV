@@ -38,6 +38,18 @@ Status: proposed 2026-12-09. The bug fixes from the same audit are built (privat
   show full screen and dimmed behind the guide, menus and pages (`dimmedBackdrop`,
   `html[data-cg-backdrop]`). Live-checked in TV and desktop mode.
 
+**Step 4 built (2026-12-09):** R2 pack removal.
+- The ten pack folders are gone, along with their `build/bundled-plugins.json` and `.gitignore` entries,
+  and the built-in `digital-2000s` entry in `themePackEntries`. A box whose packs are all missing still
+  paints the base `:root` palette, but it is no longer offered as a theme.
+- Seeding already deletes a copy it installed once the bundled source is gone. Discovery skips any other
+  installed copy of a retired pack (`retiredPluginReason`, `main/plugins/plugins.js`) and logs it once.
+- The theme row is three cards (`#theme-cards`, `setup/theme-browser.js`): a preview in the pack's colours,
+  its name, its `description` and its screen shape. The search-and-groups theme browser is gone.
+- The screensaver's automatic per-era variants went with the packs; its VARIANT picker still offers all five.
+- Not yet: drawing a third-party pack without `ui: 'cable-guide'` as a cable-guide skin (§5.4). That needs
+  the legacy layout gone, so it moves to the last step (§5.5).
+
 Builds on doc 13 (the cable-guide layout), doc 03 (setup shell), doc 04 (theme contract), doc 10 (eras),
 doc 14 and 18 (settings registry and pages) and doc 15 (setup with a remote). Where this doc and those
 disagree, this one wins; §12 lists the changes to them.

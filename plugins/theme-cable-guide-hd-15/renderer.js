@@ -10,6 +10,8 @@ window.RCBPlugins.registerThemePack('cable-guide-hd-15', {
   label: "CABLE GUIDE HD '15",
   group: 'CABLE GUIDE',
   preview: { background: '#010101', accent: '#207baa', secondary: '#3a9ad6' },
+  // One line under the theme page's card (setup/theme-browser.js).
+  description: 'A 2015 HD box: a near-black grid with a blue highlight and square edges.',
   ui: 'cable-guide',
   guideLayout: 'hd',
   // An HD box: it puts out 16:9 whatever the show, so a 4:3 show is

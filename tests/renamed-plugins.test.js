@@ -94,3 +94,20 @@ test('a channel identity theme becomes its accent, and per-theme settings of ret
   assert.deepEqual(cfg.display.guideGenreStyles, {});
   assert.equal(migrateRenamedPlugins(cfg), false);
 });
+
+test('no retired theme pack ships, and the three skins do (docs/design/22 §5)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { RETIRED_PLUGIN_IDS } = require('../main/config/renamed-plugins');
+  const root = path.join(__dirname, '..');
+  const bundled = JSON.parse(fs.readFileSync(path.join(root, 'build', 'bundled-plugins.json'), 'utf8'));
+  const listed = JSON.stringify(bundled);
+  for (const id of RETIRED_PLUGIN_IDS) {
+    assert.equal(fs.existsSync(path.join(root, 'plugins', id)), false, `${id} still has a folder`);
+    assert.equal(listed.includes(`"${id}"`), false, `${id} is still in bundled-plugins.json`);
+  }
+  for (const id of ['theme-cable-guide-classic-05', 'theme-cable-guide-hd-15', 'theme-cloud-guide-16']) {
+    assert.ok(fs.existsSync(path.join(root, 'plugins', id, 'manifest.json')), `${id} ships`);
+  }
+  assert.ok(RETIRED_PLUGIN_IDS.has('theme-wood-console-70s'));
+});

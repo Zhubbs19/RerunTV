@@ -6,6 +6,7 @@ const { atomicWriteFileSync } = require('../util/atomic-write');
 const path = require('path');
 const { loadConfig, backupUserDataForUpdateAsync } = require('../config/config');
 const { getPluginsDir } = require('../plugins/plugins');
+const { currentThemeId } = require('../config/renamed-plugins');
 const { fetchJsonCached } = require('./api-cache');
 const { loadWindowState } = require('../config/window-state');
 const { planLaunch } = require('../ui/screen-placement');
@@ -172,9 +173,9 @@ function extractThemeVarsFromCss(css, themeId) {
  * very first launch, not just from the second launch onward (the
  * live-reported latestThemeColors above only exists once a renderer has
  * actually run applyTheme() once and this process has persisted it).
- * 'digital-2000s' has no plugin — it IS core's own :root palette, already
- * this window's CSS fallback, so null (== "keep the fallback") is correct
- * for it. Scans every installed plugin's renderer.js for the
+ * A retired or renamed id is read as the skin that replaced it
+ * (renamed-plugins.js), since this can run before the config migration has
+ * saved. Scans every installed plugin's renderer.js for the
  * `registerThemePack('<themeId>', ...)` call that names it, rather than
  * assuming the bundled packs' `theme-<id>` folder-naming convention, since a
  * third-party pack isn't guaranteed to follow it.
@@ -182,7 +183,8 @@ function extractThemeVarsFromCss(css, themeId) {
  * @returns {?object} Custom property to value, or null to keep the fallback palette.
  */
 function resolveThemeColorsFromDisk(themeId) {
-  if (!themeId || themeId === 'digital-2000s') return null;
+  if (!themeId) return null;
+  themeId = currentThemeId(themeId);
   let entries;
   try {
     entries = fs.readdirSync(getPluginsDir(), { withFileTypes: true });

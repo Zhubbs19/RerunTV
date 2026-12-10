@@ -15,7 +15,7 @@ test('bundled plugin discovery still points at the top-level plugin catalogue', 
   const parts = [...root[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
   const resolved = path.resolve(__dirname, '..', 'main', 'plugins', ...parts);
   assert.ok(fs.statSync(resolved).isDirectory(), 'bundled plugin root exists');
-  assert.ok(fs.statSync(path.join(resolved, 'theme-analog-90s', 'manifest.json')).isFile(),
+  assert.ok(fs.statSync(path.join(resolved, 'theme-cable-guide-hd-15', 'manifest.json')).isFile(),
     'the top-level theme catalogue is reachable');
 });
 
