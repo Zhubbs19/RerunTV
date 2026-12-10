@@ -10,6 +10,7 @@ Each GitHub release lists the entries that are new since the release before it.
 - Tune after the wait (SYSTEM › KEYS): switch it off and a typed channel number tunes on its third digit or when you press Enter, like a cable box with Auto-Tune off.
 - Cloud Guide ’16 answers the remote like a guide streamed from the cable company: in the guide and menus each button takes a moment (200 ms to start). Set it from 0 to 500 ms under SYSTEM › KEYS; changing channels and volume stay instant.
 - The channel card after tuning can now stay up to 15 seconds, and starts at 3 seconds on a new setup, the range the cable boxes had. It is also in the TV menu as FLIP BAR TIME.
+- Classic ’05 now uses the navy blue of the 2008 boxes instead of a brighter royal blue: the page, the header’s steel-blue band, the buttons, the yellow focus and the dialogs all match the boxes’ own screens. The channel card after tuning is the 2008 flip bar again: full width along the bottom, the show’s title in yellow on a blue band with the channel and time, and the show’s times and description underneath.
 
 ## 2026-12-09
 
