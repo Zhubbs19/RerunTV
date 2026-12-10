@@ -477,16 +477,59 @@ function quickTiles() {
     { icon: 'audio', label: 'Audio', help: `Stereo, mono or SAP (now ${String(S.sapMode || 'stereo').toUpperCase()})`, run: () => cycleSapMode() },
     { icon: 'lock', label: 'Parental Lock', help: lock ? 'The lock is on' : 'The lock is off', run: () => openTvMenuAt(['SETTINGS ›', 'SETUP ›', 'PARENTAL LOCK ›']) },
   ];
-  // The Cloud skin's top tabs (docs/design/22 §8): Guide, Recordings, On Demand and Search, and
-  // Settings behind the gear, which also holds what's on now (Watch, Time Machine, Messages).
-  const tabs = cloudTabs() ? [
+  return (cloudTabs() ? cloudTabItems() : list).map((tile) => (tile.run ? { ...tile, run: () => { leaveGuideFor(tile); tile.run(); } } : tile));
+}
+
+/**
+ * The Cloud skin's top tabs (docs/design/22 §8): Guide, Recordings, On Demand and Search, and Settings
+ * behind the gear, which also holds what's on now (Watch, Time Machine, Messages). The Quick Menu
+ * shows them over the picture and the guide's header carries them in its top row.
+ * @returns {Array<object>} The tabs, `{ icon, label, help, guide?, run }`.
+ */
+export function cloudTabItems() {
+  return [
     { icon: 'guide', label: 'Guide', help: 'See what\'s on now and later', guide: true, run: () => openGuideGrid() },
     { icon: 'dvr', label: 'Recordings', help: 'Your recordings, what is set to record, and reminders', run: () => openTvMenuAt(['RECORDINGS ›']) },
     ...(onDemandEnabled() ? [{ icon: 'ondemand', label: 'On Demand', help: 'Order programs On Demand', run: () => openOnDemand() }] : []),
     { icon: 'search', label: 'Search', help: 'Find a show by name', run: () => openSearchPage() },
     { icon: 'settings', label: 'Settings', help: 'What\'s on now, picture and sound, the remote and setup', run: () => openTvMenuAt(['SETTINGS ›']) },
-  ] : list;
-  return tabs.map((tile) => (tile.run ? { ...tile, run: () => { leaveGuideFor(tile); tile.run(); } } : tile));
+  ];
+}
+
+/**
+ * The promotions Classic shows in the strip under its guide, the way the SD-era box advertised one
+ * of its own features there: a line of what it does, the feature's name, and where it lives.
+ * @returns {Array<object>} `{ icon, lead, name, where, run }`, in the order they take turns.
+ */
+export function guidePromos() {
+  return [
+    { icon: 'lock', lead: 'Take charge of your TV viewing', name: 'Parental Lock', where: 'Settings', run: () => openTvMenuAt(['SETTINGS ›', 'SETUP ›', 'PARENTAL LOCK ›']) },
+    { icon: 'clock', lead: 'Watch what aired at any time', name: 'Time Machine', where: 'Main Menu', run: () => { const tm = timeMachineMenuItem(); if (tm.submenu) openTvMenuAt([tm.label]); else tm.run(); } },
+    { icon: 'search', lead: 'Find any show by its title', name: 'Search', where: 'Main Menu', run: () => openSearchPage() },
+    ...(onDemandEnabled() ? [{ icon: 'ondemand', lead: 'Movies and shows whenever you like', name: 'On Demand', where: 'Main Menu', run: () => openOnDemand() }] : []),
+  ];
+}
+
+/**
+ * Runs a promotion picked from Classic's guide strip: the guide closes first.
+ * @param {number} index The promotion's place in {@link guidePromos}.
+ */
+export function runGuidePromo(index) {
+  const promo = guidePromos()[index];
+  if (!promo) return;
+  leaveGuideFor(promo);
+  promo.run();
+}
+
+/**
+ * Runs a Cloud tab picked from the guide's header: the guide closes first unless it is the Guide tab.
+ * @param {number} index The tab's place in {@link cloudTabItems}.
+ */
+export function runCloudTab(index) {
+  const tab = cloudTabItems()[index];
+  if (!tab) return;
+  leaveGuideFor(tab);
+  tab.run();
 }
 
 /**

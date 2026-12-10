@@ -93,6 +93,10 @@ export function wholeRows(list, active = () => true) {
     list.style.maxHeight = '';
   }
   sizes.observe(list.parentElement || list);
+  // The list's own box too: a sibling that appears or grows (Classic's promotion strip under the
+  // guide) shrinks it without resizing the parent. fit() lands on the same height each time, so
+  // this settles after one pass.
+  if (list.parentElement) sizes.observe(list);
   rows.observe(list, { childList: true });
   later();
   return stop;

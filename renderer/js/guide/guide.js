@@ -39,8 +39,9 @@ import { syncListingsPicture } from '../cable-guide/listings.js';
 import { openProgramInfo } from '../cable-guide/program-info.js';
 import { fillFlipBar, flipBarProgram, installFlipBar } from '../cable-guide/flip-bar.js';
 import { openSearchPage } from '../cable-guide/search-page.js';
+import { iconSvg } from '../cable-guide/icons.js';
 import { currentMessageCount } from '../cable-guide/page.js';
-import { openTvMenu } from '../tv/menu.js';
+import { cloudTabItems, guidePromos, openTvMenu, runCloudTab, runGuidePromo } from '../tv/menu.js';
 import { isTvMode } from '../tv/usage-mode.js';
 import { Menu } from '../ui/menu.js';
 import { focusDefault, registerModal } from '../ui/focus.js';
@@ -1498,6 +1499,64 @@ function refreshPastClasses() {
 }
 
 /**
+ * The Cloud skin's tab row in the guide's header (its top bar carried the tabs, the current one
+ * outlined): built once per open from the same tabs the Quick Menu shows, and dropped in the other
+ * skins. A click runs the tab; the remote reaches the same tabs through the Quick Menu.
+ */
+function renderCloudGuideTabs() {
+  const brand = guideGrid.querySelector('.guide-brand');
+  if (!brand) return;
+  let row = brand.querySelector('.cg-guide-tabs');
+  if (document.documentElement.dataset.guideLayout !== 'cloud') { row?.remove(); return; }
+  const tabs = cloudTabItems();
+  const sig = tabs.map((t) => t.label).join('|');
+  if (row && row.dataset.sig === sig) return;
+  if (!row) {
+    row = document.createElement('div');
+    row.className = 'cg-guide-tabs';
+    row.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tab]');
+      if (btn) runCloudTab(Number(btn.dataset.tab));
+    });
+    brand.appendChild(row);
+  }
+  row.dataset.sig = sig;
+  row.innerHTML = tabs.map((t, i) => `<button type="button" tabindex="-1" class="cg-guide-tab${t.guide ? ' current' : ''}" data-tab="${i}">${escapeHtml(t.label)}</button>`).join('');
+}
+
+// How long each of Classic's guide promotions stays up before the next takes its turn.
+const PROMO_TURN_MS = 5 * 60 * 1000;
+
+/**
+ * Classic's promotion strip under the full guide (the SD-era box kept one there): a white panel with
+ * a red icon block, two lines and a red pill naming where the feature lives. One promotion per
+ * five minutes of the clock, so reopening the guide doesn't flip it; a click opens the feature.
+ * Dropped in the other skins.
+ */
+function renderGuidePromo() {
+  let strip = guideGrid.querySelector(':scope > .cg-guide-promo');
+  if (document.documentElement.dataset.guideLayout !== 'classic') { strip?.remove(); return; }
+  const promos = guidePromos();
+  const index = Math.floor(Date.now() / PROMO_TURN_MS) % promos.length; // real-time: a UI rotation, not schedule state
+  const promo = promos[index];
+  if (strip && strip.dataset.promo === promo.name) return;
+  if (!strip) {
+    strip = document.createElement('div');
+    strip.className = 'cg-guide-promo';
+    strip.addEventListener('click', (e) => {
+      const panel = e.target.closest('.cg-promo-panel');
+      if (panel) runGuidePromo(Number(panel.dataset.index));
+    });
+    guideGrid.appendChild(strip);
+  }
+  strip.dataset.promo = promo.name;
+  strip.innerHTML = `<button type="button" tabindex="-1" class="cg-promo-panel" data-index="${index}">`
+    + `<span class="cg-promo-icon">${iconSvg(promo.icon)}</span>`
+    + `<span class="cg-promo-text">${escapeHtml(promo.lead)}<br>with <em>${escapeHtml(promo.name)}</em></span>`
+    + `<span class="cg-promo-pill">${escapeHtml(promo.where)} ›</span></button>`;
+}
+
+/**
  * Renders the guide grid for the current window, filter and selection.
  * Takes a fast path that only moves the live line and dimming when the render signature
  * is unchanged; large lineups fill in a chunk at a time.
@@ -1507,6 +1566,8 @@ export function renderGuideGrid() {
   // The top bar's clock is 12-hour with am/pm, like every page header's (header.js).
   guideBrandClockEl.textContent = guideClock(new Date(viewNow()));
   document.getElementById('guide-brand-messages')?.classList.toggle('hidden', !(currentMessageCount() > 0));
+  renderCloudGuideTabs();
+  renderGuidePromo();
   // Rail logos are opt-in on the cable-guide layout (cable-guide.css).
   guideGrid.classList.toggle('cg-rail-logos', !!(S.config.display && S.config.display.guideRailLogos));
   const rows = currentGuideRows();

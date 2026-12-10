@@ -651,14 +651,8 @@ html[data-ui="cable-guide"] .guide-grid .guide-entry.guide-entry-genre:not(.sel)
 }
 html[data-ui="cable-guide"] .guide-grid .guide-entry:hover { background: var(--cg-sheen), var(--cg-cell); }
 html[data-ui="cable-guide"] .guide-grid .guide-entry.past { opacity: 1; color: var(--cg-text-dim); }
-/* "<" for a program that started before the window: the HD-era box drew it, the SD-era
-   guide Classic copies never did. */
-html[data-ui="cable-guide"][data-guide-layout="hd"] .guide-grid .guide-entry.cont::before {
-  content: '<';
-  flex: 0 0 auto;
-  margin-right: .35em;
-  color: var(--cg-text-dim);
-}
+/* A program that started before the window gets no "<" mark in any skin: neither box drew one
+   beside the channel column. */
 html[data-ui="cable-guide"] .guide-grid .guide-entry.sel,
 html[data-ui="cable-guide"] .guide-grid .guide-entry.sel.guide-entry-genre {
   z-index: 2;
@@ -669,7 +663,6 @@ html[data-ui="cable-guide"] .guide-grid .guide-entry.sel.guide-entry-genre {
   outline: none;
   will-change: auto;
 }
-html[data-ui="cable-guide"] .guide-grid .guide-entry.sel.cont::before { color: inherit; }
 /* A cell too narrow for four letters (a show cut off at the window's left
    edge, a lone short) shows no title rather than "T… P..". The legacy rule
    is a fixed 52px; here it is in the cell's own type size (a container
@@ -3431,3 +3424,103 @@ html[data-ui="cable-guide"][data-guide-layout="hd"] .guide-grid .guide-info-desc
 /* Classic: the description is in the header's bold face, and every half-hour label is white. */
 html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .guide-info-desc { font-weight: var(--cg-weight); }
 html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .guide-th-slot { color: var(--cg-text); }
+
+/* Cloud: the guide's top row carries the tabs after the logo, the current one
+   outlined (reference A). The corner of the time row is the clock, so the
+   header's own clock steps aside for them. Other skins never build the row. */
+html[data-ui="cable-guide"] .guide-grid .cg-guide-tabs { display: none; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid:not(.docked) .cg-guide-tabs {
+  position: absolute;
+  left: 14.2em;
+  right: 22.6em;
+  top: .75em;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: .3em;
+  overflow: hidden;
+  padding: .1em;
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .cg-guide-tab {
+  flex: 0 0 auto;
+  padding: .2em .4em;
+  border: 0;
+  border-radius: var(--cg-btn-radius);
+  background: none;
+  box-shadow: inset 0 0 0 .1em transparent;
+  color: var(--cg-text);
+  font: inherit;
+  font-size: .9em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .cg-guide-tab.current { box-shadow: inset 0 0 0 .1em var(--cg-video-rim); }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .cg-guide-tab:not(.current):hover { color: var(--cg-hilite); }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid:not(.docked) .guide-brand .cg-status { display: none; }
+
+/* Classic: the promotion strip under the full guide (guide.js renderGuidePromo), as the SD-era box
+   kept one there: a light blue band, a white panel with a red icon block, two dark lines with the
+   feature's name in red italic capitals, and a red pill. Colours sampled from its grid screen. */
+html[data-ui="cable-guide"] .guide-grid > .cg-guide-promo { display: none; }
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid.full:not(.docked):not(.cg-info-open) > .cg-guide-promo {
+  flex: 0 0 5.3em;
+  margin-top: auto;
+  order: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #5485ae, #41699a);
+  font-size: calc(100cqw / var(--grid-units));
+  text-shadow: none;
+}
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .cg-promo-panel {
+  display: flex;
+  align-items: center;
+  gap: .8em;
+  width: 34em;
+  height: 3.4em;
+  padding: 0 .55em 0 0;
+  border: 0;
+  border-radius: .3em;
+  background: #fefefe;
+  color: #333333;
+  font: inherit;
+  font-weight: var(--cg-weight-strong);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .cg-promo-icon {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 4.1em;
+  height: 100%;
+  border-radius: .3em 1.7em 1.7em .3em;
+  background: #bc1111;
+}
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .cg-promo-icon svg { width: 2em; height: 2em; fill: #ffffff; }
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .cg-promo-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 1.05em;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-shadow: none;
+}
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .cg-promo-text em {
+  color: #bc1111;
+  font-style: italic;
+  text-transform: uppercase;
+}
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .cg-promo-pill {
+  flex: 0 0 auto;
+  padding: .3em .8em;
+  border-radius: 999px;
+  background: #bb1211;
+  color: #ffffff;
+  font-size: .95em;
+  text-shadow: none;
+}
+/* The legacy floor under the rows would outweigh the whole-row fit once the strip takes its room. */
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid.full:not(.docked):has(> .cg-guide-promo) .guide-rows { min-height: 0; }
