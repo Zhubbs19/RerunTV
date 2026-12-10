@@ -1278,11 +1278,30 @@ window.addEventListener('resize', () => {
   }
 });
 
-// Fullscreen: hide the hint bar (nothing to hint at when there's no
-// title bar/taskbar to reference anyway) and let #player fill the space it
-// frees up — see main.js's enter-full-screen/leave-full-screen listeners,
-// which fire this for every trigger (F-key, OS window controls, F11), not
-// just the app's own toggle.
+// The screen also changes size without the window: hiding or showing the hint
+// bar (H) gives its height to the picture or takes it back. Refit the picture
+// whenever the screen's own box changes, once a frame while the bar slides. No
+// feedback loop: applyTvBezel only sizes #player, inside the observed box.
+if (typeof ResizeObserver !== 'undefined') {
+  let crtFitFrame = 0;
+  let crtFitSize = '';
+  new ResizeObserver(() => {
+    const size = `${crtContainer.clientWidth}x${crtContainer.clientHeight}`;
+    if (size === crtFitSize) return;
+    crtFitSize = size;
+    cancelAnimationFrame(crtFitFrame);
+    crtFitFrame = requestAnimationFrame(() => {
+      if (player.videoWidth && player.videoHeight) {
+        applyTvBezel(player.videoWidth, player.videoHeight, getChannel(S.currentNumber));
+      }
+    });
+  }).observe(crtContainer);
+}
+
+// Fullscreen: mark the body and refit #player to the new window size — see
+// main.js's enter-full-screen/leave-full-screen listeners, which fire this for
+// every trigger (F-key, OS window controls, F11), not just the app's own
+// toggle. The hint bar follows its setting and H here as in a window.
 if (window.api && window.api.onFullscreenChange) {
   window.api.onFullscreenChange((isFullscreen) => {
     document.body.classList.toggle('is-fullscreen', isFullscreen);

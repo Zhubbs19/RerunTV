@@ -125,6 +125,8 @@ html[data-ui="cable-guide"] .hint-bar {
   letter-spacing: .04em;
 }
 html[data-ui="cable-guide"][data-ui-overlay] .hint-bar { visibility: hidden; }
+/* Hidden (H), the rule above would leave its 2px top border as a strip under the picture. */
+html[data-ui="cable-guide"] .hint-bar.is-hidden { border-top-width: 0; }
 
 /* ---------- Surface: a full-screen cable-guide page ---------- */
 html[data-ui="cable-guide"] .cg-surface {

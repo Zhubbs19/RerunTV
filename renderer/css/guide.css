@@ -1031,15 +1031,6 @@ html[data-mode="tv"] [data-hint-requires]:not(.hint-available) { display: none !
   .hint-bar.is-hidden { transition: none; }
 }
 
-/* Fullscreen: nothing to hint at when there's no title bar/taskbar visible
-   anyway — hide it regardless of the box-wide hint-bar setting (that
-   preference is about the normal windowed look, not this) and let .crt
-   (flex:1 in #tv-screen's flex-column, see tv.css) expand to fill the
-   height it frees up. See app.js's onFullscreenChange. */
-body.is-fullscreen .hint-bar {
-  display: none;
-}
-
 /* The guide (docked or full-page) shows its own equivalent hint row
    (.guide-hints) — the global bar is meant to be covered by .guide-grid's
    absolute-positioned panel, but at a short window height (a small, non-
