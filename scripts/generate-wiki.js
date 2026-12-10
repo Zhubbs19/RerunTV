@@ -297,7 +297,7 @@ const themeRows = pluginRows.filter((r) => (r.m.id || r.dir).startsWith('theme-'
 add('Themes', bt(`
 # Themes
 
-A theme re-skins the program guide, the on-screen banners and the setup screen. Each one is a bundled plugin; pick one in **Setup > GUIDE & THEME**. Themes marked *+ border* also draw a decorative frame around the picture.
+A theme re-skins the program guide, the on-screen banners and the setup screen. Three skins ship as bundled plugins; pick one from the cards in **Setup > LOOK > THEME**. A theme plugin made before the skins draws in the HD layout in its own colours.
 
 | Theme | Look |
 | --- | --- |
@@ -640,7 +640,8 @@ RerunTV is in **beta**. This page is upfront about what is planned and what is l
 
 ## Recently added
 
-- **A cable-box layout** in two skins, HD and Classic, modelled on a mid-2000s digital cable box. New installs start on HD. See [Manual: Picture, Sound, Guide and Theme](Manual-Picture-Sound-and-Themes).
+- **One cable-box layout in three skins**: Classic '05, HD '15 and Cloud Guide '16, which replace the other theme packs. New installs start on HD. See [Manual: Picture, Sound, Guide and Theme](Manual-Picture-Sound-and-Themes).
+- **IMPORT** under LIBRARY: a folder or drive sorted into series, movies and ads in one page, recordings split into their pieces, and show memory that recognises a show's next files. See [Manual: Household, Library and System](Manual-Household-Library-and-System).
 - **Program details from many sources**: .nfo files and tags in your own files, TMDB matches down to the episode, and the new TVmaze Episodes plugin. See [Manual: Channels](Manual-Channels).
 - **Broadcast timing**: breaks that land on a show's fades to black, end credits sped up from where they really start, and programs fitted to half-hour and hour slots. See [Manual: Programming](Manual-Programming).
 - **Channel presets** and the built-in **Video Splicer** under LIBRARY. See [Manual: Household, Library and System](Manual-Household-Library-and-System).
