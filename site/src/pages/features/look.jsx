@@ -14,7 +14,7 @@ export default function LookPage() {
       <section>
         <Shot src={SHOTS.guideHd} alt="The program guide in the HD cable-box skin: black, square cells with a blue focus bar" caption="The HD skin, which new installs start on." />
         <h2>One cable-box layout, three skins</h2>
-        <p>The whole box uses one layout, modelled on digital cable boxes from the mid-2000s to the mid-2010s, in three skins. <strong>Classic '05</strong> is royal blue and rounded with a pale-yellow focus. <strong>HD '15</strong> is black and square with a blue focus bar. <strong>Cloud Guide '16</strong> is dark navy, with tabs along the top, posters beside the listings and On Demand shelves, and rounded cells.</p>
+        <p>The whole box uses one layout, modelled on digital cable boxes from the mid-2000s to the mid-2010s, in three skins. <strong>Classic '05</strong> is navy blue and rounded with a pale-yellow focus, and its guide has a feature strip under the listings. <strong>HD '15</strong> is black and square with a blue focus bar. <strong>Cloud Guide '16</strong> is dark navy, with tabs along the top, the time in the guide's corner, posters beside the listings and On Demand shelves, and rounded cells.</p>
         <ul>
           <li>The guide keeps live TV playing in its corner.</li>
           <li>A channel banner and mini guide sit over the picture.</li>
