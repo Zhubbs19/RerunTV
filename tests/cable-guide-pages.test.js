@@ -7,20 +7,20 @@ test('most-watched shows count an episode for its series and fall back to the lo
   const { mostWatchedShows } = await load('cable-guide/model.js');
   const channels = [
     { number: 6, files: [
-      { path: '/o/s02e01.mp4', series: { name: 'The Office', season: 2, episode: 1 } },
-      { path: '/o/s02e02.mp4', series: { name: 'The Office', season: 2, episode: 2 } },
+      { path: '/d/s02e01.mp4', series: { name: 'Desk Jockeys', season: 2, episode: 1 } },
+      { path: '/d/s02e02.mp4', series: { name: 'Desk Jockeys', season: 2, episode: 2 } },
     ] },
-    { number: 9, blocks: [{ files: [{ path: '/m/rocky.mp4' }] }] },
+    { number: 9, blocks: [{ files: [{ path: '/m/big-fight.mp4' }] }] },
   ];
   const rows = [
-    { path: '/o/s02e01.mp4', title: 'The Dundies' },
-    { path: '/o/s02e02.mp4', title: 'Sexual Harassment' },
-    { path: '/m/rocky.mp4', title: 'Rocky' },
+    { path: '/d/s02e01.mp4', title: 'Award Night' },
+    { path: '/d/s02e02.mp4', title: 'Second Day' },
+    { path: '/m/big-fight.mp4', title: 'Big Fight' },
     { path: '/gone.mp4', title: 'Old Show' },
     { path: '/gone.mp4', title: 'Old Show' },
     { path: '/x.mp4', title: '' },
   ];
-  assert.deepEqual(mostWatchedShows(rows, channels), ['Old Show', 'The Office', 'Rocky']);
-  assert.deepEqual(mostWatchedShows(rows, channels, 1), ['Old Show']);
+  assert.deepEqual(mostWatchedShows(rows, channels), ['Desk Jockeys', 'Old Show', 'Big Fight'], 'a tie goes alphabetically');
+  assert.deepEqual(mostWatchedShows(rows, channels, 1), ['Desk Jockeys']);
   assert.deepEqual(mostWatchedShows([], channels), []);
 });

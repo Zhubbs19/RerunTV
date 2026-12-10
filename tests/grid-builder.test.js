@@ -10,7 +10,7 @@ const lineup = () => [
   ...show('Harbor', 10, 22), ...show('Bayside', 8, 23), ...show('Corner Store', 6, 21),
   ...show('Night Court', 6, 46), ...show('Precinct', 5, 44),
   ...show('Films', 3, 101),
-  ...show('Looney Toons', 12, 7), ...show('Cartoon Hour', 8, 22),
+  ...show('Silly Toons', 12, 7), ...show('Cartoon Hour', 8, 22),
   { path: '/tv/stray/one.mkv', duration: 1300 },
 ];
 
@@ -36,7 +36,7 @@ test('convert: strips in the afternoon, hour shows in prime time, movies on week
   assert.equal(by('Bayside')[0].start, '16:30');
   assert.deepEqual(by('Night Court').map((s) => [s.days.join(''), s.start, s.length, s.format]), [['1', '21:00', 60, 'drama-1990s']]);
   assert.deepEqual(by('Films').map((s) => [s.days.join(''), s.start, s.length]), [['6', '20:00', 150]]);
-  assert.ok(left.includes('Looney Toons'), 'shorts stay in the loop');
+  assert.ok(left.includes('Silly Toons'), 'shorts stay in the loop');
   slots.forEach((s) => assert.equal(s.rotation.from, '2026-12-07'));
   const ids = slots.map((s) => s.id);
   assert.equal(new Set(ids).size, ids.length, 'unique ids');

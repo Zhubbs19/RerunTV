@@ -78,7 +78,7 @@ export function programKind(files) {
  */
 function isKids(program) {
   const words = `${program.label} ${program.key}`.toLowerCase();
-  if (/cartoon|kids|animat|toon|nick|disney|sesame|muppet|scooby|looney|bugs bunny|spongebob/.test(words)) return true;
+  if (/cartoon|kids|children|animat|toon|puppet|preschool/.test(words)) return true;
   return program.files.some((f) => (f.tags || []).some((t) => /cartoon|kids|animation/i.test(t)) || (f.facets && /cartoon|animation|kids/i.test(String(f.facets.genre || ''))));
 }
 
