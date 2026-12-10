@@ -42,7 +42,7 @@ export const DEFAULT_PROFILE_ID = 'everyone';
 
 /**
  * The theme a household profile puts in place of the box theme, if any.
- * The default Everyone profile never does: it is the box, and Setup › On Screen › Theme is its
+ * The default Everyone profile never does: it is the box, and Setup › Look › Theme is its
  * theme.
  * @param {?object} config The app config.
  * @param {?object} profile The active household profile.

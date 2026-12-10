@@ -225,7 +225,7 @@ export function fitConfigFor(ch, block) {
     else if (given(fromCredits[key])) merged[key] = fromCredits[key];
     else merged[key] = given(box[key]) ? box[key] : FIT_DEFAULTS[key];
   }
-  // How far a spread break may move to a fade, for this channel and block (BREAKS › AD BREAKS).
+  // How far a spread break may move to a fade, for this channel and block (PROGRAMMING › AD BREAKS).
   return { ...normalizeFitConfig(merged), snapWindowMs: fadeSnapWindowMs(S.config, { ch, block: block || null }) };
 }
 
@@ -251,7 +251,7 @@ function isMovie(file) {
 /**
  * Where a spread layout's n-1 in-program breaks go, in seconds of the
  * program (before its credits): even points, each moved to a nearby fade to
- * black while BREAKS › AD BREAKS › "Line up mid-show breaks with
+ * black while PROGRAMMING › AD BREAKS › "Line up mid-show breaks with
  * fades" is on (core/fades.js). A point with no fade in reach keeps its even
  * spot; one crowded out by its neighbour is dropped, and its time goes to the
  * break after the program.
@@ -308,7 +308,7 @@ export function actBreaksOf(file, body) {
 }
 
 /**
- * Whether a file's end credits may make up the seconds a pool-sized break needs (BREAKS › FIT TO TIME
+ * Whether a file's end credits may make up the seconds a pool-sized break needs (PROGRAMMING › FIT & FORMATS
  * SLOTS › "Let end credits make up the last seconds"): its credits start must be known (typed on the
  * file or found), not the channel's default lead.
  * @param {object} file The playlist file.
@@ -724,7 +724,7 @@ export function setBreakReachProvider(fn) {
 }
 
 /**
- * The END CREDITS speed-up (a channel's BREAKS › END CREDITS, or a file's own
+ * The END CREDITS speed-up (a channel's PROGRAMMING › END CREDITS, or a file's own
  * lead) for a file on a channel that is NOT fitted: { leadS, rate }, or null
  * when it doesn't apply. The break plan (interstitials.js planBreaks) puts it
  * in the schedule and broadcast-fx.js's scheduleCreditsSpeedup reads the same
@@ -785,10 +785,10 @@ export function creditsStartSummary(ch, file) {
   else if ((fitCfg || cs.enabled) && foundCreditsLead(file, S.config)) { source = 'found'; leadS = foundCreditsLead(file, S.config); }
   else if (fitCfg) { source = 'channel'; leadS = fitCfg.creditsLeadSeconds; }
   else if (cs.enabled && Number(cs.leadSeconds) > 0) { source = 'channel'; leadS = Number(cs.leadSeconds); }
-  if (source === 'none') return result('none', null, false, 'This channel’s credits speed-up (BREAKS › END CREDITS) is off, so nothing is sped up unless you set a time here.');
+  if (source === 'none') return result('none', null, false, 'This channel’s credits speed-up (PROGRAMMING › END CREDITS) is off, so nothing is sped up unless you set a time here.');
 
   const applies = fitCfg ? fitCfg.creditsApplies : (cs.applies || 'always');
-  if (applies === 'never') return result(source, leadS, false, 'This channel’s credits speed-up (BREAKS › END CREDITS) is set to Never.');
+  if (applies === 'never') return result(source, leadS, false, 'This channel’s credits speed-up (PROGRAMMING › END CREDITS) is set to Never.');
   if (applies === 'movies' && !isMovie(file)) return result(source, leadS, false, 'This channel only speeds up movies. Set Content type to Movie to include this title.');
   if (applies === 'fit' && !fitCfg) return result(source, leadS, false, 'This channel only speeds up credits to fit a time slot, and Fit to time slots is off.');
   return result(source, leadS, true, fitCfg && applies === 'fit' ? 'Sped up only when the program needs it to fit its time slot.' : '');

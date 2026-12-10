@@ -1,9 +1,9 @@
 // Fit to time slots settings (core/fit.js).
-//   - renderProgramFitPanel: the box-wide defaults, BREAKS › FIT TO TIME SLOTS
+//   - renderProgramFitPanel: the box-wide defaults, PROGRAMMING › FIT & FORMATS
 //     (S.config.programFit, settings.set), in the page's three cards, and the
-//     fitted-credits rows on BREAKS › END CREDITS. Built from FIT_FIELDS (the
+//     fitted-credits rows on PROGRAMMING › END CREDITS. Built from FIT_FIELDS (the
 //     registry's `fit: true` entries).
-//   - buildProgramFitChannelPanel: a channel's own BREAKS › FIT TO TIME SLOTS
+//   - buildProgramFitChannelPanel: a channel's own PROGRAMMING › FIT & FORMATS
 //     (ch.programFit), the same cards as OverrideRows (break-cards.js), with a
 //     preview of the next programs.
 import { S, dispatch, viewNow } from '../core/state.js';
@@ -152,7 +152,7 @@ function buildBoxRows(host, creditsHost) {
 export function renderProgramFitPanel() {
   const host = document.getElementById('program-fit-rows');
   if (!host) return;
-  // BREAKS › END CREDITS holds the credits fields (docs/design/14 §4).
+  // PROGRAMMING › END CREDITS holds the credits fields (docs/design/14 §4).
   const creditsHost = document.getElementById('program-credits-rows');
   if (!boxRowsBuilt) buildBoxRows(host, creditsHost);
   const box = boxSettings();
@@ -214,7 +214,7 @@ function previewList(ch) {
 }
 
 /**
- * Builds a channel's own BREAKS › FIT TO TIME SLOTS page (ch.programFit): the Fit page's cards as
+ * Builds a channel's own PROGRAMMING › FIT & FORMATS page (ch.programFit): the Fit page's cards as
  * OverrideRows (break-cards.js), each following the box until set, and a preview of the next programs
  * that redraws after each edit.
  * @param {object} ch The channel config.

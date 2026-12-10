@@ -45,7 +45,7 @@ export function isSignOnOpen() {
  * @returns {boolean} False when there is nothing to say and no card was shown.
  */
 export function showSignOnCard() {
-  // ON SCREEN › PROGRAM CARDS › "Welcome-back card" and how long away counts.
+  // LOOK › PROGRAM CARDS › "Welcome-back card" and how long away counts.
   const opts = S.config.signOnCard || {};
   if (opts.enabled === false) return false;
   const hours = Number(opts.awayHours);

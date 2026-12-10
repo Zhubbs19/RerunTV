@@ -25,7 +25,7 @@ export default function ProgramDetailsPage() {
           <li>the tags stored inside the video files themselves;</li>
           <li>a poster beside your media: a file's own <code>-poster</code> or <code>-thumb</code> image, or a <code>poster.jpg</code> or <code>folder.jpg</code> in its folder.</li>
         </ul>
-        <p>To do every channel at once, or fill in new files as they arrive, use <span className="menu-path">Library › Sync › Details from your files</span>. When there's no poster at all, the details card uses a frame from the file itself.</p>
+        <p>To do every channel at once, or fill in new files as they arrive, use <span className="menu-path">Library › Sync & tags › Details from your files</span>. When there's no poster at all, the details card uses a frame from the file itself.</p>
       </section>
 
       <section>
@@ -49,7 +49,7 @@ export default function ProgramDetailsPage() {
         <ul>
           <li>A channel's <span className="menu-path">Content › Titles</span> page: Auto-fill, Match and TVmaze for the files you pick, and each title's own Details.</li>
           <li>Plug-in keys and settings: <span className="menu-path">Setup › Plug-ins</span>.</li>
-          <li>Card options and how long they stay up: <span className="menu-path">Setup › On screen › Program cards</span>. Cast and air date on the program page: <span className="menu-path">Setup › Guide &amp; time machine › Guide</span>.</li>
+          <li>Card options and how long they stay up: <span className="menu-path">Setup › Look › Program cards</span>. Cast and air date on the program page: <span className="menu-path">Setup › Guide &amp; time machine › Guide</span>.</li>
         </ul>
       </section>
     </FeatureLayout>

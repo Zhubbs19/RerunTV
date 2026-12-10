@@ -122,7 +122,7 @@ let settingMemoGen = -1;
 let settingMemoConfig = null;
 
 /**
- * How long a trivia card stays on screen: BREAKS › STATION BREAKS › "Trivia card on screen"
+ * How long a trivia card stays on screen: PROGRAMMING › STATION PROGRAMMING › "Trivia card on screen"
  * (trivia.cardSeconds, 4-20, default 8), or the channel's or block's own. Part of the schedule.
  * @param {?object} [ch] The channel config.
  * @param {?object} [block] The schedule block airing.
@@ -134,8 +134,8 @@ function triviaDurationS(ch, block, atMs = null) {
 }
 /**
  * How long a text-only station ID (a pool entry's text, or the generated one) stays on screen:
- * BREAKS › STATION BREAKS › "Generated station ID on screen" (stationId.textSeconds, 3-20,
- * default 5), or the channel's or block's own (BREAKS › STATION BREAKS). Part of the schedule.
+ * PROGRAMMING › STATION PROGRAMMING › "Generated station ID on screen" (stationId.textSeconds, 3-20,
+ * default 5), or the channel's or block's own (PROGRAMMING › STATION BREAKS). Part of the schedule.
  * @param {?object} [ch] The channel config.
  * @param {?object} [block] The schedule block airing.
  * @param {?number} [atMs=null] When it airs on the clock (its daypart's own value), or null for a planned one.
@@ -148,7 +148,7 @@ export function channelIdTextDurationS(ch, block, atMs = null) {
 
 /**
  * The station ID cadence for the channel and block airing: whether IDs run and how often
- * (BREAKS › STATION BREAKS, or a channel's or block's own on its STATION ID page).
+ * (PROGRAMMING › STATION BREAKS, or a channel's or block's own on its STATION ID page).
  * @param {?object} ch The channel config.
  * @param {?object} block The schedule block airing, or null.
  * @param {?number} [atMs=null] When, for station IDs on the clock (the daypart on then); null for planned ones.
@@ -164,7 +164,7 @@ export function stationIdIntervalMs(ch, block, atMs = null) {
 }
 
 /**
- * When station IDs air (BREAKS › STATION BREAKS, or a channel's or block's own): 'clock' (on the
+ * When station IDs air (PROGRAMMING › STATION BREAKS, or a channel's or block's own): 'clock' (on the
  * hour's cadence, over the show) or 'between' (between programs, the show waits).
  * @param {?object} ch The channel config.
  * @param {?object} block The schedule block airing, or null.
@@ -454,7 +454,7 @@ export function boundarySlot(source, atMs, knownPos) {
 // nextCandidateBoundary, and everything built on them (next/previous break,
 // the guide's break marks), always agree on where a break is.
 //
-// BREAKS › AD BREAKS › "Line up mid-show breaks with fades" moves each
+// PROGRAMMING › AD BREAKS › "Line up mid-show breaks with fades" moves each
 // slot to the best nearby fade in the file's own `breakMarks` (found by
 // main/media/breakdetect.js and saved on the playlist entry; core/fades.js).
 // The marks are part of config, so this stays a pure function of (channel,
@@ -631,7 +631,7 @@ function windowEndingAt(pool, type, ch, block, seedKey, slotIndex, windowEnd, fa
  * @returns {boolean} Whether the switch is on (block, then channel, then box-wide).
  */
 function noRepeatSetting(key, ch, block) {
-  // A block's or channel's own value (BREAKS › AD BREAKS, a block's SETTINGS panel) can
+  // A block's or channel's own value (PROGRAMMING › AD BREAKS, a block's SETTINGS panel) can
   // force it on or off; so can the older switch inside its own ad override
   // (owner.commercials). Unset inherits: block, then channel, then the box.
   const entry = settingById(NO_REPEAT_IDS[key]);
@@ -676,7 +676,7 @@ function firstNonEmpty(...lists) {
 }
 
 /**
- * Which generated bump-ins and bump-outs a break gets (BREAKS › STATION BREAKS › Generated
+ * Which generated bump-ins and bump-outs a break gets (PROGRAMMING › STATION PROGRAMMING › Generated
  * bump-ins and bump-outs, a channel's or block's own setting first): only where the pool has
  * no bumper of its own for that end of the break.
  * @param {object} ch The channel config.
@@ -696,7 +696,7 @@ export function generatedBumpers(ch, block) {
 }
 
 /**
- * Whether a break gets a generated network promo, and how (BREAKS › STATION BREAKS › Generated
+ * Whether a break gets a generated network promo, and how (PROGRAMMING › STATION PROGRAMMING › Generated
  * network promos, a channel's or block's own setting first). Every Nth break by its slot number.
  * @param {object} ch The channel config.
  * @param {?object} block The schedule block airing, or null.
@@ -831,7 +831,7 @@ function adWeigher(ch, block) {
 const spotLengthMs = (entry) => entryDurationS(entry, 0) * 1000 + entryWaitMs(entry);
 
 /**
- * Whether breaks with a target length are filled to it exactly (BREAKS › AD BREAKS "Pick ads that
+ * Whether breaks with a target length are filled to it exactly (PROGRAMMING › AD BREAKS "Pick ads that
  * fill each break exactly"), and the gap that still counts as exact.
  * @param {?object} ch The channel.
  * @param {?object} block The block airing, or null.
@@ -926,7 +926,7 @@ function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podM
 
   const commList = eligible('commercial', commTags);
   const commAlts = eligibleAll('commercial', commTags);
-  // "Fill each break to about" (BREAKS › AD BREAKS): ads until the next would pass that length,
+  // "Fill each break to about" (PROGRAMMING › AD BREAKS): ads until the next would pass that length,
   // instead of a count; a preset, flow pod or block ad override keeps its own count.
   // A tape's own break is its whole length, bumpers included: the ads fill what the bump-in already
   // took and the bump-out will take leave (the same seeded out pick as below, which ads can't change).
@@ -978,7 +978,7 @@ function buildPod(pool, ch, block, seedKey, slotIndex, windowStart, podMin, podM
       pushAd(entry);
     }
   }
-  // Trivia "in breaks" (BREAKS › STATION BREAKS): a card after the ads.
+  // Trivia "in breaks" (PROGRAMMING › STATION BREAKS): a card after the ads.
   if (adMs > 0 && triviaTiming(ch, block) === 'inBreaks' && triviaIntervalMs(ch, block)) {
     const trivia = pickDeterministic(eligible('trivia', fileTags), `${seedKey}:trivia`, slotIndex, weigher.weight);
     if (trivia) {
@@ -1469,7 +1469,7 @@ function fitBreakAt(ch, source, atMs, pool, knownPos) {
 // jump, tuning in, the guide — then finds the program minutes further on
 // after every break, as if it had kept playing during the ads.
 //
-// With BREAKS › AD BREAKS › "Shows pause for ad breaks" on (the
+// With PROGRAMMING › AD BREAKS › "Shows pause for ad breaks" on (the
 // default), every source that isn't fitted to time slots gets a break plan
 // instead: each file is swapped for a copy whose `duration` is its AIR time
 // (program plus its own breaks) and whose `fit` is a plan in core/fit.js's
@@ -1495,8 +1495,8 @@ function fitBreakAt(ch, source, atMs, pool, knownPos) {
 // keeps the overlay model.
 
 /**
- * BREAKS › AD BREAKS › "Shows pause for ad breaks" (default on),
- * which a channel (BREAKS › AD BREAKS) or a schedule block can turn on or off for
+ * PROGRAMMING › AD BREAKS › "Shows pause for ad breaks" (default on),
+ * which a channel (PROGRAMMING › AD BREAKS) or a schedule block can turn on or off for
  * itself: pauseForBreaks 'on' | 'off' | unset (follow the next level up).
  * @param {?object} ch The channel.
  * @param {?object} block The schedule block airing, or null.
@@ -1512,7 +1512,7 @@ export function breaksPauseProgram(ch, block) {
   return cm.pauseForBreaks !== false;
 }
 
-// BREAKS › AD BREAKS › "Keep breaks from a show's start and end":
+// PROGRAMMING › AD BREAKS › "Keep breaks from a show's start and end":
 // how close a planned break may sit to either edge before it moves onto that
 // edge. 0 leaves every break where its cadence put it.
 export const PLAN_EDGE_SNAP_DEFAULT_S = 60;
@@ -1530,13 +1530,13 @@ function planEdgeSnapS(ch, block) {
 }
 
 /**
- * BREAKS › AD BREAKS › "Ad variety": which other spots a planned
+ * PROGRAMMING › AD BREAKS › "Ad variety": which other spots a planned
  * break may swap in when it airs again. 'same' (default) takes spots of the
  * same length to the second; 'shorter' also takes spots up to
  * adVarietySeconds shorter (the rest of the slot is held on black, breaks.js);
  * 'off' plays the planned spots every time. Never a longer spot: a planned
  * break's length is part of when everything after it airs.
- * A channel or block can set its own (BREAKS › AD BREAKS).
+ * A channel or block can set its own (PROGRAMMING › AD BREAKS).
  * @param {?object} ch The channel config.
  * @param {?object} block The schedule block airing, or null.
  * @returns {{mode: string, shorterS: number}} The variety mode and how much shorter a swap may be, in seconds.
@@ -1977,7 +1977,7 @@ function planFile(ch, block, pool, lookup, forcedPool, files, file, i, d, startS
 }
 
 /**
- * "Commercial minutes per hour, at most" (BREAKS › AD BREAKS): in a file's plan, ads past the cap for
+ * "Commercial minutes per hour, at most" (PROGRAMMING › AD BREAKS): in a file's plan, ads past the cap for
  * its length are left out, in airing order; a pod left with no ads loses its bumpers too.
  * @param {?object} ch The channel.
  * @param {?object} block The block airing, or null.
@@ -2202,7 +2202,7 @@ function plannedSegments(ch, seg, breakStart, breakEnd, block = null, rating = n
 const unsoldPromos = new Map();
 
 /**
- * The traffic rules for a channel and block at a break's time (BREAKS › AD BREAKS › Traffic, or the
+ * The traffic rules for a channel and block at a break's time (PROGRAMMING › AD BREAKS › Traffic, or the
  * channel's, block's or daypart's own).
  * @param {?object} ch The channel.
  * @param {?object} block The block airing, or null.
@@ -2819,7 +2819,7 @@ function breakAtSource(ch, source, atMs) {
     }
   }
 
-  // Station IDs: the box's cadence, or the channel's or block's own (BREAKS › STATION BREAKS).
+  // Station IDs: the box's cadence, or the channel's or block's own (PROGRAMMING › STATION BREAKS).
   // On the clock, the daypart on decides (docs/design/20 C5): read at the instant asked about.
   const sidIntervalMs = stationIdTiming(ch, block) === 'clock' ? stationIdIntervalMs(ch, block, atMs) : null;
   if (sidIntervalMs) {

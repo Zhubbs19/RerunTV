@@ -265,5 +265,7 @@ export function renderTagTaxonomyPanel() {
 // from a completely different tab (TITLES), so without this it would show
 // a stale snapshot from whenever the setup screen was first opened until
 // the user happened to make an edit inside this panel itself.
-const tagtaxonomySubtabBtn = document.querySelector('.setup-subtab-btn[data-subtab="tagtaxonomy"]');
-if (tagtaxonomySubtabBtn) tagtaxonomySubtabBtn.addEventListener('click', renderTagTaxonomyPanel);
+// Tags share a page with Sync (docs/design/22 §9), so either button draws them.
+['tagtaxonomy', 'librarysync'].forEach((subtab) => {
+  document.querySelector(`.setup-subtab-btn[data-subtab="${subtab}"]`)?.addEventListener('click', renderTagTaxonomyPanel);
+});

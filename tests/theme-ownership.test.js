@@ -1,6 +1,6 @@
 // Who decides the painted theme (renderer/js/display/identity.js): the box theme, unless a
 // household profile other than Everyone has its own. Everyone is the box itself, so a theme saved
-// on it must never override Setup › On Screen › Theme. Also checks that the three primary packs
+// on it must never override Setup › Look › Theme. Also checks that the three primary packs
 // name the screen shape of their set (registerThemePack `screenShape`, used by Auto screen shape),
 // the cap on the guide and menu size (cable-guide/model.js), and contrast.js's readableInk.
 const test = require('node:test');

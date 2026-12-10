@@ -114,17 +114,18 @@ export function isSimpleSearchTarget(target) {
   return true;
 }
 
-// Sections follow docs/design/14 §5 (the registry's SECTIONS). The data-tab ids
-// are older than the names: programming is Breaks, display is Picture & sound,
-// guide is On screen, audio is System.
+// Sections follow docs/design/22 §9 (the registry's SECTIONS). The data-tab ids
+// are older than the names: programming is Programming (once Breaks), display is
+// Picture & sound, guide is Look, audio is System, ondemand is On Demand & DVR.
 const SETUP_SECTION_COPY = {
   channels: ['CHANNEL LINEUP', 'Build and manage the channels you watch, their media, identity, and schedule.'],
-  programming: ['BREAKS', 'Ad breaks and how shows pause for them, end credits, fitting programs to time slots, station breaks, flows and the ad pool.'],
-  library: ['LIBRARY', 'Your catalogue, importing media and recordings, smart channels and presets, auto-curate, folder sync and tags.'],
+  programming: ['PROGRAMMING', 'Ad breaks and how shows pause for them, station breaks, end credits, fitting programs to time slots and formats, flows and the ad pool.'],
+  library: ['LIBRARY', 'Your catalogue, importing media and recordings, smart channels and auto-curate, presets, folder sync and tags.'],
   display: ['PICTURE & SOUND', 'The picture and CRT look, every sound setting, and the screen and window.'],
-  guide: ['ON SCREEN', 'The theme, the logo bug, program cards and up next, the clock and hint bar, overlays and custom CSS.'],
-  guidetm: ['GUIDE & TIME MACHINE', 'The program guide, reminders, and the time machine.'],
-  household: ['HOUSEHOLD', 'Who’s watching, recordings, watching together, and the parental lock.'],
+  guide: ['LOOK', 'The theme and era, the logo bug, program cards and up next, the clock and hint bar, overlays, sizes and custom CSS.'],
+  guidetm: ['GUIDE & TIME MACHINE', 'The program guide, search, the time machine and reminders.'],
+  ondemand: ['ON DEMAND & DVR', 'Renting from your own library, and how recordings are kept.'],
+  household: ['HOUSEHOLD', 'Who’s watching, watching together, and the parental lock.'],
   audio: ['SYSTEM', 'Start-up and power, remote and keys, this device, the network, updates, backups and diagnostics.'],
   plugins: ['PLUG-INS', 'Manage optional channels, themes, on-screen features, integrations, and their permissions.'],
   help: ['HELP', 'How the box works, keyboard shortcuts, and what’s new.'],
@@ -133,7 +134,7 @@ const SETUP_SECTION_COPY = {
 const SIMPLE_SECTION_DESCRIPTIONS = {
   channels: 'Add a channel, choose its media, and start watching.',
   display: 'Adjust the picture, screen, speakers, and volume.',
-  guide: 'Choose the theme, era, clock, and hint bar.',
+  guide: 'Choose the theme, era, sizes, clock, and hint bar.',
   guidetm: 'Set up the guide and the time machine.',
   audio: 'Set startup and power behavior, updates, and backups.',
   help: 'Get started and find keyboard shortcuts.',
@@ -240,7 +241,8 @@ setupTabBtns.forEach((btn) => {
     revealPanel(Array.from(setupTabPanels).find((p) => p.dataset.tabPanel === tab));
     if (tab === 'help') renderHelpTab();
     if (tab === 'plugins') { renderPluginsTab(); renderPluginDiagnostics(); }
-    if (tab === 'household') refreshHouseholdPanel();
+    // Household's profiles and the DVR page's recordings are the same profile data.
+    if (tab === 'household' || tab === 'ondemand') refreshHouseholdPanel();
     restoreActiveSubtabPanels();
     syncDiagnosticsMonitor();
     updateBreadcrumb();
@@ -262,7 +264,7 @@ export function resetSetupTabs() {
   setupTabPanels.forEach((p) => p.classList.toggle('hidden', p.dataset.tabPanel !== lastSetupTab));
   if (lastSetupTab === 'help') renderHelpTab();
   if (lastSetupTab === 'plugins') { renderPluginsTab(); renderPluginDiagnostics(); }
-  if (lastSetupTab === 'household') refreshHouseholdPanel();
+  if (lastSetupTab === 'household' || lastSetupTab === 'ondemand') refreshHouseholdPanel();
   restoreActiveSubtabPanels();
   syncDiagnosticsMonitor();
   updateBreadcrumb();
@@ -277,21 +279,37 @@ export function resetSetupTabs() {
 // scoped to its own parent instead of the whole document. Used to split a
 // top-level tab that outgrew "everything in one scroll" (DISPLAY, PROGRAMMING,
 // AUDIO & SYSTEM) — see index.html for the markup shape.
+/**
+ * Whether a sub-tab panel shows while a sub-tab is open: its own, or a merged page's panel
+ * (data-subtab-with, docs/design/22 §9: Formats shows on Fit & formats).
+ * @param {HTMLElement} panel A `.setup-subtab-panel`.
+ * @param {string} subtab The open sub-tab's id.
+ * @returns {boolean} True when the panel shows.
+ */
+function panelShowsWith(panel, subtab) {
+  return panel.dataset.subtabPanel === subtab || panel.dataset.subtabWith === subtab;
+}
+
 document.querySelectorAll('.setup-subtabs').forEach((bar) => {
   const parent = bar.parentElement;
   const btns = Array.from(bar.querySelectorAll('.setup-subtab-btn'));
   btns.forEach((btn) => {
     btn.addEventListener('click', () => {
       if (settingsView === 'simple' && !btn.hasAttribute('data-simple-settings')) setSettingsView('advanced');
-      btns.forEach((b) => b.classList.toggle('active', b === btn));
+      // A page merged into another (data-subtab-merged) has a hidden button that search, the
+      // registry's homes and links still click: it opens the page it joined and scrolls to its part.
+      const merged = btn.dataset.subtabMerged;
+      const shown = merged ? btns.find((b) => b.dataset.subtab === merged) || btn : btn;
+      btns.forEach((b) => b.classList.toggle('active', b === shown));
       // A page that lives under another (data-subtab-parent: the Splicer is IMPORT's Recordings tab) keeps
       // its parent's button lit; its own button is hidden.
-      btns.forEach((b) => b.classList.toggle('is-parent-active', b.dataset.subtab === btn.dataset.subtabParent));
-      parent.querySelectorAll('[data-goto-subtab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.gotoSubtab === btn.dataset.subtab)));
+      btns.forEach((b) => b.classList.toggle('is-parent-active', b.dataset.subtab === shown.dataset.subtabParent));
+      parent.querySelectorAll('[data-goto-subtab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.gotoSubtab === shown.dataset.subtab)));
       parent.querySelectorAll(':scope > .setup-subtab-panel').forEach((p) => {
-        p.classList.toggle('hidden', p.dataset.subtabPanel !== btn.dataset.subtab);
+        p.classList.toggle('hidden', !panelShowsWith(p, shown.dataset.subtab));
       });
-      revealPanel(parent.querySelector(`:scope > .setup-subtab-panel[data-subtab-panel="${btn.dataset.subtab}"]`));
+      revealPanel(parent.querySelector(`:scope > .setup-subtab-panel[data-subtab-panel="${shown.dataset.subtab}"]`));
+      if (merged) parent.querySelector(`:scope > .setup-subtab-panel[data-subtab-panel="${btn.dataset.subtab}"]`)?.scrollIntoView({ block: 'start' });
       syncDiagnosticsMonitor();
       updateBreadcrumb();
     });
@@ -321,7 +339,7 @@ function restoreActiveSubtabPanels() {
     const activeBtn = bar.querySelector('.setup-subtab-btn.active') || bar.querySelector('.setup-subtab-btn');
     if (!activeBtn) return;
     bar.parentElement.querySelectorAll(':scope > .setup-subtab-panel').forEach((p) => {
-      p.classList.toggle('hidden', p.dataset.subtabPanel !== activeBtn.dataset.subtab);
+      p.classList.toggle('hidden', !panelShowsWith(p, activeBtn.dataset.subtab));
     });
   });
 }

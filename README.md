@@ -340,7 +340,7 @@ the guide also scrolls backward into the past.
   missing titles, and unambiguous renames; automatic removal remains separately opt-in
 - **Program details from your files** — episode titles, descriptions, ratings, series names
   and posters read from `.nfo` files beside your media and from tags inside the files
-  (TITLES › AUTO-FILL, or LIBRARY › SYNC for every channel); only empty details are filled
+  (TITLES › AUTO-FILL, or LIBRARY › SYNC & TAGS for every channel); only empty details are filled
 - **Media library** (LIBRARY) — a catalogue of every linked file, tag suggestions grouped by
   series, and smart channels built from a saved search, always previewed before anything on
   air changes. Nothing on disk is moved or renamed

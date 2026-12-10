@@ -67,7 +67,8 @@ export function enhanceTabs(bar, { tabSelector, panelFor } = {}) {
   if (!bar) return () => {};
   const orientation = bar.getAttribute('aria-orientation') === 'vertical' ? 'vertical' : 'horizontal';
   return wireBar(bar, {
-    tabs: () => Array.from(bar.querySelectorAll(tabSelector)),
+    // A hidden tab (a page merged into another, or one opened from its parent page) isn't a stop.
+    tabs: () => Array.from(bar.querySelectorAll(tabSelector)).filter((tab) => !tab.hidden),
     orientation,
     activate: (tab) => tab.click(),
     isActive: (tab) => tab.classList.contains('active'),

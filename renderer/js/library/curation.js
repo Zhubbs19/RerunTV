@@ -324,7 +324,7 @@ function buildBlockFromPatch(patch) {
 /**
  * Writes a proposal into S.config in place. The caller records it with
  * commitConfigPatch('…') (one labelled, undoable structural patch, state.js)
- * and refreshes the CHANNELS/BUMPER & AD POOL UI itself.
+ * and refreshes the CHANNELS/AD POOL UI itself.
  * @param {object} proposal A `curateChannel` proposal.
  * @returns {?object} The new or updated channel, or `null` when the target channel is gone.
  */

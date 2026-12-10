@@ -120,7 +120,7 @@ function renderProfiles() {
       catch (e) { await alertDialog(e.message, { variant: 'error' }); }
     }));
     // The pack's name, not its id ("CABLE GUIDE CLASSIC '05", not "cable-guide-classic-05").
-    // Everyone is the box itself: its theme is the box theme (Setup › On Screen › Theme), so it
+    // Everyone is the box itself: its theme is the box theme (Setup › Look › Theme), so it
     // gets no theme of its own here (display/themes.js profileThemeOverride).
     // A pick from a short menu (the box theme or one of the skins), not a cycle through every pack.
     if (profile.id === active?.id && profile.id !== 'everyone') {

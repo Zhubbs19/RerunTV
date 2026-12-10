@@ -77,7 +77,7 @@ Rules that follow from it:
   (ads that change by the clock can't be planned per file). So does everything with the switch off.
 - Q on a planned break (`skipPlannedBreak`, `playback/breaks.js`) moves the view to the break's end
   (`S.timeOffsetMs`), the way a DVR skips ads.
-- **Generated breaks segments** (BREAKS › STATION BREAKS): with no bumper in the pool, `buildPod` lays in a
+- **Generated breaks segments** (PROGRAMMING › STATION BREAKS): with no bumper in the pool, `buildPod` lays in a
   generated bump-in/out (`generatedBumperEntry`, `entry.generated`, a fixed `durationS`), and every Nth pod a
   generated network promo (type `commercial`, `kind: 'promo'`). They are real schedule time, so they're in the
   plan like any spot, and only in a pod that has ads. Playback draws them (`playback/station-ident.js`) in the
@@ -307,9 +307,11 @@ With Picture & Sound › Screen › "Setup on the desk monitor" on, setup opens 
 
 - **Shell:** sidebar sections, a `#setup-content` scroll pane and a pinned status bar
   (docs/design/03). Section `data-tab` ids are older than their names: `display` is Picture &
-  Sound, `audio` is System, `programming` is Breaks and `guide` is On Screen; `guidetm` is Guide &
-  Time Machine and HELP is the header ? button (docs/design/14 §5). Keep ids when moving panels
-  between sections.
+  Sound, `audio` is System, `programming` is Programming (once Breaks) and `guide` is Look;
+  `guidetm` is Guide & Time Machine, `ondemand` is On Demand & DVR and HELP is the header ? button
+  (docs/design/22 §9). Keep ids when moving panels between sections. A page merged into another
+  keeps its panel (`data-subtab-with="<parent>"`) and a hidden button (`data-subtab-merged`) that
+  opens the parent page, so its id, registry `home` and search results still work.
 - **Settings registry** (`core/settings-registry.js`, docs/design/14): every setting is one entry
   (path, label, help, type, range or choices, default, home page, level, per-channel override, TV
   menu item). It's pure, so pass it the config. `tests/settings-registry.test.js` checks each static

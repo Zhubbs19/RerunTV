@@ -26,7 +26,7 @@ export const MARK_LABELS = Object.freeze({
   recap: 'Recap', intro: 'Title sequence', credits: 'End credits', postCredits: 'Scene after the credits', cards: 'Trailing cards', tag: 'Tag',
 });
 
-// The orders the fit may make time in (BREAKS › FIT TO TIME SLOTS › "Make time by"). 'cards' also takes a
+// The orders the fit may make time in (PROGRAMMING › FIT & FORMATS › "Make time by"). 'cards' also takes a
 // scene after the credits, when that may be cut.
 export const CUT_ORDERS = [
   ['cards,recap,credits,titles,speed', 'Trailing cards, recap, credits, title sequence, then speed'],

@@ -598,7 +598,7 @@ function createBreakDetectService({ dir, getFfmpegPath = () => null, run = runDe
       const header = await probe(ffmpegPath, filePath);
       result.chapters = header ? parseChapters(header) : [];
     }
-    // Credits over picture, only when asked for (BREAKS › "Look for credits over picture").
+    // Credits over picture, only when asked for (PROGRAMMING › "Look for credits over picture").
     if (textCredits && result.textCredits === undefined) {
       const tailStart = creditsTailStart(result.duration);
       const frames = await runRoll(ffmpegPath, filePath, tailStart);

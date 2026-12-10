@@ -201,7 +201,7 @@ export function buildAdAirsExtras(owner, { level = 'channel', channel = null, on
     block.className = 'ad-airs-block';
     const help = document.createElement('p');
     help.className = 'setting-row-help ad-airs-help';
-    help.textContent = `How often each ad airs on this ${who}. Handpicked ads lead their break; Never here leaves an ad out of this ${who}. Each ad’s own level is set in Breaks › Pool.`;
+    help.textContent = `How often each ad airs on this ${who}. Handpicked ads lead their break; Never here leaves an ad out of this ${who}. Each ad’s own level is set in Programming › Ad pool.`;
     block.append(details, help);
     rows.after(block);
   };

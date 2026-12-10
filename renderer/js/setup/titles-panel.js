@@ -859,7 +859,7 @@ export function buildTitlesPanel(target, panelEl, opts = {}) {
     const snapOff = !(S.config.commercials && S.config.commercials.snapToFades);
     const series = result.series && result.series.episodes
       ? ` Comparing episodes found the title sequence in ${result.series.withIntro} and the credits in ${result.series.withCredits}; uncertain ones wait in LIBRARY › REVIEW.` : '';
-    alertDialog(`Checked ${result.checked} of ${files.length} file${files.length === 1 ? '' : 's'}; ${result.withFades} had fades to line breaks up with, and the end credits were found in ${result.withCredits}.${series}${snapOff ? ' Turn on BREAKS › AD BREAKS › Line up mid-show breaks with fades to use the fades.' : ''}`);
+    alertDialog(`Checked ${result.checked} of ${files.length} file${files.length === 1 ? '' : 's'}; ${result.withFades} had fades to line breaks up with, and the end credits were found in ${result.withCredits}.${series}${snapOff ? ' Turn on PROGRAMMING › AD BREAKS › Line up mid-show breaks with fades to use the fades.' : ''}`);
     renderRows(search.value);
   });
 

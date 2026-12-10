@@ -113,7 +113,7 @@ const out = await page.evaluate(async () => {
     r.adsLabel = st.undoLabel();
   }
 
-  // --- credits speedup on the channel (BREAKS › END CREDITS, an override row) ---
+  // --- credits speedup on the channel (PROGRAMMING › END CREDITS, an override row) ---
   const cards = await import('app://bundle/renderer/js/setup/break-cards.js');
   const creditsHost = document.createElement('div');
   cards.buildCardRows(creditsHost, ch, 'programming/credits');

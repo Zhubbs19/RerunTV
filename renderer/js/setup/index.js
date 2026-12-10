@@ -7,7 +7,7 @@
 //   setup-schedule.js      the unified SCHEDULE tab (BLOCKS list + CALENDAR month view)
 //   setup-channels.js      the CHANNELS tab: channel list, bulk actions, folder scanning
 //   setup-interstitials.js the PROGRAMMING tab: interstitials pool, standby
-//   setup-autocurate.js    PROGRAMMING > AUTO-CURATE: curation profile wizard
+//   setup-autocurate.js    LIBRARY > SMART CHANNELS (auto-curate): curation profile wizard
 //   curation-scheduler.js  background auto-run for 'scheduled' curation profiles
 //   setup-tagtaxonomy.js   PROGRAMMING > TAG TAXONOMY: vocabulary + rename/remove tool
 //   library.js             LIBRARY > CATALOGUE / REVIEW / SMART CHANNELS (docs/design/07)

@@ -50,6 +50,17 @@ Status: proposed 2026-12-09. The bug fixes from the same audit are built (privat
 - Not yet: drawing a third-party pack without `ui: 'cable-guide'` as a cable-guide skin (§5.4). That needs
   the legacy layout gone, so it moves to the last step (§5.5).
 
+**Step 5 started (2026-12-09):** R6's section map (§9), with every `data-tab` and `data-subtab` id kept.
+- Breaks is Programming; Fit and Formats share a page; Station breaks comes before End credits; the pool
+  is Ad pool. Auto-curate sits under Smart channels, and Sync and Tags share a page.
+- On Screen is Look, with a Sizes page (the two guide sizes, interface size, setup size in TV mode).
+- Guide & Time Machine has Search and Reminders pages. On Demand & DVR (`ondemand`: `vod`, `dvr`) is new,
+  holding the On Demand card and the DVR's recordings (still filled by `refreshHouseholdPanel`).
+- A merged page keeps its panel (`data-subtab-with`) and a hidden button (`data-subtab-merged`) that opens
+  the page it joined, so registry homes, search and links still reach it; hidden tabs aren't arrow stops.
+- Not yet: Household's three pages, the channel editor's sticky header, the channel Breaks tab's four
+  cards, the ad pool table, and the header help on a desktop.
+
 Builds on doc 13 (the cable-guide layout), doc 03 (setup shell), doc 04 (theme contract), doc 10 (eras),
 doc 14 and 18 (settings registry and pages) and doc 15 (setup with a remote). Where this doc and those
 disagree, this one wins; §12 lists the changes to them.

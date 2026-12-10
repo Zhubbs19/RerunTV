@@ -1073,7 +1073,7 @@ function computeActiveCommercials(ch, atMs, fileTags, planBlock) {
 /**
  * The ad policy a channel falls back to when no flow, preset or block sets one:
  * its own legacy commercials object, else the box-wide cadence with the
- * channel's own "Ad break every" (BREAKS › AD BREAKS, ch.adIntervalMinutes) on top.
+ * channel's own "Ad break every" (PROGRAMMING › AD BREAKS, ch.adIntervalMinutes) on top.
  * Exported for the rule-stack resolver (programming-rules.js).
  * @param {object} ch The channel config.
  * @param {?object} boxCommercials The box-wide cadence (`S.config.commercials`).
@@ -1083,7 +1083,7 @@ export function channelDefaultCommercials(ch, boxCommercials) {
   if (ch.commercials) return ch.commercials;
   const own = Number(ch.adIntervalMinutes);
   // Pod size is left out: buildPod reads "Commercials per break" itself, so a
-  // channel's or block's own size (BREAKS › AD BREAKS) wins over the box's.
+  // channel's or block's own size (PROGRAMMING › AD BREAKS) wins over the box's.
   const { podMin: _podMin, podMax: _podMax, ...box } = boxCommercials || {};
   return { ...box, enabled: true, ...(own > 0 ? { intervalMinutes: own } : {}) };
 }
@@ -1366,7 +1366,7 @@ export function computeSourcePosition(source, atMs, opts) {
 
 /**
  * NEW EPISODE or REPEAT for the program at a position (docs/design/18 §10): REPEAT once it has aired
- * before. With a season start (On Screen › Program cards, or a channel's own), it is NEW again on its
+ * before. With a season start (Look › Program cards, or a channel's own), it is NEW again on its
  * first airing after the most recent one: its previous airing, one loop earlier, came before it. An
  * episode added to a running channel (`file.addedAt`) is NEW on its first airing after that.
  * Pure: computed from the anchor and the loop length, no history.

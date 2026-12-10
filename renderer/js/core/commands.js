@@ -1238,7 +1238,7 @@ const COLLECTIONS = {
   presets: { label: 'ad preset', plural: 'ad presets', path: ['interstitials', 'presets'] },
   flows: { label: 'flow', plural: 'flows', path: ['interstitials', 'flows'] },
   blocks: { label: 'block', plural: 'blocks', channelScoped: true, path: ['blocks'] },
-  // The user's own formats (core/formats.js, Breaks › Formats).
+  // The user's own formats (core/formats.js, Programming › Fit & formats).
   formats: { label: 'format', plural: 'formats', path: ['formats'] },
 };
 

@@ -1,4 +1,4 @@
-// Analysing new files in the background (docs/design/20 C11, BREAKS › AD BREAKS › "Analyse new files
+// Analysing new files in the background (docs/design/20 C11, PROGRAMMING › AD BREAKS › "Analyse new files
 // in the background"): while the setting is on, every local file on a channel that hasn't been looked
 // at gets the same read FIND FADES gives it (fades, credits, chapters, content end), one file at a time
 // with a pause between, and once a series' files are all read its episodes are compared

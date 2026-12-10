@@ -1,4 +1,4 @@
-// Breaks › FORMATS (docs/design/20 C3, core/formats.js): every format grouped by type, each drawn as a
+// Programming › Fit & formats (docs/design/20 C3, core/formats.js): every format grouped by type, each drawn as a
 // bar of acts and breaks. A built-in can be copied; a copy (config.formats) can be edited and removed.
 // Which format a box, channel or block uses is picked under Fit to Time Slots › Format.
 import { S, commitItemEdit, dispatch } from '../core/state.js';
@@ -127,7 +127,7 @@ function editorFor(f) {
       if (el.value) f[key] = el.value; else delete f[key];
       if (key === 'cutTitles' && el.value === 'shorten' && f.titlesKeepSeconds == null) f.titlesKeepSeconds = 10;
     }));
-    row(key, label, el, key === 'cutRecap' ? 'Cut parts are taken out when a program needs the time, or every time, as BREAKS › FIT TO TIME SLOTS › Cut parts of a program says.' : '');
+    row(key, label, el, key === 'cutRecap' ? 'Cut parts are taken out when a program needs the time, or every time, as PROGRAMMING › FIT & FORMATS › Cut parts of a program says.' : '');
   });
   if (f.cutTitles === 'shorten') num('titlesKeepSeconds', 'Keep of a shortened title sequence', 0, 120, 1, 'Seconds of the theme before it cuts to the program.');
   // The order this format makes time in: its own, arranged with ▲ ▼, or the channel's.

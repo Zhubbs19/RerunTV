@@ -345,7 +345,7 @@ function recordingTools(ref, rec) {
       },
       disabled: !!rec.exporting,
     }),
-    rec.formatMade ? h('span', { className: 'library-reason', text: ` Added the format “${rec.formatMade}”${rec.formatFrom ? ` from ${rec.formatFrom}` : ''} (BREAKS › FORMATS).` }) : null,
+    rec.formatMade ? h('span', { className: 'library-reason', text: ` Added the format “${rec.formatMade}”${rec.formatFrom ? ` from ${rec.formatFrom}` : ''} (PROGRAMMING › FIT & FORMATS).` }) : null,
     rec.exporting ? h('span', { className: 'library-reason', text: ' Writing the pieces (see JOBS below)…' }) : null,
     rec.exported ? h('span', { className: 'library-reason', text: ` Pieces written to ${rec.exported}.` }) : null);
 }

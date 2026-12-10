@@ -414,7 +414,7 @@ export function showSignOffMessage(ch, brk) {
 }
 
 /**
- * The channel's generated station ID for a slot between programs (BREAKS › STATION BREAKS › "Station
+ * The channel's generated station ID for a slot between programs (PROGRAMMING › STATION PROGRAMMING › "Station
  * IDs air: between programs"): its own look, covering the picture since the show waits for it.
  * @param {object} ch The channel config.
  * @param {object} brk The planned segment.

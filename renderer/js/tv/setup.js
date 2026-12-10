@@ -199,7 +199,7 @@ function channelBreaksMenu(ch) {
 }
 
 /**
- * SETUP › BREAKS › CHANNELS THAT DIFFER: every channel with its own break settings, each opening its list.
+ * SETUP › PROGRAMMING › CHANNELS THAT DIFFER: every channel with its own break settings, each opening its list.
  * @returns {Array<object>} Menu items.
  */
 function channelsThatDifferItems() {

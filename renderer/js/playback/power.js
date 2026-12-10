@@ -108,7 +108,7 @@ export function pushRemoteState() {
     // When the show comes back (wall clock, for the phone's countdown): only
     // for a break the show pauses for, since an overlaid one has no fixed end.
     breakEndsAtMs: remoteBreakEnd(ch),
-    // BREAKS › AD BREAKS › Skipping a break, so the phone offers SKIP
+    // PROGRAMMING › AD BREAKS › Skipping a break, so the phone offers SKIP
     // only where Q would work.
     skipBreaks: (S.config.commercials && S.config.commercials.skipBreaks) || 'always',
     // The outcome of the last settings patch the companion sent (see

@@ -255,7 +255,7 @@ const DEFAULT_FADE_IN_MS = 220;
 /**
  * "Fade into and out of breaks" (commercials.breakFadeMs, 0-1000): one length
  * for both directions; unset keeps the 180/220 ms pair. A channel or the block
- * airing can set its own (BREAKS › AD BREAKS), and an entry's own FADE IN / FADE OUT
+ * airing can set its own (PROGRAMMING › AD BREAKS), and an entry's own FADE IN / FADE OUT
  * still win.
  * @param {number} fallback The fade to use when nothing sets one, in ms.
  * @param {?object} [ch] The channel the break is on.
@@ -753,7 +753,7 @@ export function forceInterstitialPreview(ch, entry) {
 }
 
 /**
- * When the Q key / blue button may skip a break: BREAKS › AD BREAKS › "Skipping a
+ * When the Q key / blue button may skip a break: PROGRAMMING › AD BREAKS › "Skipping a
  * break". 'always' (the default), 'timeMachine' (only while the time machine is open, so live TV
  * plays its ads like real TV) or 'never'.
  * @returns {string} 'always', 'timeMachine' or 'never'.

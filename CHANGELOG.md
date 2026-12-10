@@ -14,7 +14,8 @@ Each GitHub release lists the entries that are new since the release before it.
 - Fixed: a break preview (AIR CHECK) could jump back to the show’s place after a change to the show airing.
 - Three looks: the guide, menus and every on-screen page now come in three skins, Cable Guide Classic ’05, Cable Guide HD ’15 and the new Cloud Guide ’16, picked from three cards on ON SCREEN › GUIDE THEME. The other theme packs are retired: a box, profile or era that used one now shows the closest of the three, and a channel’s own theme becomes a highlight colour for its number, logo plate and station ID, so the look no longer changes while you surf.
 - Cloud Guide ’16 follows the 2016 cloud-era guides: tabs along the top instead of the Quick Menu’s tiles, the program’s poster in the guide’s header, On Demand shelves beside a row of posters, rounded cells and large light type. Behind Cloud Guide menus (GUIDE & TIME MACHINE › GUIDE, or the TV menu) can play the show full screen and dimmed behind every page instead of in a corner window.
-- Guide and menu size is now two settings, one for a desk screen (140% to start) and one for TV mode (100%), from 75% to 200%; your old size becomes the desk size.
+- Guide and menu size is now two settings, one for a desk screen (140% to start) and one for TV mode (100%), from 75% to 200%; your old size becomes the desk size. They sit with the interface size and setup size on LOOK › SIZES.
+- Setup is rearranged: BREAKS is now PROGRAMMING (Fit to time slots and Formats share one page, and the pool is AD POOL), ON SCREEN is now LOOK, Auto-curate sits under Smart channels and Sync and Tags share a page, GUIDE & TIME MACHINE has its own SEARCH and REMINDERS pages, and the new ON DEMAND & DVR section holds the On Demand settings and the DVR’s recordings. Search finds every setting where it now lives.
 
 ## 2026-12-08
 

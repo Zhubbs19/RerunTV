@@ -331,7 +331,7 @@ export function formatSlotLabel(ms) {
 /**
  * Seconds before a file's end where its credits were found to start
  * (file.creditsFound, from FIND FADES / FIND ACT BREAKS), or null when none
- * were found or BREAKS › AD BREAKS › "Speed up credits from
+ * were found or PROGRAMMING › AD BREAKS › "Speed up credits from
  * where they start" is off. Callers put it in place of a channel's default
  * lead time; a lead typed for the file itself still wins over it.
  * @param {object} file A channel file entry ({ path, title?, ... }).

@@ -3,7 +3,7 @@
 // entry for the file as `breakMarks: [{ at, strength }]`. An empty list means
 // "looked, found none", so a file is never decoded twice. What the marks do
 // to the schedule is interstitials.js midSlots (and fit.js's spread breaks on
-// a fitted channel), behind BREAKS › AD BREAKS › "Line up mid-show
+// a fitted channel), behind PROGRAMMING › AD BREAKS › "Line up mid-show
 // breaks with fades".
 //
 // The same read finds where the end credits start, saved as `creditsFound:

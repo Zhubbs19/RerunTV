@@ -103,6 +103,8 @@ export function searchActions() {
     const name = tabBtn.getAttribute('aria-label') || tabBtn.textContent.trim();
     actions.push({ label: `Go to ${name}`, hint: 'SECTION', run: goToTab(tabId) });
     panel.querySelectorAll('.setup-subtab-btn').forEach((subBtn) => {
+      // A merged page's hidden button just opens the page it joined, which is listed already.
+      if (subBtn.dataset.subtabMerged) return;
       const parentBtn = subBtn.dataset.subtabParent && panel.querySelector(`.setup-subtab-btn[data-subtab="${subBtn.dataset.subtabParent}"]`);
       const page = parentBtn ? `${parentBtn.textContent.trim()} › ${subBtn.textContent.trim()}` : subBtn.textContent.trim();
       actions.push({ label: `Go to ${name} › ${page}`, hint: 'SECTION', run: goToTab(tabId, subBtn) });

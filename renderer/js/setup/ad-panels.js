@@ -6,7 +6,7 @@ import { attachTagAutocomplete, buildBreakpointTrack, commitOwnerFields, parsePo
 import { buildAdAirsExtras, buildCardRows } from './break-cards.js';
 
 /**
- * Per-channel BREAKS › AD BREAKS: the channel's master switch for ads, then
+ * Per-channel PROGRAMMING › AD BREAKS: the channel's master switch for ads, then
  * the Ad breaks page's cards (How often, Where breaks go, Which ads) as
  * OverrideRows (break-cards.js, docs/design/18 §3.5). Content tags moved to
  * OVERVIEW (buildChannelContentTags).

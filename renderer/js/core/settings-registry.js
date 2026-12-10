@@ -2432,7 +2432,7 @@ export const SETTINGS = [
     type: 'number',
     range: { min: 75, max: 200, step: 5, unit: '%' },
     default: 140,
-    home: 'guidetm/guidegrid',
+    home: 'guide/sizes',
     bound: true,
     level: 'advanced',
     synonyms: 'scale scaling size zoom bigger smaller text guide menu percent percentage desk desktop monitor',
@@ -2446,7 +2446,7 @@ export const SETTINGS = [
     type: 'number',
     range: { min: 75, max: 200, step: 5, unit: '%' },
     default: 100,
-    home: 'guidetm/guidegrid',
+    home: 'guide/sizes',
     bound: true,
     level: 'advanced',
     synonyms: 'scale scaling size zoom bigger smaller text guide menu percent percentage tv couch remote',
@@ -2459,7 +2459,7 @@ export const SETTINGS = [
     help: 'Show a run of very short programs as one cell you can open.',
     type: 'switch',
     default: true,
-    home: 'guidetm/guidegrid',
+    home: 'guidetm/search',
     level: 'advanced',
     synonyms: 'bumpers shorts short programs merge group cartoons clutter',
     tv: { section: 'guide', label: 'GROUP SHORTS' },
@@ -2471,7 +2471,7 @@ export const SETTINGS = [
     help: 'Search lists each show once, with its airings one press away, instead of every airing in a row.',
     type: 'switch',
     default: true,
-    home: 'guidetm/guidegrid',
+    home: 'guidetm/search',
     level: 'advanced',
     synonyms: 'search results group show title airings episodes duplicates',
     tv: { section: 'guide', label: 'GROUP SEARCH BY SHOW' },
@@ -2484,7 +2484,7 @@ export const SETTINGS = [
     help: 'Rent movies and shows from your media library in the menus and on the On Demand channel.',
     type: 'switch',
     default: true,
-    home: 'guidetm/guidegrid',
+    home: 'ondemand/vod',
     bound: true,
     level: 'basic',
     synonyms: 'on demand vod rent rental movies library watch any time',
@@ -2498,7 +2498,7 @@ export const SETTINGS = [
     type: 'choice',
     choices: [['24', '24 hours'], ['48', '48 hours'], ['72', '3 days'], ['168', '1 week']],
     default: '24',
-    home: 'guidetm/guidegrid',
+    home: 'ondemand/vod',
     bound: true,
     level: 'advanced',
     dependsOn: 'ondemand-enabled',
@@ -2512,7 +2512,7 @@ export const SETTINGS = [
     help: 'Titles show a pretend price and ask you to order them. Nothing is ever charged. Off makes everything free.',
     type: 'switch',
     default: true,
-    home: 'guidetm/guidegrid',
+    home: 'ondemand/vod',
     bound: true,
     level: 'advanced',
     dependsOn: 'ondemand-enabled',
@@ -2527,7 +2527,7 @@ export const SETTINGS = [
     type: 'number',
     range: { min: 1, max: 365, step: 1, unit: 'days' },
     default: 30,
-    home: 'guidetm/guidegrid',
+    home: 'ondemand/vod',
     bound: true,
     level: 'advanced',
     dependsOn: 'ondemand-enabled',
@@ -2541,7 +2541,7 @@ export const SETTINGS = [
     type: 'number',
     range: { min: 0, max: 600, step: 15, unit: 's' },
     default: 60,
-    home: 'guidetm/guidegrid',
+    home: 'ondemand/vod',
     bound: true,
     level: 'advanced',
     dependsOn: 'ondemand-enabled',
@@ -2633,7 +2633,7 @@ export const SETTINGS = [
     type: 'number',
     range: { min: 1, max: 30, step: 1 },
     default: 1,
-    home: 'guidetm/guidegrid',
+    home: 'guidetm/reminders',
     level: 'advanced',
   },
   {
@@ -2643,7 +2643,7 @@ export const SETTINGS = [
     help: 'Change the channel for you instead of waiting for TUNE NOW.',
     type: 'switch',
     default: false,
-    home: 'guidetm/guidegrid',
+    home: 'guidetm/reminders',
     level: 'advanced',
     tv: { section: 'guide', label: 'TUNE FOR REMINDERS' },
   },
@@ -2654,7 +2654,7 @@ export const SETTINGS = [
     help: 'Also notify when the RerunTV window isn’t in front.',
     type: 'switch',
     default: true,
-    home: 'guidetm/guidegrid',
+    home: 'guidetm/reminders',
     level: 'advanced',
   },
   {
@@ -2922,7 +2922,7 @@ export const SETTINGS = [
     type: 'choice',
     choices: [['auto', 'Auto (Recommended)'], ['100', '100%'], ['125', '125%'], ['150', '150%'], ['175', '175%'], ['200', '200%']],
     default: 'auto',
-    home: 'audio/device',
+    home: 'guide/sizes',
     level: 'advanced',
     synonyms: 'zoom scale text size',
   },
@@ -2938,7 +2938,7 @@ export const SETTINGS = [
     choices: [['100', '100%'], ['125', '125%'], ['150', '150%'], ['175', '175%'], ['200', '200%']],
     default: '150',
     fill: true,
-    home: 'audio/device',
+    home: 'guide/sizes',
     bound: true,
     level: 'advanced',
     synonyms: 'setup size tv mode couch remote read bigger text zoom scale',
@@ -3383,7 +3383,7 @@ export const SETTINGS = [
     id: 'program-fit-format',
     path: ['programFit', 'format'],
     label: 'Format',
-    help: 'A slot type with its era’s program length, break shape, station ID and credits (Breaks › Formats). Auto uses the settings on this page as they are.',
+    help: 'A slot type with its era’s program length, break shape, station ID and credits (Programming › Fit & formats). Auto uses the settings on this page as they are.',
     type: 'choice',
     choices: [['', 'Auto (the settings on this page)'], ...BUILT_IN_FORMATS.map((f) => [f.id, f.label])],
     choicesFrom: 'formats',
@@ -3871,7 +3871,7 @@ export const SETTINGS = [
     fit: true,
     override: { channel: ['programFit', 'creditsAudio'], block: ['programFit', 'creditsAudio'], page: 'fit' },
   },
-  // A channel's END CREDITS speed-up (ch.creditsSpeedup, its BREAKS › END CREDITS
+  // A channel's END CREDITS speed-up (ch.creditsSpeedup, its PROGRAMMING › END CREDITS
   // page) has no box-wide value of its own; a schedule block can set its own
   // over the channel's (block.creditsSpeedup, core/fit.js creditsSettingsFor),
   // from the block's SETTINGS panel (`blockCredits`).
@@ -4447,13 +4447,15 @@ const CARD_LISTS = {
     ['static', 'Channel static', ['static-enabled', 'static-intensity', 'static-duration']],
   ],
   'guidetm/guidegrid': [
-    ['grid', 'Guide', ['guide-slots', 'guide-slot-minutes', 'guide-channel-names', 'guide-rail-logos', 'cable-guide-scale-desktop', 'cable-guide-scale-tv', 'guide-specials-top', 'guide-opens-as', 'guide-live-preview', 'cloud-backdrop']],
-    ['search', 'Search & shorts', ['guide-merge-shorts', 'search-group-by-title']],
+    ['grid', 'Guide', ['guide-slots', 'guide-slot-minutes', 'guide-channel-names', 'guide-rail-logos', 'guide-specials-top', 'guide-opens-as', 'guide-live-preview', 'cloud-backdrop']],
     ['info', 'Program info', ['program-info-credits', 'guide-card-duration']],
-    ['ondemand', 'On demand', ['ondemand-enabled', 'ondemand-rental-hours', 'ondemand-show-prices', 'ondemand-new-days', 'ondemand-preview-seconds']],
-    ['reminders', 'Program reminders', ['reminder-lead', 'reminder-auto-tune', 'reminder-notify']],
     ['genre', 'Genre colors', ['guide-genre-colors']],
   ],
+  // docs/design/22 §9: search, reminders, sizes and On Demand each have their own page now.
+  'guidetm/search': [['search', 'Search & shorts', ['guide-merge-shorts', 'search-group-by-title']]],
+  'guidetm/reminders': [['reminders', 'Program reminders', ['reminder-lead', 'reminder-auto-tune', 'reminder-notify']]],
+  'guide/sizes': [['sizes', 'Sizes', ['cable-guide-scale-desktop', 'cable-guide-scale-tv', 'ui-scale', 'setup-tv-scale']]],
+  'ondemand/vod': [['ondemand', 'On demand', ['ondemand-enabled', 'ondemand-rental-hours', 'ondemand-show-prices', 'ondemand-new-days', 'ondemand-preview-seconds']]],
   'audio/keys': [
     ['tuning', 'Tuning & controls', ['startup-channel', 'entry-delay', 'scan-dwell', 'sleep-steps', 'sleep-countdown-minutes']],
     ['buttons', 'Remote buttons', SETTINGS.filter((e) => e.id.startsWith('remote-button-')).map((e) => e.id)],
@@ -4519,11 +4521,12 @@ export function overridesOn(home, config) {
 // The sections of setup, in sidebar order (docs/design/14 §5), with their pages.
 export const SECTIONS = [
   { id: 'channels', label: 'Channels' },
-  { id: 'programming', label: 'Breaks', pages: ['presets', 'adpresets', 'credits', 'fit', 'formats', 'stationbreaks', 'flows', 'pool'] },
-  { id: 'library', label: 'Library', pages: ['librarycatalogue', 'libraryimport', 'libraryreview', 'librarysmart', 'librarypresets', 'autocurate', 'librarysync', 'tagtaxonomy', 'librarysplicer'] },
+  { id: 'programming', label: 'Programming', pages: ['presets', 'adpresets', 'stationbreaks', 'credits', 'fit', 'formats', 'flows', 'pool'] },
+  { id: 'library', label: 'Library', pages: ['librarycatalogue', 'libraryimport', 'libraryreview', 'librarysmart', 'autocurate', 'librarypresets', 'librarysync', 'tagtaxonomy', 'librarysplicer'] },
+  { id: 'guide', label: 'Look', pages: ['guidetheme', 'logo', 'cards', 'guideonscreen', 'sizes', 'appearance'] },
   { id: 'display', label: 'Picture & sound', pages: ['picture', 'sound', 'screen'] },
-  { id: 'guide', label: 'On screen', pages: ['guidetheme', 'logo', 'cards', 'guideonscreen', 'appearance'] },
-  { id: 'guidetm', label: 'Guide & time machine', pages: ['guidegrid', 'timemachine'] },
+  { id: 'guidetm', label: 'Guide & time machine', pages: ['guidegrid', 'search', 'timemachine', 'reminders'] },
+  { id: 'ondemand', label: 'On Demand & DVR', pages: ['vod', 'dvr'] },
   { id: 'household', label: 'Household' },
   { id: 'audio', label: 'System', pages: ['system', 'keys', 'device', 'network', 'updates', 'backups', 'aircheck', 'status'] },
   { id: 'plugins', label: 'Plug-ins', pages: ['installed', 'diagnostics'] },
@@ -4552,7 +4555,7 @@ export function choicesFor(entry, config) {
     return [...fixed, ...own];
   }
   if (entry && entry.choicesFrom === 'cutOrders') {
-    // Orders arranged on a format (Breaks › FORMATS) or saved anywhere else, besides the presets.
+    // Orders arranged on a format (Programming › Fit & formats) or saved anywhere else, besides the presets.
     const seen = new Set(fixed.map(([v]) => v));
     const found = [];
     const add = (v) => { const order = normalizeCutOrder(v); if (order && !seen.has(order)) { seen.add(order); found.push([order, describeCutOrder(order)]); } };
@@ -4871,13 +4874,14 @@ function clone(v) {
 // Setup page names (index.html's sub-tab buttons), for a client that draws
 // the same pages. tests/settings-registry.test.js keeps them matched.
 export const PAGE_LABELS = {
-  presets: 'Ad breaks', adpresets: 'Presets', credits: 'End credits', fit: 'Fit to time slots', formats: 'Formats', stationbreaks: 'Station breaks',
-  flows: 'Flows', pool: 'Bumper & ad pool',
+  presets: 'Ad breaks', adpresets: 'Presets', credits: 'End credits', fit: 'Fit & formats', formats: 'Formats', stationbreaks: 'Station breaks',
+  flows: 'Flows', pool: 'Ad pool',
   librarycatalogue: 'Catalogue', libraryimport: 'Import', libraryreview: 'Review', librarysmart: 'Smart channels', librarypresets: 'Presets',
-  autocurate: 'Auto-curate', librarysync: 'Sync', tagtaxonomy: 'Tags', librarysplicer: 'Recordings',
+  autocurate: 'Auto-curate', librarysync: 'Sync & tags', tagtaxonomy: 'Tags', librarysplicer: 'Recordings',
   picture: 'Picture', sound: 'Sound', screen: 'Screen',
-  guidetheme: 'Theme', logo: 'Logo bug', cards: 'Program cards', guideonscreen: 'Clock, hints & overlays', appearance: 'Custom CSS',
-  guidegrid: 'Guide', timemachine: 'Time machine',
+  guidetheme: 'Theme', logo: 'Logo bug', cards: 'Program cards', guideonscreen: 'Clock, hints & overlays', sizes: 'Sizes', appearance: 'Custom CSS',
+  guidegrid: 'Guide', search: 'Search', timemachine: 'Time machine', reminders: 'Reminders',
+  vod: 'On Demand', dvr: 'DVR',
   system: 'Start-up & power', keys: 'Remote & keys', device: 'This device', network: 'Network', updates: 'Updates',
   backups: 'Backups', aircheck: 'Air check', status: 'Diagnostics',
   installed: 'Installed', diagnostics: 'Diagnostics',

@@ -1,8 +1,8 @@
 // Generated station ID settings (core/station-ident.js, playback/station-ident.js).
-//   - renderStationIdentPanel: the box-wide rows, BREAKS › STATION BREAKS ›
+//   - renderStationIdentPanel: the box-wide rows, PROGRAMMING › STATION PROGRAMMING ›
 //     GENERATED STATION IDS (S.config.stationId, settings.set), with a live
 //     preview that redraws on every change.
-//   - buildStationIdChannelPanel: a channel's BREAKS › STATION BREAKS page, and
+//   - buildStationIdChannelPanel: a channel's PROGRAMMING › STATION BREAKS page, and
 //     buildStationIdBlockPanel the same page of a schedule block's SETTINGS panel:
 //     the Station breaks cards (buildStationBreakCards) as OverrideRows, with the
 //     same preview, each over the level above.
@@ -320,7 +320,7 @@ function buildBoxPanel(host) {
 }
 
 /**
- * Renders BREAKS › STATION BREAKS › GENERATED STATION IDS from the saved settings, building it the first time.
+ * Renders PROGRAMMING › STATION PROGRAMMING › GENERATED STATION IDS from the saved settings, building it the first time.
  */
 export function renderStationIdentPanel() {
   const host = document.getElementById('station-ident-rows');
@@ -450,7 +450,7 @@ function buildStationBreakCards(owner, panelEl, { level, ch, filter = false, onC
 }
 
 /**
- * Builds a channel's BREAKS › STATION BREAKS page: a note when it has station IDs of its own, then
+ * Builds a channel's PROGRAMMING › STATION BREAKS page: a note when it has station IDs of its own, then
  * the Station breaks cards.
  * @param {object} ch The channel config.
  * @param {HTMLElement} panelEl The page body.
@@ -463,7 +463,7 @@ export function buildStationIdChannelPanel(ch, panelEl, opts = {}) {
   const own = ownStationIdCount(ch);
   note.textContent = own
     ? `This channel has ${own} station ID${own === 1 ? '' : 's'} of its own in the bumper & ad pool. A generated one airs only at a station ID slot where none of them fits.`
-    : 'This channel has no station ID of its own in the bumper & ad pool, so it airs a generated one. Anything left on “Box default” follows BREAKS › STATION BREAKS. A schedule block can set its own too (its STATION ID button).';
+    : 'This channel has no station ID of its own in the bumper & ad pool, so it airs a generated one. Anything left on “Box default” follows PROGRAMMING › STATION BREAKS. A schedule block can set its own too (its STATION ID button).';
   panelEl.appendChild(note);
   buildStationBreakCards(ch, panelEl, {
     level: 'channel', ch, filter: !!opts.filter,

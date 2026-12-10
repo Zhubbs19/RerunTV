@@ -517,7 +517,7 @@ export function openGuideGrid({ full = false } = {}) {
   if (sortedChannels().length === 0) return;
   if (guideGrid.classList.contains('hidden')) {
     guidePreviouslyFocused = document.activeElement;
-    // GUIDE opens as (On Screen › Guide): the full page on a TV, where it is
+    // GUIDE opens as (Look › Guide): the full page on a TV, where it is
     // the screen for browsing from the couch, the mini guide on a desk.
     // FULL PAGE GUIDE / DOCK GUIDE still switch it while it is open.
     S.guideDocked = !full && !guideOpensFull();

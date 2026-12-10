@@ -55,7 +55,10 @@ function searchEntryForPanel(panel) {
   const tab = tabPanel && tabPanel.dataset.tabPanel;
   const subtab = subPanel && subPanel.dataset.subtabPanel;
   const topButton = document.querySelector(`.setup-tab-btn[data-tab="${tab}"]`);
-  const subButton = subtab && tabPanel.querySelector(`.setup-subtab-btn[data-subtab="${subtab}"]`);
+  // A page merged into another (data-subtab-merged) is named by the page it joined.
+  const ownButton = subtab && tabPanel.querySelector(`.setup-subtab-btn[data-subtab="${subtab}"]`);
+  const mergedInto = ownButton && ownButton.dataset.subtabMerged;
+  const subButton = mergedInto ? tabPanel.querySelector(`.setup-subtab-btn[data-subtab="${mergedInto}"]`) || ownButton : ownButton;
   const parentButton = subButton && subButton.dataset.subtabParent && tabPanel.querySelector(`.setup-subtab-btn[data-subtab="${subButton.dataset.subtabParent}"]`);
   const heading = panel.querySelector('.panel-toggle, .flow-timeline-title, h2, h3');
   const title = cleanSearchText(heading ? heading.textContent : 'Settings');

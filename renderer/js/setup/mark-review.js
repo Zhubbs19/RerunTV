@@ -137,7 +137,7 @@ export function renderMarkReview() {
   const below = threshold();
   if (!(below > 0)) {
     closeEditor();
-    root.appendChild(EmptyState({ message: 'BREAKS › AD BREAKS › Ask me to check marks is set to never.' }));
+    root.appendChild(EmptyState({ message: 'PROGRAMMING › AD BREAKS › Ask me to check marks is set to never.' }));
     return;
   }
   const rows = marksForReview(S.config, below);
