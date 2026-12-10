@@ -73,6 +73,19 @@ Status: proposed 2026-12-09. The bug fixes from the same audit are built (privat
   setup header keeps the page's own sentence and the focused row shows its help under its control
   (`cg-help-open`, focus only); TV mode still shows the focused row in the header.
 
+**Step 6 built (2026-12-09):** R7, one control style per skin (§10).
+- Every on/off in setup is the skin's switch. Classic and HD use the `‹ On ›` cycler; outside a setting row
+  it's compact. Cloud has a toggle switch, and its choices are rounded bars with a caret.
+- Pick-several lists (an ad's dayparts and ratings) are chips. A selection box in a list is a tick box.
+  No checkbox in setup keeps the browser's look.
+- Dates and times open the cable-guide picker on a desk as well as with a remote (`pickDateForInput`,
+  `DATE_INPUT_FIELDS`: day only for a date, hour and minute for a time). Escape cancels; typing into a
+  focused box still works.
+- `OverrideRow` has one look: "Box default (…)" dim while it follows, RESET beside a value of its own.
+  The per-channel picture selects say BOX DEFAULT, not INHERIT (BOX DEFAULT).
+- Customize Buttons already drew in the skin's font and colours. The guide sizes became sliders in step 2.
+- Not done: number boxes stay boxes. Most have no fixed range, so a slider would invent one.
+
 Builds on doc 13 (the cable-guide layout), doc 03 (setup shell), doc 04 (theme contract), doc 10 (eras),
 doc 14 and 18 (settings registry and pages) and doc 15 (setup with a remote). Where this doc and those
 disagree, this one wins; §12 lists the changes to them.

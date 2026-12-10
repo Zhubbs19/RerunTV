@@ -117,16 +117,37 @@ export function OverrideRow(entry, owner, { level = 'channel', channel = null, o
   const own = overrideValue(entry, owner, level);
   const id = `${level}-${entry.id}-${level === 'block' ? owner.id : owner.number}`;
   const { control, read, show } = valueControl(entry, own, inherited, id);
-  control.addEventListener('change', () => {
-    const value = read();
+  // One look everywhere (docs/design/22 §10): following the level above reads "Box default (…)" in
+  // the dim colour; a value of its own gets RESET beside it, which follows the level above again.
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'btn btn-small override-reset';
+  reset.textContent = 'RESET';
+  reset.title = level === 'block' ? 'Follow the channel’s setting again' : 'Follow the box’s setting again';
+  reset.setAttribute('aria-label', `Reset ${entry.label}`);
+  let row = null;
+  const sync = () => {
+    const hasOwn = readPath(owner, key) != null;
+    row.classList.toggle('is-overridden', hasOwn);
+    row.classList.toggle('is-following', !hasOwn);
+    reset.hidden = !hasOwn;
+  };
+  const save = (value) => {
     writeOverride(entry, owner, level, value);
     show(value);
     commitOwnerFields(owner, [key[0]]);
+    sync();
     if (onChange) onChange(value);
+  };
+  control.addEventListener('change', () => save(read()));
+  reset.addEventListener('click', () => {
+    if (control.tagName === 'SELECT') control.value = '';
+    save(undefined);
+    control.focus();
   });
   const unit = unitFor(entry);
-  const row = SettingRow({ key: id, label: entry.label, control: unit ? [control, unit] : control, help: entry.help || '', synonyms: entry.synonyms || '' });
+  row = SettingRow({ key: id, label: entry.label, control: [control, ...(unit ? [unit] : []), reset], help: entry.help || '', synonyms: entry.synonyms || '' });
   row.dataset.override = entry.id;
-  if (readPath(owner, key) != null) row.classList.add('is-overridden');
+  sync();
   return row;
 }

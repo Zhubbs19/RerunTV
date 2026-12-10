@@ -19,8 +19,8 @@ import { viewNow } from '../core/state.js';
 import { isTvMode } from './usage-mode.js';
 import { focusables, nextSpatialIndex } from '../ui/focus.js';
 import { Menu } from '../ui/menu.js';
-import { openChoicePicker, openColorPicker, openDateTimePicker } from '../ui/tv-pickers.js';
-import { LONG_SELECT, backStep, setupHint, stepInputValue, toDateTimeLocal, zoneExit } from './setup-nav-model.js';
+import { openChoicePicker, openColorPicker, pickDateForInput } from '../ui/tv-pickers.js';
+import { DATE_INPUT_FIELDS, LONG_SELECT, backStep, setupHint, stepInputValue, zoneExit } from './setup-nav-model.js';
 
 // html class while a remote or controller is driving: on the setup screen it shows
 // the focus ring and the hint line, and everywhere the focus flash
@@ -228,7 +228,7 @@ function controlKind(el) {
   if (el.tagName === 'INPUT') {
     const type = (el.getAttribute('type') || 'text').toLowerCase();
     if (type === 'range' || type === 'number') return 'change';
-    if (type === 'color' || type === 'datetime-local') return 'pick';
+    if (type === 'color' || DATE_INPUT_FIELDS[type]) return 'pick';
     if (type === 'checkbox' || type === 'radio') return 'toggle';
     if (['text', 'search', 'password', 'url', 'email', 'tel'].includes(type)) return 'text';
   }
@@ -451,10 +451,9 @@ function openPickerFor(el) {
     openColorPicker({ title: labelFor(el), value: el.value }).then((v) => applyPicked(el, v));
     return true;
   }
-  if (el.tagName === 'INPUT' && el.type === 'datetime-local') {
+  if (el.tagName === 'INPUT' && DATE_INPUT_FIELDS[el.type]) {
     // A blank box starts at the time being viewed (time-machine aware).
-    const value = el.value || toDateTimeLocal(new Date(viewNow()));
-    openDateTimePicker({ title: labelFor(el), value, min: el.min, max: el.max }).then((v) => applyPicked(el, v));
+    pickDateForInput(el, { title: labelFor(el), now: new Date(viewNow()) }).then((v) => applyPicked(el, v));
     return true;
   }
   return false;

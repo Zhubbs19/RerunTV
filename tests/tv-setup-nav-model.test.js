@@ -102,3 +102,19 @@ test('long dropdowns and colour choices are set up for a remote', async () => {
   assert.match(setupHint('list'), /OK LIST/);
   assert.match(setupHint('pick'), /OK CHOOSE/);
 });
+
+test('date and time boxes go through the picker in their own formats (docs/design/22 §10)', async () => {
+  const { DATE_INPUT_FIELDS, toPickerValue, fromPickerValue } = await load();
+  const now = new Date(2026, 11, 9, 21, 35);
+  assert.deepEqual([...DATE_INPUT_FIELDS.date], ['day']);
+  assert.deepEqual([...DATE_INPUT_FIELDS.time], ['hour', 'minute']);
+  assert.equal(toPickerValue('date', '2026-10-31', now), '2026-10-31T00:00');
+  assert.equal(toPickerValue('date', '', now), '2026-12-09T00:00', 'a blank date starts today');
+  assert.equal(toPickerValue('time', '18:30', now), '2026-12-09T18:30');
+  assert.equal(toPickerValue('time', '', now), '2026-12-09T21:35');
+  assert.equal(toPickerValue('datetime-local', '2026-01-02T03:04', now), '2026-01-02T03:04');
+  assert.equal(fromPickerValue('date', '2026-11-01T00:00'), '2026-11-01');
+  assert.equal(fromPickerValue('time', '2026-12-09T06:05'), '06:05');
+  assert.equal(fromPickerValue('datetime-local', '2026-12-09T06:05'), '2026-12-09T06:05');
+  assert.equal(fromPickerValue('date', null), null, 'cancel leaves the box alone');
+});

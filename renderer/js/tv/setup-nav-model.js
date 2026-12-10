@@ -129,6 +129,42 @@ export function stepDateTimeValue(value, field, direction, { minuteStep = 5, min
   return next;
 }
 
+// The picker rows a date or time box gets (docs/design/22 §10: every date and time in setup uses
+// the cable-guide picker, on a remote and on a desk).
+export const DATE_INPUT_FIELDS = Object.freeze({
+  'datetime-local': Object.freeze(['day', 'hour', 'minute']),
+  date: Object.freeze(['day']),
+  time: Object.freeze(['hour', 'minute']),
+});
+
+/**
+ * A date or time box's value as the picker's `YYYY-MM-DDTHH:MM`. A blank box starts at `now`.
+ * @param {string} type The input's type: 'date', 'time' or 'datetime-local'.
+ * @param {string} value The input's value.
+ * @param {Date} now The time to start a blank box at (the time being viewed).
+ * @returns {string} The picker value.
+ */
+export function toPickerValue(type, value, now) {
+  const fallback = toDateTimeLocal(now);
+  const text = String(value || '');
+  if (type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(text) ? `${text}T00:00` : `${fallback.slice(0, 10)}T00:00`;
+  if (type === 'time') return /^\d{2}:\d{2}/.test(text) ? `${fallback.slice(0, 10)}T${text.slice(0, 5)}` : fallback;
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text) ? text.slice(0, 16) : fallback;
+}
+
+/**
+ * The picker's `YYYY-MM-DDTHH:MM` back in a date or time box's own format.
+ * @param {string} type The input's type.
+ * @param {?string} picked The picker's value, or null when it was cancelled.
+ * @returns {?string} The box's value, or null.
+ */
+export function fromPickerValue(type, picked) {
+  if (picked == null) return null;
+  if (type === 'date') return picked.slice(0, 10);
+  if (type === 'time') return picked.slice(11, 16);
+  return picked.slice(0, 16);
+}
+
 // What the hint line says for the focused control, by its kind.
 const HINTS = Object.freeze({
   change: '◀ ▶ CHANGE · ▲ ▼ MOVE · BACK',

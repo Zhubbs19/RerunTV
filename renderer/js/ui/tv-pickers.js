@@ -5,7 +5,7 @@
 // keyboard still works. They share the on-screen keyboard's look (.osk), so
 // both layouts style them with no extra rules beyond the list and swatches.
 // Each returns a promise of the chosen value, or null when cancelled.
-import { PICKER_SWATCHES, stepDateTimeValue } from '../tv/setup-nav-model.js';
+import { DATE_INPUT_FIELDS, PICKER_SWATCHES, fromPickerValue, stepDateTimeValue, toPickerValue } from '../tv/setup-nav-model.js';
 import { Button } from './button.js';
 import { ModalSurface } from './dialog.js';
 import { h } from './kit-core.js';
@@ -32,6 +32,14 @@ function openPicker(title, build) {
       resolve(value);
     }
     current = { surface, done };
+    // Escape cancels on a desk, where a picker now opens too (docs/design/22 §10); a remote's Back
+    // reaches onCancel through the TV modal routing.
+    surface.el.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      done(null);
+    });
     const panel = h('div', { className: 'osk-panel tv-pick-panel' }, h('div', { className: 'osk-title', text: title }));
     const first = build(done, panel);
     surface.el.appendChild(panel);
@@ -102,6 +110,13 @@ export function openColorPicker({ title, value }) {
   });
 }
 
+// How the preview reads for each set of rows: a date, a time, or both.
+const PREVIEW_FORMATS = {
+  day: { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' },
+  time: { hour: 'numeric', minute: '2-digit' },
+  both: { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
+};
+
 /**
  * A date and time: day, hour and minute rows that ◀▶ step, a preview, and DONE.
  * @param {object} opts Options.
@@ -109,15 +124,17 @@ export function openColorPicker({ title, value }) {
  * @param {string} opts.value The current `YYYY-MM-DDTHH:MM` value.
  * @param {string} [opts.min] The earliest allowed value.
  * @param {string} [opts.max] The latest allowed value.
+ * @param {string[]} [opts.fields] Which rows to show: 'day', 'hour', 'minute' (all three by default).
  * @returns {Promise<?string>} The chosen value, or null.
  */
-export function openDateTimePicker({ title, value, min = '', max = '' }) {
+export function openDateTimePicker({ title, value, min = '', max = '', fields = ['day', 'hour', 'minute'] }) {
+  const format = !fields.includes('day') ? PREVIEW_FORMATS.time : (fields.length === 1 ? PREVIEW_FORMATS.day : PREVIEW_FORMATS.both);
   return openPicker(title, (done, panel) => {
     let text = value;
     const preview = h('div', { className: 'osk-field tv-pick-preview' });
     const paint = () => {
       const d = new Date(text);
-      preview.textContent = Number.isNaN(d.getTime()) ? text : d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+      preview.textContent = Number.isNaN(d.getTime()) ? text : d.toLocaleString(undefined, format);
     };
     paint();
     const row = (field, label) => {
@@ -138,14 +155,33 @@ export function openDateTimePicker({ title, value, min = '', max = '' }) {
       });
       return wrap;
     };
-    const day = row('day', 'DAY');
     panel.appendChild(preview);
-    panel.appendChild(day);
-    panel.appendChild(row('hour', 'HOUR'));
-    panel.appendChild(row('minute', 'MINUTE'));
+    const rows = fields.map((field) => row(field, field.toUpperCase()));
+    rows.forEach((r) => panel.appendChild(r));
     panel.appendChild(h('div', { className: 'osk-row' },
       Button({ label: 'DONE', bare: true, isDefault: true, className: 'osk-key wide', onPress: () => done(text) }),
       Button({ label: 'CANCEL', bare: true, className: 'osk-key wide', onPress: () => done(null) })));
-    return day.querySelector('button');
+    return rows[0].querySelector('button');
   });
+}
+
+/**
+ * Opens the picker for a date, time or date-and-time box, with the rows its type needs.
+ * @param {HTMLInputElement} el The box.
+ * @param {object} opts Options.
+ * @param {string} opts.title The picker's title.
+ * @param {Date} opts.now Where a blank box starts (the time being viewed).
+ * @returns {Promise<?string>} The chosen value in the box's own format, or null when cancelled.
+ */
+export function pickDateForInput(el, { title, now }) {
+  const type = el.type;
+  const bound = (v) => (v ? toPickerValue(type, v, now) : '');
+  return openDateTimePicker({
+    title,
+    value: toPickerValue(type, el.value, now),
+    // A time box's limits are times of day, which the day row can't respect; leave them out.
+    min: type === 'time' ? '' : bound(el.min),
+    max: type === 'time' ? '' : bound(el.max),
+    fields: [...(DATE_INPUT_FIELDS[type] || DATE_INPUT_FIELDS['datetime-local'])],
+  }).then((picked) => fromPickerValue(type, picked));
 }

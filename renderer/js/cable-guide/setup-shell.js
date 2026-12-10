@@ -15,6 +15,8 @@ import { registerCoreHook } from '../plugin/host.js';
 import { CABLE_GUIDE_UI, guideClock, menuLabel, sentenceLabel } from './model.js';
 import { currentUiMode } from './mode.js';
 import { currentMessageCount } from './page.js';
+import { DATE_INPUT_FIELDS } from '../tv/setup-nav-model.js';
+import { pickDateForInput } from '../ui/tv-pickers.js';
 
 const ENVELOPE = '<svg viewBox="0 0 26 20" aria-hidden="true"><path d="M1 2h24v16H1zM3 4v.6l10 7 10-7V4zm0 3.1V16h20V7.1l-10 7z"/></svg>';
 const LABELLED = '.setup-tab-btn, .setup-subtab-btn, .edit-tab-btn, .setup-title, .btn, option, .setup-sidebar-watch-label, .setup-view-btn, '
@@ -160,6 +162,28 @@ export function installSetupShell() {
     const btn = target.closest('button, a[href]');
     if (btn && screen.contains(btn)) showButton(btn);
   };
+  // Dates and times use the cable-guide picker on a desk too (docs/design/22 §10), not the
+  // browser's calendar; a remote already opens it with OK (tv/setup-nav.js). Typing into a focused
+  // box still works.
+  screen.addEventListener('click', (e) => {
+    const box = on() && e.target.closest && e.target.closest('input');
+    if (!box || box.disabled || box.readOnly || !DATE_INPUT_FIELDS[box.type]) return;
+    if (document.documentElement.dataset.mode === 'tv') return;
+    e.preventDefault();
+    const labelledBy = box.getAttribute('aria-labelledby');
+    const label = box.closest('.setting-row')?.querySelector('.setting-row-label')?.textContent
+      || box.getAttribute('aria-label')
+      || (labelledBy && document.getElementById(labelledBy.split(' ')[0])?.textContent)
+      || box.closest('label')?.textContent || 'Choose';
+    pickDateForInput(box, { title: sentenceLabel(String(label).replace(/:$/, '').trim()), now: new Date(viewNow()) }).then((value) => {
+      if (value != null && value !== box.value) {
+        box.value = value;
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        box.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      box.focus();
+    });
+  });
   screen.addEventListener('focusin', (e) => follow(e.target, 'focus'));
   screen.addEventListener('pointerover', (e) => follow(e.target, 'pointer'));
   screen.addEventListener('focusout', (e) => {

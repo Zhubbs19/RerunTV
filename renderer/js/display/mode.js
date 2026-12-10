@@ -18,7 +18,7 @@ import { S } from '../core/state.js';
 // box-wide default of NATIVE can still have one specific channel
 // auto-detect, or a box-wide AUTO can still pin one channel to a fixed tier.
 export const CHANNEL_RESOLUTION_OPTIONS = [
-  { value: '', label: 'INHERIT (BOX DEFAULT)' },
+  { value: '', label: 'BOX DEFAULT' },
   { value: 'auto', label: 'AUTO (BY FILE / ERA)' },
   { value: 'native', label: 'NATIVE (SHARP)' },
   { value: 'sd480', label: 'SD 480-LINE (CHUNKY)' },
@@ -34,7 +34,7 @@ export const CHANNEL_RESOLUTION_OPTIONS = [
 // the box-wide ASPECT/RESOLUTION selects already have to PICTURE MODE &
 // ASPECT's video-only controls.
 export const CHANNEL_DISPLAY_ASPECT_OPTIONS = [
-  { value: '', label: 'INHERIT (BOX DEFAULT)' },
+  { value: '', label: 'BOX DEFAULT' },
   { value: 'auto', label: 'AUTO (BY FILE / ERA)' },
   { value: '16:9', label: '16:9 (WIDESCREEN)' },
   { value: '4:3', label: '4:3 (CLASSIC)' },

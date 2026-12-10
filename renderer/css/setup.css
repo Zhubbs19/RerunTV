@@ -6593,3 +6593,9 @@ html.desk-setup-open:not(.desk-setup-window) .setup-desk-note { display: inline-
 .grid-field-wide { grid-column: 1 / -1; }
 .grid-stunt-part { flex-wrap: nowrap; }
 .grid-live-runs, .grid-live-toggle { font-size: 0.85em; }
+
+/* A channel's or block's own value (setup/override-row.js): dim while it
+   follows the level above, RESET beside a value of its own. */
+#setup-screen .setting-row.is-following .setting-row-control > :is(select, input) { color: var(--text-muted); }
+#setup-screen .setting-row-control > .override-reset { flex: none; }
+#setup-screen .setting-row-control > .override-reset[hidden] { display: none; }

@@ -515,7 +515,7 @@ const CROP_RATIOS = { '4:3': 4 / 3, '1:1': 1, '2.35:1': 2.35 };
 
 // Choices for the per-channel aspect override menu.
 export const CHANNEL_ASPECT_OPTIONS = [
-  { value: '', label: 'INHERIT (BOX DEFAULT)' },
+  { value: '', label: 'BOX DEFAULT' },
   { value: 'contain', label: 'STANDARD (SAFE)' },
   { value: 'stretch', label: 'STRETCH (DISTORT TO FILL)' },
   { value: 'fill', label: 'FILL (CROP, NO DISTORTION)' },

@@ -2897,3 +2897,134 @@ html[data-ui="cable-guide"][data-cg-backdrop="dimmed"] #tv-screen .crt.guide-act
   border-radius: 0;
   box-shadow: none;
 }
+
+/* ======================================================================
+   One control style per skin (docs/design/22 §10). Every on/off in setup
+   is the skin's switch: a compact Off / On cycler on Classic and HD, a
+   toggle on Cloud. A pick-several list is chips, a selection box is a tick
+   box, and dates and times open the cable-guide picker (setup-shell.js).
+   ====================================================================== */
+/* Any checkbox left over (a selection in a list): a tick box in the skin's colours. */
+html[data-ui="cable-guide"] #setup-screen :where(input[type="checkbox"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--cg-cell);
+  box-shadow: inset 0 0 0 1px var(--cg-btn-rim);
+  vertical-align: middle;
+  cursor: pointer;
+}
+html[data-ui="cable-guide"] #setup-screen :where(input[type="checkbox"]:checked) { background: var(--cg-focus); }
+html[data-ui="cable-guide"] #setup-screen :where(input[type="checkbox"]:checked)::after {
+  content: '✓';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cg-focus-text);
+  font: 700 13px/1 var(--cg-font);
+}
+html[data-ui="cable-guide"] #setup-screen :where(input[type="checkbox"]:focus-visible) { outline: 2px solid var(--cg-hilite); outline-offset: 2px; }
+/* A labelled on/off outside a setting row: the same cycler, compact. */
+html[data-ui="cable-guide"] #setup-screen :is(label.shuffle-toggle, .plugin-row, .channel-identity-color, .panel-toggle) > input[type="checkbox"] {
+  width: 76px;
+  height: 24px;
+  margin: 0 8px 0 0;
+  border-radius: var(--cg-btn-radius);
+  background: var(--cg-sheen), var(--cg-cell);
+}
+html[data-ui="cable-guide"] #setup-screen :is(label.shuffle-toggle, .plugin-row, .channel-identity-color, .panel-toggle) > input[type="checkbox"]::after {
+  content: '‹  Off  ›';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: pre;
+  color: var(--cg-cell-text);
+  font: 13px var(--cg-font);
+}
+html[data-ui="cable-guide"] #setup-screen :is(label.shuffle-toggle, .plugin-row, .channel-identity-color, .panel-toggle) > input[type="checkbox"]:checked::after { content: '‹  On  ›'; }
+html[data-ui="cable-guide"] #setup-screen :is(label.shuffle-toggle, .plugin-row, .channel-identity-color, .panel-toggle) > input[type="checkbox"]:focus-visible {
+  outline: none;
+  background: var(--cg-focus-sheen), var(--cg-focus);
+}
+html[data-ui="cable-guide"] #setup-screen :is(label.shuffle-toggle, .plugin-row, .channel-identity-color, .panel-toggle) > input[type="checkbox"]:focus-visible::after { color: var(--cg-focus-text); }
+/* Pick several (an ad's dayparts and ratings): chips, filled when picked. */
+html[data-ui="cable-guide"] #setup-screen label.import-tick:has(> input[type="checkbox"]) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 12px;
+  border-radius: var(--cg-btn-radius);
+  background: var(--cg-sheen), var(--cg-cell);
+  box-shadow: inset 0 0 0 1px var(--cg-btn-rim);
+  color: var(--cg-cell-text);
+  cursor: pointer;
+}
+html[data-ui="cable-guide"] #setup-screen label.import-tick > input[type="checkbox"] {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+html[data-ui="cable-guide"] #setup-screen label.import-tick:has(> input[type="checkbox"]:checked) { background: var(--cg-focus-sheen), var(--cg-focus); color: var(--cg-focus-text); }
+html[data-ui="cable-guide"] #setup-screen label.import-tick:has(> input[type="checkbox"]:focus-visible) { outline: 2px solid var(--cg-hilite); outline-offset: 2px; }
+/* Dates and times: the picker, not the browser's calendar. */
+html[data-ui="cable-guide"] #setup-screen input:is([type="date"], [type="time"], [type="datetime-local"]) { cursor: pointer; }
+html[data-ui="cable-guide"] #setup-screen input:is([type="date"], [type="time"], [type="datetime-local"])::-webkit-calendar-picker-indicator { display: none; }
+/* A channel's or block's own value (OverrideRow): "Box default (…)" reads dim
+   while it follows, and RESET sits beside a value of its own. */
+html[data-ui="cable-guide"] #setup-screen .setting-row.is-following .setting-row-control > :is(select, input) { color: var(--cg-text-dim); }
+html[data-ui="cable-guide"] #setup-screen .setting-row-control > .override-reset { flex: none; }
+html[data-ui="cable-guide"] #setup-screen .setting-row-control > .override-reset[hidden] { display: none; }
+html[data-ui="cable-guide"] #setup-screen .setting-row-control:has(> .override-reset[hidden]):has(> select)::before { content: '‹'; }
+html[data-ui="cable-guide"] #setup-screen .setting-row-control:has(> .override-reset[hidden]):has(> select)::after { content: '›'; }
+
+/* Cloud '16: every on/off is a toggle switch, and a choice is a rounded bar
+   with a caret, the way its reference screens draw them. */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen :is(.setting-row-control, label.shuffle-toggle, .plugin-row, .channel-identity-color, .panel-toggle) > input[type="checkbox"] {
+  width: 44px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--cg-cell);
+  box-shadow: inset 0 0 0 1px var(--cg-btn-rim);
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen :is(.setting-row-control, label.shuffle-toggle, .plugin-row, .channel-identity-color, .panel-toggle) > input[type="checkbox"]::after {
+  content: '';
+  inset: auto;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--cg-text-dim);
+  transition: transform .15s ease;
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen :is(.setting-row-control, label.shuffle-toggle, .plugin-row, .channel-identity-color, .panel-toggle) > input[type="checkbox"]:checked { background: var(--cg-focus); box-shadow: none; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen :is(.setting-row-control, label.shuffle-toggle, .plugin-row, .channel-identity-color, .panel-toggle) > input[type="checkbox"]:checked::after { content: ''; transform: translateX(20px); background: #fff; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen :is(.setting-row-control, label.shuffle-toggle, .plugin-row, .channel-identity-color, .panel-toggle) > input[type="checkbox"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--cg-video-rim);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen input[type="checkbox"]::after { transition: none; }
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen .setting-row-control > select {
+  padding: 0 30px 0 14px;
+  border-radius: var(--cg-btn-radius);
+  text-align: left;
+  text-align-last: left;
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen .setting-row-control:has(> select)::before { content: none; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen .setting-row-control:has(> select)::after { content: '▾'; right: 12px; font-size: 13px; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen .setting-row-control:has(> select):has(> button)::after { content: none; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen .setting-row-control:has(> .override-reset[hidden]):has(> select)::before { content: none; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen .setting-row-control:has(> .override-reset[hidden]):has(> select)::after { content: '▾'; }
