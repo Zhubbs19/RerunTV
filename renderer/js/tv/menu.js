@@ -38,16 +38,17 @@ import {
 } from '../playback/power.js';
 import { confirmPcShutdown, pcShutdownEnabled } from '../playback/pc-power.js';
 import { getClientId, MONTHS, S, WEEKDAYS, viewNow } from '../core/state.js';
+import { getChannelSchedule } from '../core/schedule.js';
 import { isPreviewingTvMode, isTvMode, setTvPreview, setUsageModePreference } from './usage-mode.js';
 import { commitEntry, cycleSapMode, openSetupOnDesk, pushDigit, recallQuickJump, saveQuickJump, showSetupScreen } from '../app.js';
-import { subChannelsEnabled } from '../core/channels.js';
+import { getChannel, subChannelsEnabled } from '../core/channels.js';
 import { tvSetupItems } from './setup.js';
 import { openLearnMode, openRemoteTest } from '../remote/test.js';
 import { backExitsImmediately, setBackExitsImmediately } from './input.js';
 import { openOnScreenKeyboard } from '../ui/on-screen-keyboard.js';
 import {
   currentProfile, handoffTo, joinSharedSession, leaveSharedSession,
-  profiles, startSharedSession, switchProfile,
+  personalCommand, profiles, startSharedSession, switchProfile,
 } from '../personal/state.js';
 
 // Read left-to-right, top-to-bottom — arrow-key navigation below treats the
@@ -123,11 +124,10 @@ function dayHourPicker() {
   return {
     title: `GO TO ${dayLabel(target)} · ${hourText}`,
     onOpen: () => { picker = clampPicker({ dayOffset: 0, hour: new Date(now).getHours() }, range); },
+    // Two value rows (docs/design/22 §8): ◀ ▶ step them; OK on one steps forward.
     items: [
-      { label: '◀ DAY', keepOpen: true, run: step({ day: -1 }), disabled: picker.dayOffset <= -range },
-      { label: 'DAY ▶', keepOpen: true, run: step({ day: 1 }), disabled: picker.dayOffset >= range },
-      { label: '◀ HOUR', keepOpen: true, run: step({ hour: -1 }) },
-      { label: 'HOUR ▶', keepOpen: true, run: step({ hour: 1 }) },
+      { label: `DAY: ${dayLabel(target)}`, name: 'DAY', value: dayLabel(target), keepOpen: true, run: step({ day: 1 }), adjust: (dir) => step({ day: dir })() },
+      { label: `HOUR: ${hourText}`, name: 'HOUR', value: hourText, keepOpen: true, run: step({ hour: 1 }), adjust: (dir) => step({ hour: dir })() },
       { label: `GO TO ${dayLabel(target)} ${hourText}`, run: () => timeMachineGoTo(target, `${dayLabel(target)} ${hourText}`) },
     ],
   };
@@ -284,67 +284,146 @@ function openImport() {
 }
 
 /**
- * Builds the TV-mode root menu: guide actions, the guide, cable-guide pages, the time machine and the sections.
+ * A value row for the Main Menu (`Name:  ‹ value ›`, docs/design/22 §8): ◀ ▶ step it, OK steps forward.
+ * @param {string} name The setting's name.
+ * @param {string} value Its current value.
+ * @param {(direction: number) => void} step Changes it by one in a direction (1 or -1).
+ * @param {string} [help] The help line.
+ * @returns {object} The menu item.
+ */
+function valueRow(name, value, step, help) {
+  return { label: `${name}: ${value}`, name, value, help, keepOpen: true, run: () => step(1), adjust: (direction) => step(direction) };
+}
+
+/**
+ * Steps one of the box's forward-only cycles (picture, aspect) in either direction: backwards is
+ * the long way round.
+ * @param {Function} cycle The cycle's one-step function.
+ * @param {number} length How many values it has.
+ * @returns {(direction: number) => void} The stepper.
+ */
+function cycleStep(cycle, length) {
+  return (direction) => { for (let n = direction < 0 ? length - 1 : 1; n > 0; n -= 1) cycle(); };
+}
+
+const PICTURE_NAMES = { standard: 'STANDARD', vivid: 'VIVID', cinema: 'CINEMA' };
+const ASPECT_NAMES = { contain: 'FIT', stretch: 'STRETCH', fill: 'FILL' };
+
+/**
+ * Records the program on now, as the guide's RECORD ONCE would, for the current profile.
+ */
+async function recordThisShow() {
+  const ch = getChannel(S.currentNumber);
+  if (!ch || !currentProfile()) return;
+  const now = viewNow();
+  const entry = getChannelSchedule(ch, now - 6 * 3600000, now + 1000).find((e) => e.start <= now && e.end > now);
+  if (!entry) return;
+  try {
+    await personalCommand({ type: 'recording.request', requestType: 'airing', channel: ch.number, start: entry.start, end: entry.end, breaks: 'as-aired' });
+  } catch (e) { console.warn('[record]', e.message); }
+}
+
+/**
+ * GUIDE ›: the ways to look at the listings.
  * @returns {Array<object>} The menu items.
  */
-function tvRootItems() {
+function guideItems() {
   return [
-    ...guideActions(),
-    // The Main Menu's Guide is the full listings page, whatever GUIDE opens as
-    // for the G key and the Quick Menu (Look › Guide).
-    { label: 'GUIDE', help: 'See what\'s on now and later on every channel.', guide: true, run: () => openGuideGrid({ full: true }) },
-    // Cable-guide pages of their own, as on the boxes the layout copies.
+    { label: 'LISTINGS BY TIME', help: 'Every channel, now and later, a full page.', guide: true, run: () => openGuideGrid({ full: true }) },
     ...(cableGuide() ? [
       { label: 'LISTINGS BY CHANNEL', help: 'One channel\'s day, a show at a time.', run: () => openByChannelPage() },
       { label: 'SEARCH', help: 'Find a show by spelling part of its title.', run: () => openSearchPage() },
-      { label: 'MESSAGES', help: 'Reminders and notices.', run: () => openMessagesPage() },
     ] : []),
-    // Second, so from live TV "yesterday same time" is Play/Pause, ▼, OK, OK,
-    // OK — docs/design/11 §5.
-    { ...timeMachineMenuItem(), help: 'Go back in time and watch what aired then.' },
-    ...onDemandItems(),
-    section('CHANNELS', 'TV MENU · CHANNELS', () => [
-      { label: 'CH ▲', run: () => changeChannel(1) },
-      { label: 'CH ▼', run: () => changeChannel(-1) },
-      { label: 'LAST CH', run: () => jumpToLastChannel() },
-      { label: 'RECENT CHANNELS', help: 'The channels you watched last.', run: () => toggleRecentChannels() },
-      { label: 'NEXT FAVOURITE', help: 'Step to the next channel marked as a favourite.', run: () => changeFavoriteChannel(1) },
-      { label: 'PREVIOUS FAVOURITE', run: () => changeFavoriteChannel(-1) },
-      { label: 'TUNE TO NUMBER…', submenu: numberPad },
-      { label: 'QUICK-JUMP SLOTS…', help: 'Save up to four channels and jump straight back to them.', submenu: () => ({ title: 'TV MENU · CHANNELS · QUICK-JUMP', items: quickJumpItems() }) },
-      { label: 'SCAN', help: 'Flip through every channel until you press a button.', run: () => toggleChannelScan() },
-    ], undefined, 'Change, scan and jump between channels.'),
-    section('WATCH', 'TV MENU · WATCH', () => [
-      { label: 'INFO', run: () => showDetailsForCurrentChannel() },
-      { label: 'START OVER', help: 'Watch this show from its beginning.', run: () => restartCurrentShow() },
-      { label: 'SKIP THIS BREAK', help: 'Jump past the commercial break that\'s on now.', run: () => skipCurrentBreak() },
-      { label: 'RETURN TO LIVE', run: () => returnToLive() },
-      { label: 'MARK AIR CHECK', run: () => saveAirCheck() },
-      ...airChecks().slice(0, AIR_CHECK_MENU_MAX).map((mark) => ({
-        label: `▶ ${airCheckLabel(mark)}`,
-        run: () => recallAirCheck(mark.id),
-      })),
-      ...interruptEntries().filter((e) => e.label).map((e) => ({ label: e.label, run: () => e.run({ manual: true }) })),
-    ]),
-    section(`PROFILE: ${currentProfile()?.name || 'EVERYONE'}`, 'TV MENU · WHO’S WATCHING', profileItems),
-    section('MY SHOWS', 'TV MENU · MY SHOWS', myShowsItems),
+    { label: 'MINI GUIDE', help: 'A few rows of listings over the picture.', guide: true, run: () => openGuideGrid({ docked: true }) },
+    // A remote without digit keys still tunes by number, and reaches the quick-jump slots (docs/design/01 §5.3).
+    { label: 'TUNE TO NUMBER…', help: 'Tune straight to a channel number.', submenu: numberPad },
+    { label: 'QUICK-JUMP SLOTS…', help: 'Save up to four channels and jump straight back to them.', submenu: () => ({ title: 'TV MENU · GUIDE · QUICK-JUMP', items: quickJumpItems() }) },
+  ];
+}
+
+/**
+ * RECORDINGS ›: the DVR and My Shows together, and reminders.
+ * @returns {Array<object>} The menu items.
+ */
+function recordingsItems() {
+  return [
+    { label: 'MY RECORDINGS', help: 'Your recordings, what is set to record, and setting a recording.', run: () => openDvr() },
+    ...myShowsItems(),
+    ...(cableGuide() ? [{ label: 'REMINDERS', help: 'Reminders and notices.', run: () => openMessagesPage() }] : []),
+  ];
+}
+
+/**
+ * WATCH ›: what can be done with what's on now.
+ * @returns {Array<object>} The menu items.
+ */
+function watchItems() {
+  return [
+    { label: 'INFO', run: () => showDetailsForCurrentChannel() },
+    { label: 'START OVER', help: 'Watch this show from its beginning.', run: () => restartCurrentShow() },
+    { label: 'SKIP THIS BREAK', help: 'Jump past the commercial break that\'s on now.', run: () => skipCurrentBreak() },
+    { label: 'RETURN TO LIVE', run: () => returnToLive() },
+    valueRow('AUDIO', String(S.sapMode || 'stereo').toUpperCase(), () => cycleSapMode(), 'Stereo, mono or the second audio program.'),
+    // Captions and the plug-ins' own (an alert, a news crawl) come from registerInterrupt.
+    ...interruptEntries().filter((e) => e.label).map((e) => ({ label: e.label, run: () => e.run({ manual: true }) })),
+    { label: 'MARK AIR CHECK', run: () => saveAirCheck() },
+    ...airChecks().slice(0, AIR_CHECK_MENU_MAX).map((mark) => ({
+      label: `▶ ${airCheckLabel(mark)}`,
+      run: () => recallAirCheck(mark.id),
+    })),
+    ...(currentProfile() ? [{ label: 'RECORD THIS SHOW', help: 'Record the program on now for this profile.', run: () => recordThisShow() }] : []),
     section('WATCH TOGETHER', 'TV MENU · WATCH TOGETHER', togetherItems),
     section('CONTINUE ON…', 'TV MENU · CONTINUE ON…', handoffItems),
-    section('PICTURE & SOUND', 'TV MENU · PICTURE & SOUND', () => [
-      { label: S.config.muted ? 'UNMUTE' : 'MUTE', keepOpen: true, run: () => toggleMute() },
-      { label: `AUDIO: ${String(S.sapMode || 'stereo').toUpperCase()}`, keepOpen: true, help: 'Stereo, mono or the second audio program.', run: () => cycleSapMode() },
-      { label: 'VOL ▲', keepOpen: true, run: () => adjustVolume(0.1) },
-      { label: 'VOL ▼', keepOpen: true, run: () => adjustVolume(-0.1) },
-      { label: 'CRT FX', keepOpen: true, run: () => toggleCrt() },
-      { label: 'PICTURE', keepOpen: true, run: () => cyclePictureMode() },
-      { label: 'ASPECT', keepOpen: true, run: () => cycleAspectMode() },
-      { label: 'FULLSCREEN', run: () => window.api.toggleFullscreen() },
-    ]),
+  ];
+}
+
+/**
+ * PICTURE & SOUND ›: value rows that show what each is set to.
+ * @returns {Array<object>} The menu items.
+ */
+function pictureSoundItems() {
+  return [
+    valueRow('PICTURE', PICTURE_NAMES[S.config.pictureMode] || 'STANDARD', cycleStep(cyclePictureMode, 3)),
+    valueRow('ASPECT', ASPECT_NAMES[S.config.aspectMode] || 'FIT', cycleStep(cycleAspectMode, 3)),
+    valueRow('CRT EFFECT', S.config.crtEnabled === false ? 'OFF' : 'ON', () => toggleCrt()),
+    valueRow('VOLUME', `${Math.round((S.config.volume ?? 1) * 100)}%`, (dir) => adjustVolume(dir * 0.1)),
+    valueRow('MUTE', S.config.muted ? 'ON' : 'OFF', () => toggleMute()),
+    valueRow('AUDIO', String(S.sapMode || 'stereo').toUpperCase(), () => cycleSapMode(), 'Stereo, mono or the second audio program.'),
+    { label: 'FULLSCREEN', run: () => window.api.toggleFullscreen() },
+  ];
+}
+
+/**
+ * SETTINGS ›: the box's own settings. On the Cloud skin, which has no Main Menu page of its own
+ * (its tabs stand in), what's on now comes first as a "Now" group: Watch, Time Machine and Messages
+ * (docs/design/22 §8, Q3).
+ * @returns {Array<object>} The menu items.
+ */
+function settingsItems() {
+  const now = cloudTabs() ? [
+    section('WATCH', 'TV MENU · WATCH', watchItems, undefined, 'What can be done with what\'s on now.'),
+    { ...timeMachineMenuItem(), help: 'Go back in time and watch what aired then.' },
+    { label: 'MESSAGES', help: 'Reminders and notices.', run: () => openMessagesPage() },
+  ] : [];
+  return [
+    ...now,
+    section('PICTURE & SOUND', 'TV MENU · PICTURE & SOUND', pictureSoundItems, undefined, 'Picture, aspect, the CRT effect, volume and audio.'),
     section('REMOTE', 'TV MENU · REMOTE', () => [
       { label: 'REMOTE TEST', run: () => openRemoteTest() },
       { label: 'CUSTOMIZE BUTTONS', run: () => openLearnMode() },
       { label: backExitsImmediately() ? 'BACK ASKS FIRST' : 'BACK EXITS AT ONCE', keepOpen: true, run: () => setBackExitsImmediately(!backExitsImmediately()) },
     ]),
+    section(`WHO'S WATCHING: ${currentProfile()?.name || 'EVERYONE'}`, 'TV MENU · WHO’S WATCHING', profileItems),
+    valueRow('SLEEP TIMER', S.sleepMinutes ? `${S.sleepMinutes} MIN` : 'OFF', () => cycleSleepTimer(), 'Turns the TV off after a while.'),
+    valueRow('HINTS', S.config.display && S.config.display.hintBar === false ? 'OFF' : 'ON', () => toggleHintBar(), 'The bar of key hints along the bottom.'),
+    // The cable-guide layout shows this hierarchy on desktop too, where the switch goes the other way.
+    isPreviewingTvMode()
+      ? { label: 'END TV PREVIEW', run: () => setTvPreview(false) }
+      : isTvMode()
+        ? { label: 'DESKTOP MODE', run: () => setUsageModePreference('desktop') }
+        : { label: 'TV MODE', run: () => setUsageModePreference('tv') },
+    ...(window.AndroidRemoteBridge && window.AndroidRemoteBridge.openClientSettings
+      ? [{ label: 'TV CLIENT SETTINGS', run: () => window.AndroidRemoteBridge.openClientSettings() }] : []),
     // Setup with a remote (docs/design/01 §6.4, tv-setup.js); the full setup
     // screen is still one choice away for a keyboard and mouse.
     section('SETUP', 'TV MENU · SETUP', () => [
@@ -358,23 +437,38 @@ function tvRootItems() {
       // "Open setup there from" says; the TV keeps playing.
       ...(S.config.deskSetup && S.config.deskSetup.enabled
         ? [{ label: 'SETUP ON THE DESK', run: () => openSetupOnDesk('button') }] : []),
-    ]),
-    section('SYSTEM', 'TV MENU · SYSTEM', () => [
-      { label: 'SLEEP TIMER', keepOpen: true, run: () => cycleSleepTimer() },
-      { label: 'HIDE HINTS', keepOpen: true, run: () => toggleHintBar() },
-      // The cable-guide layout shows this hierarchy on desktop too, where the
-      // switch goes the other way.
-      isPreviewingTvMode()
-        ? { label: 'END TV PREVIEW', run: () => setTvPreview(false) }
-        : isTvMode()
-          ? { label: 'DESKTOP MODE', run: () => setUsageModePreference('desktop') }
-          : { label: 'TV MODE', run: () => setUsageModePreference('tv') },
-      ...(window.AndroidRemoteBridge && window.AndroidRemoteBridge.openClientSettings
-        ? [{ label: 'TV CLIENT SETTINGS', run: () => window.AndroidRemoteBridge.openClientSettings() }] : []),
-      { label: 'POWER OFF', run: () => powerOff() },
-      // Only once SYSTEM › POWER allows it (playback/pc-power.js); it asks first.
-      ...(pcShutdownEnabled() ? [{ label: 'SHUT DOWN PC', run: () => confirmPcShutdown() }] : []),
-    ]),
+    ], undefined, 'Channels, the guide, breaks and everything else, with the remote.'),
+    { label: 'POWER OFF', run: () => powerOff() },
+    // Only once SYSTEM › POWER allows it (playback/pc-power.js); it asks first.
+    ...(pcShutdownEnabled() ? [{ label: 'SHUT DOWN PC', run: () => confirmPcShutdown() }] : []),
+  ];
+}
+
+/**
+ * Whether the Cloud skin's tab bar stands in for the Main Menu page (docs/design/22 §8).
+ * @returns {boolean} True on the Cloud '16 skin.
+ */
+function cloudTabs() {
+  return cableGuide() && document.documentElement.dataset.guideLayout === 'cloud';
+}
+
+/**
+ * Builds the Main Menu (docs/design/22 §8): one page of seven, the same in every skin. Changing
+ * channels isn't on it: CH ▲▼, Last, Recent and Favourites are remote buttons and Quick Menu tiles,
+ * and digits tune. While the guide is open its own actions come first.
+ * @returns {Array<object>} The menu items.
+ */
+function tvRootItems() {
+  return [
+    ...guideActions(),
+    section('GUIDE', 'TV MENU · GUIDE', guideItems, undefined, 'See what\'s on now and later on every channel.'),
+    ...(onDemandEnabled() ? [{ label: 'ON DEMAND', help: 'Rent movies and shows from your library and watch them any time.', run: () => openOnDemand() }] : []),
+    section('RECORDINGS', 'TV MENU · RECORDINGS', recordingsItems, undefined, 'Your recordings and shows, what is set to record, and reminders.'),
+    // Time Machine second-to-hand, so "yesterday same time" from live TV stays a few presses (docs/design/11 §5).
+    { ...timeMachineMenuItem(), help: 'Go back in time and watch what aired then.' },
+    section('WATCH', 'TV MENU · WATCH', watchItems, undefined, 'What can be done with what\'s on now.'),
+    ...(cableGuide() ? [{ label: 'MESSAGES', help: 'Reminders and notices.', run: () => openMessagesPage() }] : []),
+    section('SETTINGS', 'TV MENU · SETTINGS', settingsItems, undefined, 'Picture and sound, the remote, who\'s watching, sleep and setup.'),
   ];
 }
 
@@ -457,7 +551,7 @@ function actions() {
  */
 function quickTiles() {
   const lock = S.config.pinLock && S.config.pinLock.enabled;
-  return [
+  const list = [
     { icon: 'home', label: 'Main Menu', help: 'Go to the Main Menu', toMain: true },
     { icon: 'guide', label: 'Guide', help: 'See what\'s on now and later', guide: true, run: () => openGuideGrid() },
     { icon: 'clock', label: 'Time Machine', help: 'Go back in time', run: () => (S.timeMachineOn ? exitTimeMachine() : enterTimeMachine()) },
@@ -469,8 +563,18 @@ function quickTiles() {
     { icon: 'search', label: 'Search', help: 'Find a show by name', run: () => openSearchPage() },
     { icon: 'skip', label: 'Skip Break', help: 'Jump past this commercial break', run: () => skipCurrentBreak() },
     { icon: 'audio', label: 'Audio', help: `Stereo, mono or SAP (now ${String(S.sapMode || 'stereo').toUpperCase()})`, run: () => cycleSapMode() },
-    { icon: 'lock', label: 'Parental Lock', help: lock ? 'The lock is on' : 'The lock is off', run: () => openTvMenuAt(['SETUP ›', 'PARENTAL LOCK ›']) },
-  ].map((tile) => (tile.run ? { ...tile, run: () => { leaveGuideFor(tile); tile.run(); } } : tile));
+    { icon: 'lock', label: 'Parental Lock', help: lock ? 'The lock is on' : 'The lock is off', run: () => openTvMenuAt(['SETTINGS ›', 'SETUP ›', 'PARENTAL LOCK ›']) },
+  ];
+  // The Cloud skin's top tabs (docs/design/22 §8): Guide, Recordings, On Demand and Search, and
+  // Settings behind the gear, which also holds what's on now (Watch, Time Machine, Messages).
+  const tabs = cloudTabs() ? [
+    { icon: 'guide', label: 'Guide', help: 'See what\'s on now and later', guide: true, run: () => openGuideGrid() },
+    { icon: 'dvr', label: 'Recordings', help: 'Your recordings, what is set to record, and reminders', run: () => openTvMenuAt(['RECORDINGS ›']) },
+    ...(onDemandEnabled() ? [{ icon: 'ondemand', label: 'On Demand', help: 'Order programs On Demand', run: () => openOnDemand() }] : []),
+    { icon: 'search', label: 'Search', help: 'Find a show by name', run: () => openSearchPage() },
+    { icon: 'settings', label: 'Settings', help: 'What\'s on now, picture and sound, the remote and setup', run: () => openTvMenuAt(['SETTINGS ›']) },
+  ] : list;
+  return tabs.map((tile) => (tile.run ? { ...tile, run: () => { leaveGuideFor(tile); tile.run(); } } : tile));
 }
 
 /**
@@ -565,7 +669,7 @@ function renderCableGuideMenu(view, focusIndex) {
 
 /**
  * Opens the menu straight at a path of section labels (the Quick Menu's lock).
- * @param {string[]} path Item labels to follow from the root, e.g. `['SETUP ›', 'PARENTAL LOCK ›']`.
+ * @param {string[]} path Item labels to follow from the root, e.g. `['SETTINGS ›', 'SETUP ›', 'PARENTAL LOCK ›']`.
  */
 function openTvMenuAt(path) {
   openTvMenu();

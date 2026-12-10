@@ -86,6 +86,21 @@ Status: proposed 2026-12-09. The bug fixes from the same audit are built (privat
 - Customize Buttons already drew in the skin's font and colours. The guide sizes became sliders in step 2.
 - Not done: number boxes stay boxes. Most have no fixed range, so a slider would invent one.
 
+**Step 7 built (2026-12-09):** R5, the Main Menu (§8), in `tv/menu.js`.
+- The root is seven items: Guide ›, On Demand, Recordings ›, Time Machine ›, Watch ›, Messages, Settings ›.
+  The guide's own actions still come first while the guide is open.
+- Guide › holds Listings by time, Listings by channel, Search, Mini guide (`openGuideGrid({ docked })`),
+  and Tune to number and Quick-jump slots. Those two stay so a remote without digit keys can still tune.
+- Recordings › holds My recordings (the DVR), My Shows and Reminders.
+- Watch › holds what's on now, with Audio as a value row, Record this show, Watch together and Continue on.
+- Settings › holds Picture & sound as value rows (Picture, Aspect, CRT effect, Volume, Mute, Audio), Remote,
+  Who's watching, Sleep timer and Hints as value rows, TV mode, Setup and Power off.
+- Time Machine's Pick day & hour is two value rows and GO.
+- The Channels section left the menu.
+- Cloud (Q3, taken as proposed): the Quick Menu's tabs are Guide, Recordings, On Demand, Search and
+  a Settings gear. Settings starts with Watch, Time Machine and Messages, the "Now" rows. The seven-item
+  page is still there on a second Menu press.
+
 Builds on doc 13 (the cable-guide layout), doc 03 (setup shell), doc 04 (theme contract), doc 10 (eras),
 doc 14 and 18 (settings registry and pages) and doc 15 (setup with a remote). Where this doc and those
 disagree, this one wins; §12 lists the changes to them.

@@ -29,6 +29,8 @@ export const ICONS = Object.freeze({
   preview: '<path d="M10 4C5.5 4 2 7.5 1 10c1 2.5 4.5 6 9 6s8-3.5 9-6c-1-2.5-4.5-6-9-6zm0 10a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/>',
   ondemand: '<path d="M1 3h18v14H1zm2 2v10h14V5z"/><path d="M8 7v6l5-3z"/>',
   dvr: '<path d="M1 5h18v10H1zm2 2v6h14V7z"/><circle cx="6" cy="10" r="1.6" class="cg-icon-rec"/><path d="M10 9h5v2h-5z"/>',
+  // A gear: the Cloud skin's Settings tab (docs/design/22 §8).
+  settings: '<path d="M8.9 1h2.2l.4 2.2a7 7 0 0 1 1.7.7l1.8-1.3 1.6 1.6-1.3 1.8a7 7 0 0 1 .7 1.7l2 .4v2.2l-2 .4a7 7 0 0 1-.7 1.7l1.3 1.8-1.6 1.6-1.8-1.3a7 7 0 0 1-1.7.7l-.4 2H8.9l-.4-2a7 7 0 0 1-1.7-.7L5 17.8l-1.6-1.6 1.3-1.8a7 7 0 0 1-.7-1.7L2 12.3v-2.2l2-.4a7 7 0 0 1 .7-1.7L3.4 6.2 5 4.6l1.8 1.3a7 7 0 0 1 1.7-.7zM10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>',
   audio: '<path d="M2 7h4l5-4v14l-5-4H2zm11.5-.5a5 5 0 0 1 0 7l-1.4-1.4a3 3 0 0 0 0-4.2zm2.8-2.8a9 9 0 0 1 0 12.6l-1.4-1.4a7 7 0 0 0 0-9.8z"/>',
 });
 

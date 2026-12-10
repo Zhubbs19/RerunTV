@@ -512,15 +512,16 @@ if (guideViewBtnEl) guideViewBtnEl.addEventListener('click', () => { cycleGuideV
  * Does nothing when there are no channels; the grid itself renders a task later.
  * @param {object} [opts] Options.
  * @param {boolean} [opts.full=false] Open the full page whatever the setting says (a search result).
+ * @param {boolean} [opts.docked=false] Open the mini guide whatever the setting says (Main Menu › Guide › Mini Guide).
  */
-export function openGuideGrid({ full = false } = {}) {
+export function openGuideGrid({ full = false, docked = false } = {}) {
   if (sortedChannels().length === 0) return;
   if (guideGrid.classList.contains('hidden')) {
     guidePreviouslyFocused = document.activeElement;
     // GUIDE opens as (Look › Guide): the full page on a TV, where it is
     // the screen for browsing from the couch, the mini guide on a desk.
     // FULL PAGE GUIDE / DOCK GUIDE still switch it while it is open.
-    S.guideDocked = !full && !guideOpensFull();
+    S.guideDocked = docked || (!full && !guideOpensFull());
   }
   sfxGuideToggle(true);
   clearTimeout(S.guideHideTimer);

@@ -19,6 +19,7 @@ Each GitHub release lists the entries that are new since the release before it.
 - A channel’s editor keeps its logo, number, name, what’s on and its tabs at the top while a page scrolls, with Preview, Channel tools and ⋯ beside the name; Add folder, Add files and Fix playback are in ⋯. Its BREAKS tab is four cards, Ad breaks, Which ads, Station ID & idents and Credits & fit, and starts with only what the channel changes: a card it leaves alone is one line with a Change button.
 - The ad pool (PROGRAMMING › AD POOL) is a table you can sort by name, type, channel, length or how often it airs, with each channel’s entries folded until you open them. HOUSEHOLD has its own Profiles, Watch together and Parental lock pages. On a desk, the setting you’re on shows its help right under it, and the page’s title stays put.
 - Every switch in setup now looks the same within a theme: an Off / On switch on Classic and HD, a toggle on Cloud Guide ’16, where choices are rounded bars. An ad’s dayparts and ratings are chips you tap, and dates and times open the guide’s own date picker instead of the computer’s calendar. A channel’s own setting has a RESET button beside it.
+- The Main Menu is one page of seven: Guide, On Demand, Recordings, Time Machine, Watch, Messages and Settings. Settings shows what each is set to, picture, aspect, CRT effect, volume, sleep timer and hints, and ◀ ▶ change them. Changing channels stays on the remote and the Quick Menu. On Cloud Guide ’16 the tabs along the top are Guide, Recordings, On Demand, Search and Settings.
 
 ## 2026-12-08
 
