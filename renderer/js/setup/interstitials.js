@@ -34,7 +34,7 @@ import {
   buildProviderSelect, ensureMediaSourceProvidersLoaded, getMediaSourceProviders, pickFolderRefForProvider,
 } from './media-sources.js';
 import { alertDialog, confirmDialog } from './dialogs.js';
-import { basenameNoExt, debounce } from '../core/util.js';
+import { basenameNoExt, debounce, formatDuration } from '../core/util.js';
 import { filesNeedingMarks, findFades, hasMidShowBreaks, matchSeriesMarks, speedsUpCredits } from '../library/break-marks.js';
 import { localPathOf } from '../library/local-metadata.js';
 import { analysisQueueStatus, analysisStatusText, analysingNewFiles, kickAnalysisQueue } from '../library/analysis-queue.js';
@@ -741,11 +741,12 @@ export function labeledField(labelText, controlEl, opts) {
 let interstitialsSearchText = '';
 let interstitialsFilterType = 'any';
 let interstitialsFilterChannel = 'all';
-const collapsedInterstitialGroups = new Set();
-// Individual entries default collapsed to a one-line summary (see
-// .interstitial-card CSS) — this Set tracks which ones the user has
-// expanded to edit, the inverse of collapsedInterstitialGroups above
-// (channel sections default open, individual entries default closed).
+// The pool is a table (docs/design/22 §9): channel groups start folded and open when clicked (or
+// while a search is typed), sorted by a column header.
+const openedInterstitialGroups = new Set();
+let poolSort = { key: 'name', dir: 1 };
+// Rows drawn at a time in an open group; more follow as the list scrolls (renderGroupRows).
+const POOL_ROW_BATCH = 40;
 // The pool is a list + detail (docs/design/03 §5.3): the list shows every
 // entry's summary, the detail pane the selected one's editor.
 let selectedPoolEntryId = null;
@@ -879,6 +880,103 @@ function groupInterstitialsByChannel(pool) {
 }
 
 /**
+ * A pool entry's length in seconds: its file's, or its background clip's for a generated one.
+ * @param {object} entry A pool entry.
+ * @returns {number} Seconds, or 0 when it has no clip.
+ */
+function entryLengthSeconds(entry) {
+  const file = entry.dynamic ? entry.bgFile : entry.file;
+  return Number(file && file.duration) || Number(entry.durationS) || 0;
+}
+
+// What each sortable column of the pool table sorts by.
+const POOL_SORT_KEYS = {
+  name: (entry) => entrySummaryTitle(entry, interstitialTypeDef(entry.type)).toLowerCase(),
+  type: (entry) => String(interstitialTypeDef(entry.type).label || entry.type),
+  channel: (entry) => (entry.channelAffinity === 'any' ? -1 : Number(entry.channelAffinity)),
+  length: (entry) => entryLengthSeconds(entry),
+  airs: (entry) => Number(entryAirs(entry).weight) || 0,
+};
+
+/**
+ * Sorts a group's `{ entry, idx }` items by the pool table's sort column.
+ * @param {Array<object>} items The group's items.
+ * @returns {Array<object>} A sorted copy.
+ */
+function sortPoolItems(items) {
+  const keyOf = POOL_SORT_KEYS[poolSort.key] || POOL_SORT_KEYS.name;
+  return items.slice().sort((a, b) => {
+    const x = keyOf(a.entry);
+    const y = keyOf(b.entry);
+    const order = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });
+    return (order || a.idx - b.idx) * poolSort.dir;
+  });
+}
+
+/**
+ * The pool table's column header: each sortable column is a button; pressing the sorted one
+ * again reverses it.
+ * @returns {HTMLElement} The header row.
+ */
+function buildPoolTableHead() {
+  const head = document.createElement('div');
+  head.className = 'interstitials-table-head';
+  head.setAttribute('role', 'row');
+  const spacer = document.createElement('span');
+  spacer.className = 'interstitial-cell interstitial-cell-thumb';
+  head.appendChild(spacer);
+  [['name', 'NAME'], ['type', 'TYPE'], ['channel', 'CHANNEL'], ['length', 'LENGTH'], ['airs', 'AIRS']].forEach(([key, label]) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `interstitials-sort-btn interstitial-cell-${key}`;
+    btn.dataset.sort = key;
+    const sorted = poolSort.key === key;
+    btn.setAttribute('aria-sort', sorted ? (poolSort.dir > 0 ? 'ascending' : 'descending') : 'none');
+    btn.textContent = sorted ? `${label} ${poolSort.dir > 0 ? '▲' : '▼'}` : label;
+    btn.addEventListener('click', () => {
+      poolSort = { key, dir: sorted ? -poolSort.dir : 1 };
+      renderInterstitialsList();
+      interstitialsListEl.querySelector(`.interstitials-sort-btn[data-sort="${key}"]`)?.focus();
+    });
+    head.appendChild(btn);
+  });
+  return head;
+}
+
+/**
+ * Draws an open group's rows a batch at a time: the first batch now, the next when the end of the
+ * last one scrolls into view, so a long pool never builds every row at once.
+ * @param {Array<object>} items The group's sorted `{ entry, idx }` items.
+ * @param {Array<object>} pool The pool array.
+ * @param {HTMLElement} after The element the rows follow (the group's header).
+ */
+function renderGroupRows(items, pool, after) {
+  let at = after;
+  let drawn = 0;
+  const more = () => {
+    const end = Math.min(items.length, drawn + POOL_ROW_BATCH);
+    for (; drawn < end; drawn += 1) {
+      const row = buildInterstitialCard(items[drawn].entry, items[drawn].idx, pool);
+      at.after(row);
+      at = row;
+    }
+    if (drawn >= items.length) return;
+    const sentinel = document.createElement('div');
+    sentinel.className = 'interstitials-more';
+    sentinel.textContent = `${items.length - drawn} more…`;
+    at.after(sentinel);
+    const observer = new IntersectionObserver((seen) => {
+      if (!seen.some((e) => e.isIntersecting)) return;
+      observer.disconnect();
+      sentinel.remove();
+      more();
+    }, { rootMargin: '400px 0px' });
+    observer.observe(sentinel);
+  };
+  more();
+}
+
+/**
  * "9 COMMERCIAL, 2 STATION ID, 1 UP NEXT" — lets a channel group's header
  * convey what's actually in it without opening it, which matters once a
  * channel has dozens of entries of several different types mixed together.
@@ -991,13 +1089,28 @@ function buildInterstitialCard(entry, idx, pool, { detail = false } = {}) {
       summary.appendChild(tagsWrap);
     }
 
-    const meta = document.createElement('span');
-    meta.className = 'interstitial-card-meta';
     const chLabel = entry.channelAffinity === 'any' ? 'ANY CH'
       : (getChannel(entry.channelAffinity) ? `CH ${entry.channelAffinity}` : removedChannelLabel(entry.channelAffinity));
     const airs = entryAirs(entry);
-    meta.textContent = `${chLabel} · ${airs.airs === 'custom' ? `WT ${airs.weight}` : airsLabel(airs.airs).toUpperCase()}`;
-    summary.appendChild(meta);
+    const airsText = airs.airs === 'custom' ? `WT ${airs.weight}` : airsLabel(airs.airs).toUpperCase();
+    if (detail) {
+      const meta = document.createElement('span');
+      meta.className = 'interstitial-card-meta';
+      meta.textContent = `${chLabel} · ${airsText}`;
+      summary.appendChild(meta);
+    } else {
+      // The table's columns (setup.css .interstitials-table-head): channel, length, airs.
+      const cell = (cls, text) => {
+        const el = document.createElement('span');
+        el.className = `interstitial-cell ${cls}`;
+        el.textContent = text;
+        summary.appendChild(el);
+      };
+      cell('interstitial-cell-channel', chLabel);
+      const seconds = entryLengthSeconds(entry);
+      cell('interstitial-cell-length', seconds ? formatDuration(seconds) : '—');
+      cell('interstitial-cell-airs', airsText);
+    }
 
     const removeEntry = async () => {
       const label = (typeDef && typeDef.label) || entry.type || 'this entry';
@@ -1677,8 +1790,11 @@ export function renderInterstitialsList() {
     return;
   }
 
+  interstitialsListEl.appendChild(buildPoolTableHead());
+  // A search opens every group it matches in, so what it found is in view.
+  const searching = !!interstitialsSearchText;
   groups.forEach((group) => {
-    const collapsed = collapsedInterstitialGroups.has(group.key);
+    const collapsed = !searching && !openedInterstitialGroups.has(group.key);
     const header = document.createElement('div');
     header.className = 'interstitials-group-header' + (collapsed ? ' collapsed' : '') + (group.removed ? ' is-missing' : '');
     if (group.removed) header.title = 'This channel no longer exists. Move these entries to another channel or delete them; a new channel given this number would use them.';
@@ -1735,8 +1851,8 @@ export function renderInterstitialsList() {
     header.appendChild(selectGroupBtn);
 
     header.addEventListener('click', () => {
-      if (collapsedInterstitialGroups.has(group.key)) collapsedInterstitialGroups.delete(group.key);
-      else collapsedInterstitialGroups.add(group.key);
+      if (openedInterstitialGroups.has(group.key)) openedInterstitialGroups.delete(group.key);
+      else openedInterstitialGroups.add(group.key);
       renderInterstitialsList();
     });
     header.addEventListener('keydown', (e) => {
@@ -1745,9 +1861,7 @@ export function renderInterstitialsList() {
     interstitialsListEl.appendChild(header);
 
     if (collapsed) return;
-    group.items.forEach(({ entry, idx }) => {
-      interstitialsListEl.appendChild(buildInterstitialCard(entry, idx, pool));
-    });
+    renderGroupRows(sortPoolItems(group.items), pool, header);
   });
 
   // The detail pane: the selected entry, or the first one the filters show.

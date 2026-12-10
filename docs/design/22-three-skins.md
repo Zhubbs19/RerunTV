@@ -58,8 +58,20 @@ Status: proposed 2026-12-09. The bug fixes from the same audit are built (privat
   holding the On Demand card and the DVR's recordings (still filled by `refreshHouseholdPanel`).
 - A merged page keeps its panel (`data-subtab-with`) and a hidden button (`data-subtab-merged`) that opens
   the page it joined, so registry homes, search and links still reach it; hidden tabs aren't arrow stops.
-- Not yet: Household's three pages, the channel editor's sticky header, the channel Breaks tab's four
-  cards, the ad pool table, and the header help on a desktop.
+- Then the channel editor: one sticky header band (`.channel-editor-head`) with the logo, number, name,
+  call letters, Preview, Channel tools and ⋯ (Add…, plug-in sources and Fix playback; STOP FIXING shows
+  in the band while a fix runs), one line of what it holds and what's on, and the tabs. Content starts at
+  22% of the screen on a desk (was 42%) and 33% in TV mode (was 63–70%).
+- The channel BREAKS tab is four cards with links (`CHANNEL_BREAK_CARDS`, `buildChannelBreaksPage`).
+  "Show only what this channel changes" is on by default, and an unchanged card is one line with
+  CHANGE…. Fields with no box value (ad weights, the credits layout) draw under the filtered rows
+  (`buildCardRows` `keepExtras`). A channel with three settings of its own: 1.2 screens, was 8.1.
+- Then the rest, which finishes step 5: Household has Profiles, Watch together and Parental lock pages
+  (`profiles`, `together`, `lock`). The ad pool is a table: a header that sorts by name, type, channel,
+  length or airs, channel groups folded until opened (a search opens them), one line per entry in fixed
+  columns, and an open group drawn 40 rows at a time as it scrolls (`renderGroupRows`). On a desk the
+  setup header keeps the page's own sentence and the focused row shows its help under its control
+  (`cg-help-open`, focus only); TV mode still shows the focused row in the header.
 
 Builds on doc 13 (the cable-guide layout), doc 03 (setup shell), doc 04 (theme contract), doc 10 (eras),
 doc 14 and 18 (settings registry and pages) and doc 15 (setup with a remote). Where this doc and those

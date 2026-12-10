@@ -22,11 +22,12 @@ import { basenameNoExt } from '../core/util.js';
 const ONLY_CHANGED_KEY = 'reruntv.breaksOnlyChanged';
 
 /**
- * Whether "Show only what this channel changes" is on (per device).
+ * Whether "Show only what this channel changes" is on (per device). On until turned off
+ * (docs/design/22 §9): a channel's break pages start with only what it changes.
  * @returns {boolean} True when on.
  */
 export function onlyChanged() {
-  try { return localStorage.getItem(ONLY_CHANGED_KEY) === '1'; } catch (e) { return false; }
+  try { return localStorage.getItem(ONLY_CHANGED_KEY) !== '0'; } catch (e) { return true; }
 }
 
 /**
@@ -61,16 +62,18 @@ export function onlyChangedFilter(who, onToggle) {
  * @param {Object<string, Function>} [opts.extras] Per card id: appends rows of its own after the card's rows.
  * @param {string[]} [opts.skipCards] Card ids to leave out (drawn by the caller).
  * @param {boolean} [opts.filter] Show only rows the owner sets (a card with none is left out).
+ * @param {boolean} [opts.keepExtras=false] Draw the extras even while filtering (the owner set some of them).
  * @param {Function} [opts.onChange] Called after each saved change.
  * @returns {number} How many rows were drawn.
  */
-export function buildCardRows(host, owner, home, { level = 'channel', channel = null, extras = {}, skipCards = [], filter = false, onChange } = {}) {
+export function buildCardRows(host, owner, home, { level = 'channel', channel = null, extras = {}, skipCards = [], filter = false, keepExtras = false, onChange } = {}) {
   let drawn = 0;
+  const withExtras = !filter || keepExtras;
   cardsIn(home).forEach((card) => {
     if (skipCards.includes(card.id)) return;
     const entries = card.settings.map(settingById).filter((e) => e && e.override && e.override[level]);
     const shown = filter ? entries.filter((e) => overrideValue(e, owner, level) !== undefined) : entries;
-    if (!shown.length && !(extras[card.id] && !filter)) return;
+    if (!shown.length && !(extras[card.id] && withExtras)) return;
     const heading = document.createElement('div');
     heading.className = 'channel-option-group-title';
     heading.dataset.card = card.id;
@@ -80,7 +83,7 @@ export function buildCardRows(host, owner, home, { level = 'channel', channel = 
     rows.className = 'setting-rows';
     shown.forEach((entry) => rows.appendChild(OverrideRow(entry, owner, { level, channel, onChange })));
     host.appendChild(rows);
-    if (extras[card.id] && !filter) extras[card.id](rows);
+    if (extras[card.id] && withExtras) extras[card.id](rows);
     drawn += shown.length;
   });
   return drawn;

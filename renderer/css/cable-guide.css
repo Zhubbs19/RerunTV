@@ -2001,6 +2001,17 @@ html[data-ui="cable-guide"] #setup-screen .setting-row {
   background: none;
 }
 html[data-ui="cable-guide"] #setup-screen .setting-row-help { display: none; }
+/* On a desk the focused row shows its help under its control (setup-shell.js),
+   and the header keeps the page's own sentence. */
+html[data-ui="cable-guide"][data-mode="desktop"] #setup-screen .setting-row.cg-help-open > .setting-row-help {
+  display: block;
+  grid-column: 2;
+  margin: 2px 0 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--cg-text-dim);
+  text-align: left;
+}
 html[data-ui="cable-guide"] #setup-screen .setting-row-label {
   text-align: right;
   font-size: 15px;
@@ -2156,6 +2167,8 @@ html[data-ui="cable-guide"] #setup-screen .channel-detail-pane .channel-row:is(.
   color: var(--cg-cell-text);
 }
 html[data-ui="cable-guide"] #setup-screen .channel-detail-pane .channel-row :is(input, select) { color: var(--cg-text); }
+/* The editor's sticky header band (setup.css .channel-editor-head) in the page's colour. */
+html[data-ui="cable-guide"] #setup-screen .channel-editor-head { background: var(--cg-page); }
 
 /* Pointing is not choosing: the focus fill marks the one focused or
    selected item, and the pointer only draws a rim, so a resting mouse can't

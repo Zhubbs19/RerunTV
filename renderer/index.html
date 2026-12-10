@@ -2209,6 +2209,12 @@
         </div>
 
 <div class="setup-tab-panel hidden" data-tab-panel="household">
+        <div class="setup-subtabs">
+          <button class="setup-subtab-btn active" data-subtab="profiles">PROFILES</button>
+          <button class="setup-subtab-btn" data-subtab="together">WATCH TOGETHER</button>
+          <button class="setup-subtab-btn" data-subtab="lock">PARENTAL LOCK</button>
+        </div>
+<div class="setup-subtab-panel" data-subtab-panel="profiles">
         <div id="network-settings-grid" class="settings-grid">
 <div class="panel span-full">
           <div class="panel-toggle">WHO'S WATCHING</div>
@@ -2218,9 +2224,11 @@
           </div>
           <span class="panel-status">Favorites, hidden channels, reminders, recordings, resume points and viewing history belong to the selected profile. Programming remains shared.</span>
         </div>
-
-
-<div class="panel">
+        </div>
+        </div>
+<div class="setup-subtab-panel hidden" data-subtab-panel="together">
+        <div class="settings-grid">
+<div class="panel span-full">
           <div class="panel-toggle">WATCH TOGETHER</div>
           <div class="panel-body setting-rows">
             <div class="setting-row setting-row-wide" data-setting="household-session" data-synonyms="watch together shared session sync join leave">
@@ -2230,8 +2238,11 @@
             </div>
           </div>
         </div>
-
-<div class="panel">
+        </div>
+        </div>
+<div class="setup-subtab-panel hidden" data-subtab-panel="lock">
+        <div class="settings-grid">
+<div class="panel span-full">
           <div class="panel-toggle">PARENTAL LOCK</div>
           <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="pin-lock" data-synonyms="pin password child kids rating block">
@@ -2256,9 +2267,7 @@
             </div>
           </div>
         </div>
-
-
-
+        </div>
         </div>
         </div>
 

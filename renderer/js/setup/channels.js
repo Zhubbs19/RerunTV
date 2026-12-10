@@ -5,7 +5,7 @@
 import { IDENTITY_GROUPS, applyIdentityBundle, buildChannelPackage, buildIdentityBundle, normalizeIdentityBundle } from '../library/channel-package.js';
 import { channelCallLetters } from '../guide/model.js';
 import { buildProgramFitChannelPanel } from './program-fit.js';
-import { buildCardRows, buildCreditsExtras, onlyChanged, onlyChangedFilter } from './break-cards.js';
+import { buildAdAirsExtras, buildCardRows, buildCreditsExtras, onlyChanged, onlyChangedFilter } from './break-cards.js';
 import { buildStationIdChannelPanel } from './station-ident.js';
 import { CHANNEL_ASPECT_OPTIONS } from '../playback/power.js';
 import { CARRY_DAYPARTS, affiliatesOf, carryBlock, daypartCarryHours, templateFromChannel } from '../library/channel-builder.js';
@@ -39,7 +39,7 @@ import {
 } from './channel-selection.js';
 import { filteredSetupChannels, sortedForSetup, swapChannelNumbers } from './channel-list-helpers.js';
 import { pluginChannelEntries, renderChannelListPane, renderPluginChannelSection } from './channel-list-pane.js';
-import { addPhotoSlideshowToChannel, buildChooseSourceControl, pickFilesForChannel } from './channel-sources.js';
+import { buildChooseSourceControl } from './channel-sources.js';
 import { openPreviewModal, openPreviewOnDialog } from './channel-preview-modal.js';
 import { channelRowMenu } from './channel-row-actions.js';
 import { Button } from '../ui/button.js';
@@ -196,14 +196,55 @@ function sectionedPage(parts) {
   });
 }
 
+// The channel BREAKS tab's four cards (docs/design/22 §9): which registry pages and cards each
+// holds, what counts as this channel changing it, and the line it shows when it changes nothing.
+const CHANNEL_BREAK_CARDS = [
+  {
+    id: 'ads', title: 'AD BREAKS', summary: 'Uses the box’s ad breaks',
+    cards: { 'programming/presets': ['how-often', 'where', 'traffic'] },
+    ownFields: (ch) => ch.adsEnabled === false,
+  },
+  {
+    id: 'which', title: 'WHICH ADS', summary: 'Uses the box’s choice of ads',
+    cards: { 'programming/presets': ['which-ads'] },
+    ownFields: (ch) => !!(ch.adWeights && Object.keys(ch.adWeights).length),
+  },
+  {
+    id: 'stationid', title: 'STATION ID & IDENTS', summary: 'Uses the box’s station breaks',
+    cards: { 'programming/stationbreaks': null },
+    ownFields: () => false,
+  },
+  {
+    id: 'creditsfit', title: 'CREDITS & FIT', summary: 'Uses the box’s end credits and fitting',
+    cards: { 'programming/credits': null, 'programming/fit': null },
+    ownFields: (ch) => !!(ch.creditsSpeedup && ['squeezeLayout', 'squeezeMode', 'squeezeBgImage'].some((k) => ch.creditsSpeedup[k] != null)),
+  },
+];
+
 /**
- * A channel's BREAKS tab (docs/design/18 §3.5): the same pages as the Breaks section, in the same
- * order and cards (Ad breaks, Station breaks, End credits, Fit to time slots), and a switch that
- * shows only what this channel changes.
+ * How many of a channel's own break settings sit on one of the BREAKS tab's cards.
+ * @param {object} card A CHANNEL_BREAK_CARDS row.
+ * @param {Array<{entry: object}>} own The channel's own break settings (breakOverrides).
+ * @returns {number} The count.
+ */
+function ownOnBreakCard(card, own) {
+  return own.filter(({ entry }) => {
+    const ids = card.cards[entry.home];
+    return ids !== undefined && (ids === null || ids.includes(entry.card));
+  }).length;
+}
+
+/**
+ * A channel's BREAKS tab (docs/design/22 §9, doc 18 §3.5): four cards, Ad breaks, Which ads,
+ * Station ID & idents and Credits & fit, with links to each. "Show only what this channel
+ * changes" is on to start with, so a card the channel leaves alone is one line ("Uses the box’s
+ * ad breaks · Change…") until you open it.
  * @param {object} ch The channel config.
  * @param {HTMLElement} pageEl The tab's page.
  */
 function buildChannelBreaksPage(ch, pageEl) {
+  // Cards opened with Change… (or Show all) stay open while the page redraws.
+  const opened = new Set();
   const draw = () => {
     pageEl.replaceChildren();
     const filter = onlyChanged();
@@ -223,12 +264,60 @@ function buildChannelBreaksPage(ch, pageEl) {
           },
         })));
     }
-    sectionedPage([
-      ['ads', 'AD BREAKS', (c, body) => buildChannelAdsPanel(c, body, { filter })],
-      ['stationid', 'STATION BREAKS', (c, body) => buildStationIdChannelPanel(c, body, { filter })],
-      ['credits', 'END CREDITS', (c, body) => buildCardRows(body, c, 'programming/credits', { filter, extras: { 'speed-up': buildCreditsExtras(c, draw) } })],
-      ['fit', 'FIT TO TIME SLOTS', (c, body) => buildProgramFitChannelPanel(c, body, { filter })],
-    ])(ch, pageEl);
+    // The card links: scroll a card to just under the editor's sticky header.
+    const sections = new Map();
+    const index = h('nav', { className: 'channel-breaks-index', attrs: { 'aria-label': 'Cards on this page' } });
+    pageEl.appendChild(index);
+    const build = {
+      ads: (body, f) => buildChannelAdsPanel(ch, body, { filter: f, skipCards: ['which-ads'] }),
+      which: (body, f, keepExtras) => buildCardRows(body, ch, 'programming/presets', { filter: f, keepExtras, skipCards: ['how-often', 'where', 'traffic'], extras: { 'which-ads': buildAdAirsExtras(ch) } }),
+      stationid: (body, f) => buildStationIdChannelPanel(ch, body, { filter: f }),
+      creditsfit: (body, f, keepExtras) => {
+        buildCardRows(body, ch, 'programming/credits', { filter: f, keepExtras, extras: { 'speed-up': buildCreditsExtras(ch, draw) } });
+        const fit = document.createElement('div');
+        body.appendChild(fit);
+        buildProgramFitChannelPanel(ch, fit, { filter: f });
+      },
+    };
+    CHANNEL_BREAK_CARDS.forEach((card) => {
+      const count = ownOnBreakCard(card, own);
+      // Fields with no box-wide value (ad weights, the credits layout) aren't filter rows: a card
+      // holding some draws them under its filtered rows.
+      const ownFields = card.ownFields(ch);
+      const section = h('section', { className: 'edit-section channel-break-card', dataset: { editSection: card.id } });
+      const title = h('h3', { className: 'edit-section-title', text: count ? `${card.title} · ${count} OF ITS OWN` : card.title });
+      const body = h('div', { className: 'edit-section-body' });
+      section.append(title, body);
+      pageEl.appendChild(section);
+      sections.set(card.id, section);
+      const open = !filter || opened.has(card.id);
+      if (!open && !count && !ownFields) {
+        body.appendChild(h('div', { className: 'channel-break-summary' },
+          h('span', { text: card.summary }),
+          Button({ label: 'CHANGE…', variant: 'quiet', onPress: () => { opened.add(card.id); draw(); } })));
+        return;
+      }
+      build[card.id](body, !open, ownFields);
+      if (!open) {
+        body.appendChild(h('div', { className: 'channel-break-summary' },
+          h('span', { text: 'Only what this channel changes is shown.' }),
+          Button({ label: 'SHOW ALL', variant: 'quiet', onPress: () => { opened.add(card.id); draw(); } })));
+      }
+    });
+    CHANNEL_BREAK_CARDS.forEach((card) => {
+      index.appendChild(Button({
+        label: card.title, variant: 'quiet',
+        onPress: () => {
+          const pane = document.getElementById('setup-content');
+          const head = document.querySelector('.channel-editor-head');
+          const section = sections.get(card.id);
+          if (!pane || !section) return;
+          const under = head ? head.getBoundingClientRect().bottom : pane.getBoundingClientRect().top;
+          pane.scrollBy({ top: section.getBoundingClientRect().top - under - 8 });
+          section.querySelector('button, input, select')?.focus({ preventScroll: true });
+        },
+      }));
+    });
   };
   draw();
 }
@@ -405,29 +494,21 @@ export function renderChannelList() {
       const folderBtn = buildChooseSourceControl(ch);
       // An empty channel has one thing to do next: give it a source.
       if (!ch.folders.length && !ch.files.length) folderBtn.classList.add('btn-primary');
-      const filesBtn = document.createElement('button');
-      filesBtn.className = 'btn folder-btn';
-      filesBtn.textContent = '+ ADD FILES';
-      filesBtn.title = 'Pick individual videos to add to this channel, instead of a whole folder';
-      filesBtn.addEventListener('click', () => pickFilesForChannel(ch));
-      const photosBtn = document.createElement('button');
-      photosBtn.className = 'btn folder-btn';
-      photosBtn.textContent = '+ ADD PHOTOS';
-      photosBtn.title = 'Add a folder of photos to this channel as a slideshow';
-      photosBtn.addEventListener('click', () => addPhotoSlideshowToChannel(ch));
-
+      // FIX PLAYBACK is in the ⋯ menu (docs/design/22 §9). While it runs, this button stands in
+      // the header with the run's STOP FIXING; it hides again when the run ends.
       let fixBtn = null;
+      let startFix = null;
       if (ch.files.length > 0) {
         fixBtn = document.createElement('button');
         fixBtn.className = 'btn fix-btn';
-        fixBtn.textContent = 'FIX PLAYBACK';
-        fixBtn.addEventListener('click', () => {
-          if (S.batchFixRunning === ch) {
-            S.batchFixCancel = true;
-          } else if (!S.batchFixRunning) {
-            fixChannelPlayback(ch, fixBtn);
-          }
-        });
+        fixBtn.textContent = 'STOP FIXING';
+        fixBtn.hidden = S.batchFixRunning !== ch;
+        fixBtn.addEventListener('click', () => { if (S.batchFixRunning === ch) S.batchFixCancel = true; });
+        startFix = () => {
+          if (S.batchFixRunning) return;
+          fixBtn.hidden = false;
+          fixChannelPlayback(ch, fixBtn).finally(() => { fixBtn.hidden = true; });
+        };
       }
 
       const schedCount = (ch.blocks || []).length;
@@ -479,12 +560,6 @@ export function renderChannelList() {
       const editPanel = document.createElement('div');
       editPanel.className = 'titles-panel edit-panel hidden';
 
-      // A separate row, never innerHTML-cleared by renderEditTabBar() below
-      // (which rebuilds editTabBar's contents on every tab switch) — putting
-      // the PREVIEW button inside editTabBar itself would wipe it out the
-      // first time a tab is clicked.
-      const editHeaderRow = document.createElement('div');
-      editHeaderRow.className = 'edit-header-row';
       // Less-used channel tools share one menu (Hick's law): sending the
       // channel to another screen, exporting it, saving it as a template and
       // copying another channel's settings. PREVIEW itself is the card's own
@@ -716,7 +791,6 @@ export function renderChannelList() {
           ],
         }).open({ anchor: toolsBtn, align: 'end', openerEl: toolsBtn }),
       });
-      editHeaderRow.appendChild(toolsBtn);
 
       const editTabBar = document.createElement('div');
       editTabBar.className = 'edit-tab-bar';
@@ -726,8 +800,7 @@ export function renderChannelList() {
       editTabContent.className = 'edit-tab-content';
       editTabContent.id = `channel-${ch.number}-edit-panel`;
       editTabContent.setAttribute('role', 'tabpanel');
-      editPanel.appendChild(editTabBar);
-      editPanel.appendChild(editHeaderRow);
+      // The tab bar sits in the sticky header (channelEditorHead below); the panel is the page.
       editPanel.appendChild(editTabContent);
       enableDynamicBarKeyboard(editTabBar, '.edit-tab-btn');
 
@@ -1086,12 +1159,15 @@ export function renderChannelList() {
       actions.className = 'channel-actions';
       // Reorder is drag in the list or Move up/down in the ⋯ menu (docs/design/03 §4);
       // Remove sits in the menu's last group.
-      actions.appendChild(folderBtn);
-      actions.appendChild(filesBtn);
-      actions.appendChild(photosBtn);
+      // One row of actions (docs/design/22 §9): Preview, the channel tools and ⋯, which holds Add…
+      // and Fix playback. An empty channel keeps its source button out, the one thing to do next.
+      if (!ch.folders.length && !ch.files.length) actions.appendChild(folderBtn);
       actions.appendChild(previewBtn);
+      actions.appendChild(toolsBtn);
       if (fixBtn) actions.appendChild(fixBtn);
-      const cardMenu = channelRowMenu(ch);
+      const cardMenu = channelRowMenu(ch, {
+        extraAdd: startFix ? [{ label: 'Fix playback', run: startFix, disabled: !!S.batchFixRunning }] : [],
+      });
       cardMenu.button.classList.add('channel-card-menu-btn');
       actions.appendChild(cardMenu.button);
 
@@ -1280,13 +1356,23 @@ export function renderChannelList() {
       vhsCheckbox.addEventListener('change', syncVhsWear);
       syncVhsWear();
 
+      // The compact header (docs/design/22 §9): logo, number, name and call letters with the
+      // actions, one line of what it holds and what's on, then the pages. It stays at the top
+      // while a page scrolls (setup.css .channel-editor-head).
+      const meta = document.createElement('div');
+      meta.className = 'channel-editor-meta';
+      meta.appendChild(status);
+      if (nowLine) meta.appendChild(nowLine);
+      row.classList.add('channel-row-head');
       row.appendChild(badge);
       row.appendChild(numInput);
       row.appendChild(nameInput);
       row.appendChild(callInput);
-      row.appendChild(status);
-      if (nowLine) row.appendChild(nowLine);
       row.appendChild(actions);
+      row.appendChild(meta);
+      const channelEditorHead = document.createElement('div');
+      channelEditorHead.className = 'channel-editor-head';
+      channelEditorHead.append(row, editTabBar);
       renderEditTabBar();
       renderEditTabContent();
 
@@ -1327,7 +1413,7 @@ export function renderChannelList() {
         renderChannelList();
       });
 
-      channelListEl.appendChild(row);
+      channelListEl.appendChild(channelEditorHead);
       channelListEl.appendChild(editPanel);
     };
   if (isMultiSelecting()) {

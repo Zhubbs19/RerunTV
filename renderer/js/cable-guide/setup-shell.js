@@ -135,16 +135,38 @@ export function installSetupShell() {
     nameEl.textContent = name;
     helpEl.textContent = btn.title || btn.getAttribute('aria-label') || '';
   };
-  const follow = (target) => {
+  // On a desk (docs/design/22 §9) the header keeps the page's own title and sentence, and the
+  // focused row shows its help under its control (cable-guide.css .cg-help-open); in TV mode the
+  // header shows the focused row, read from across the room.
+  const desk = () => document.documentElement.dataset.mode !== 'tv';
+  let helpRow = null;
+  const openHelp = (row) => {
+    if (helpRow === row) return;
+    if (helpRow) helpRow.classList.remove('cg-help-open');
+    helpRow = row;
+    if (row) row.classList.add('cg-help-open');
+  };
+  const follow = (target, how) => {
     if (!on() || !target || !target.closest) return;
     const row = target.closest('.setting-row');
+    if (desk()) {
+      // Only focus opens a row's help; rows growing under a moving mouse would make the page jump.
+      if (how === 'focus') openHelp(row && row.querySelector('.setting-row-help') ? row : null);
+      showPage();
+      return;
+    }
+    openHelp(null);
     if (row) { showRow(row); return; }
     const btn = target.closest('button, a[href]');
     if (btn && screen.contains(btn)) showButton(btn);
   };
-  screen.addEventListener('focusin', (e) => follow(e.target));
-  screen.addEventListener('pointerover', (e) => follow(e.target));
-  screen.addEventListener('focusout', (e) => { if (!screen.contains(e.relatedTarget)) showPage(); });
+  screen.addEventListener('focusin', (e) => follow(e.target, 'focus'));
+  screen.addEventListener('pointerover', (e) => follow(e.target, 'pointer'));
+  screen.addEventListener('focusout', (e) => {
+    if (screen.contains(e.relatedTarget)) return;
+    openHelp(null);
+    showPage();
+  });
 
   // A new page or section resets the header to that page.
   if (pageHelp) new MutationObserver(showPage).observe(pageHelp, { childList: true, characterData: true, subtree: true });

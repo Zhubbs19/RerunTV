@@ -9,7 +9,8 @@ import { S, dispatch } from '../core/state.js';
 import { deepClone } from '../core/util.js';
 import { sortedForSetup, swapChannelNumbers } from './channel-list-helpers.js';
 import { renderChannelList } from './channels.js';
-import { addFolderToChannel, addPhotoSlideshowToChannel, pickFilesForChannel } from './channel-sources.js';
+import { addFolderToChannel, addPhotoSlideshowToChannel, addPluginSourceToChannel, pickFilesForChannel } from './channel-sources.js';
+import { getMediaSourceProviders } from './media-sources.js';
 import { openPreviewModal } from './channel-preview-modal.js';
 
 // ---------- Channel row actions (list ⋯ menu and the card's) ----------
@@ -91,11 +92,16 @@ async function removeSetupChannel(ch) {
 /**
  * Builds the ⋯ actions menu for a channel row or card.
  * @param {object} ch The channel config.
+ * @param {object} [opts] More items, for the channel editor's header (docs/design/22 §9).
+ * @param {Array<object>} [opts.extraAdd=[]] Items after the Add ones (Fix playback).
+ * @param {Array<object>} [opts.tools=[]] A group of items before Remove.
  * @returns {object} The `MenuButton` result; callers append its `button`.
  */
-export function channelRowMenu(ch) {
+export function channelRowMenu(ch, { extraAdd = [], tools = [] } = {}) {
   const list = sortedForSetup();
   const at = list.indexOf(ch);
+  // A plug-in media source (a cloud folder, say) can feed the channel too.
+  const sources = getMediaSourceProviders().map((p) => ({ label: `Add from ${p.displayName || p.providerId}…`, run: () => addPluginSourceToChannel(ch, p.providerId) }));
   return MenuButton({
     label: `Actions for CH ${formatChannelNumber(ch.number)}`,
     groups: [
@@ -105,12 +111,15 @@ export function channelRowMenu(ch) {
       ],
       [
         { label: 'Add folder…', run: () => addFolderToChannel(ch) },
+        ...sources,
         { label: 'Add files…', run: () => pickFilesForChannel(ch) },
         { label: 'Add photo slideshow…', run: () => addPhotoSlideshowToChannel(ch) },
+        ...extraAdd,
         { label: 'Preview…', run: () => openPreviewModal(ch), disabled: !ch.files.length },
         { label: 'Duplicate', run: () => duplicateSetupChannel(ch) },
         { label: 'Duplicate, running behind…', run: () => duplicateShiftedChannel(ch) },
       ],
+      ...(tools.length ? [tools] : []),
       [{ label: 'Remove channel…', run: () => removeSetupChannel(ch), danger: true }],
     ],
   });

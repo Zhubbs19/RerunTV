@@ -14,6 +14,7 @@ import { buildAdAirsExtras, buildCardRows } from './break-cards.js';
  * @param {HTMLElement} panelEl The panel element to fill.
  * @param {object} [opts] Options.
  * @param {boolean} [opts.filter] Show only what the channel sets.
+ * @param {string[]} [opts.skipCards] Cards drawn elsewhere (the channel BREAKS tab draws Which ads as its own card).
  */
 export function buildChannelAdsPanel(ch, panelEl, opts = {}) {
   panelEl.innerHTML = '';
@@ -31,11 +32,11 @@ export function buildChannelAdsPanel(ch, panelEl, opts = {}) {
   enabledLabel.appendChild(document.createTextNode('ADS ENABLED ON THIS CHANNEL'));
   panelEl.appendChild(enabledLabel);
 
-  buildCardRows(panelEl, ch, 'programming/presets', { filter: !!opts.filter, extras: { 'which-ads': buildAdAirsExtras(ch) } });
+  buildCardRows(panelEl, ch, 'programming/presets', { filter: !!opts.filter, skipCards: opts.skipCards || [], extras: { 'which-ads': buildAdAirsExtras(ch) } });
 
   const hint = document.createElement('div');
   hint.className = 'titles-empty';
-  hint.textContent = 'PRESETS, FLOWS AND THE BUMPER POOL ARE IN THE BREAKS SECTION; A PRESET OR FLOW KEEPS ITS OWN POD SIZE. A SCHEDULE BLOCK CAN SET ITS OWN (ITS SETTINGS BUTTON).';
+  hint.textContent = 'PRESETS, FLOWS AND THE AD POOL ARE IN THE PROGRAMMING SECTION; A PRESET OR FLOW KEEPS ITS OWN POD SIZE. A SCHEDULE BLOCK CAN SET ITS OWN (ITS SETTINGS BUTTON).';
   panelEl.appendChild(hint);
 }
 

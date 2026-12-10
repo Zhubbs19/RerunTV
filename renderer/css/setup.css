@@ -5298,6 +5298,67 @@ html[data-theme] .btn[aria-disabled="true"] {
 #setup-screen #channel-list { margin: 0; min-width: 0; }
 #setup-screen #channel-list .channel-row { cursor: default; }
 
+/* The channel editor's compact header (docs/design/22 §9, setup/channels.js): the
+   logo, number, name and call letters with one row of actions, one line of
+   what the channel holds and what's on, then its pages. It stays at the top
+   of the pane while a page scrolls, so the page starts high on the screen
+   and the channel and its tabs are always in view. */
+#setup-screen .channel-editor-head {
+  position: sticky;
+  /* Up into the pane's top padding (.setup-content), so nothing shows
+     through above the band once a page has scrolled under it. */
+  top: -18px;
+  margin-top: -18px;
+  padding-top: 18px;
+  z-index: 6;
+  display: grid;
+  gap: 8px;
+  padding-bottom: 8px;
+  background: var(--surface-0);
+}
+#setup-screen #channel-list .channel-row.channel-row-head {
+  grid-template-columns: 44px 72px minmax(12ch, 1fr) auto auto;
+  grid-template-areas:
+    "badge num name call acts"
+    "badge meta meta meta meta";
+  gap: 6px 12px;
+  padding: 10px 14px;
+}
+#setup-screen .channel-row-head > .channel-editor-meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  min-width: 0;
+}
+#setup-screen .channel-row-head .channel-editor-meta > .folder-status { padding: 0; border: 0; }
+#setup-screen .channel-row-head > .channel-actions { flex-wrap: nowrap; justify-content: flex-end; }
+#setup-screen .channel-row-head > .channel-actions > .fix-btn[hidden] { display: none; }
+#setup-screen .channel-editor-head > .edit-tab-bar { margin: 0; padding: 0; border-bottom: 0; }
+/* A channel's BREAKS tab (setup/channels.js buildChannelBreaksPage): links to its
+   four cards, and the one line a card shows while the channel changes nothing on it. */
+#setup-screen .channel-breaks-index { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+#setup-screen .channel-break-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  color: var(--text-muted);
+}
+#setup-screen .channel-break-card .setting-rows + .channel-break-summary { margin-top: 10px; }
+/* Below the master-detail breakpoint there's no room for the actions beside the name. */
+@media (max-width: 900px) {
+  #setup-screen #channel-list .channel-row.channel-row-head {
+    grid-template-columns: 44px 72px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "badge num name call"
+      "acts acts acts acts"
+      "meta meta meta meta";
+  }
+  #setup-screen .channel-row-head > .channel-actions { flex-wrap: wrap; justify-content: flex-start; }
+}
+
 @media (max-width: 900px) {
   #setup-screen .channel-master-detail { grid-template-columns: minmax(0, 1fr); }
   #setup-screen .channel-list-column { position: static; max-height: none; }
@@ -5524,6 +5585,53 @@ html[data-theme] .btn[aria-disabled="true"] {
   -webkit-line-clamp: 3;
 }
 #setup-screen .list-detail-list .interstitials-group-header { flex-wrap: wrap; row-gap: 6px; }
+
+/* The ad pool as a table (docs/design/22 §9, setup/interstitials.js): a wider
+   list beside the editor, one line per entry in fixed columns under a header
+   that sorts, channel groups folded until opened. */
+#setup-screen .list-detail:has(> #interstitials-list) { grid-template-columns: minmax(520px, 1.25fr) minmax(340px, 1fr); }
+#setup-screen :is(.interstitials-table-head, #interstitials-list .interstitial-card-summary) {
+  display: grid;
+  grid-template-columns: 0 52px minmax(0, 1fr) 104px 76px 54px 84px 36px;
+  column-gap: 10px;
+  align-items: center;
+}
+#setup-screen #interstitials-list .interstitial-card-summary:has(> .interstitial-bulk-checkbox) { grid-template-columns: 18px 52px minmax(0, 1fr) 104px 76px 54px 84px 36px; }
+#setup-screen #interstitials-list .interstitial-card-summary { flex-wrap: nowrap; padding-block: 6px; }
+/* Every cell on one line: the name follows the type pill in the markup, so auto-placement would wrap it. */
+#setup-screen :is(.interstitials-table-head, #interstitials-list .interstitial-card-summary) > * { grid-row: 1; }
+#setup-screen #interstitials-list .interstitial-bulk-checkbox { grid-column: 1; }
+#setup-screen #interstitials-list .interstitial-thumbnail { grid-column: 2; width: 52px; height: 30px; }
+#setup-screen #interstitials-list .interstitial-card-title { grid-column: 3; -webkit-line-clamp: 2; }
+#setup-screen #interstitials-list .interstitial-type-pill { grid-column: 4; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#setup-screen #interstitials-list .interstitial-cell-channel { grid-column: 5; }
+#setup-screen #interstitials-list .interstitial-cell-length { grid-column: 6; font-variant-numeric: tabular-nums; }
+#setup-screen #interstitials-list .interstitial-cell-airs { grid-column: 7; }
+#setup-screen #interstitials-list .interstitial-card-summary > .row-menu-btn { grid-column: 8; justify-self: end; }
+#setup-screen #interstitials-list :is(.interstitial-card-tags, .interstitial-card-chevron) { display: none; }
+#setup-screen #interstitials-list .interstitial-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text-muted); letter-spacing: .5px; }
+#setup-screen .interstitials-table-head { padding: 0 12px 6px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+#setup-screen .interstitials-table-head .interstitial-cell-thumb { grid-column: 2; }
+#setup-screen .interstitials-table-head .interstitial-cell-name { grid-column: 3; }
+#setup-screen .interstitials-table-head .interstitial-cell-type { grid-column: 4; }
+#setup-screen .interstitials-sort-btn {
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: 700 10px/1.3 var(--font-ui);
+  letter-spacing: 1px;
+  text-align: left;
+  cursor: pointer;
+}
+#setup-screen .interstitials-sort-btn[aria-sort="ascending"],
+#setup-screen .interstitials-sort-btn[aria-sort="descending"] { color: var(--accent); }
+#setup-screen .interstitials-sort-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+#setup-screen .interstitials-more { padding: 10px 12px; color: var(--text-muted); font-size: 11px; }
+@media (max-width: 1000px) {
+  #setup-screen .list-detail:has(> #interstitials-list) { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* Flows: the picker list beside the selected flow, which is tall (a canvas), so
    the short list stays in view instead of the editor. */
