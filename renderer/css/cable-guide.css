@@ -365,10 +365,10 @@ html[data-ui="cable-guide"] .guide-grid .guide-info-panel {
   line-height: 1.25;
 }
 /* Classic's header is dark above its light band (38% down): the info lines
-   start inside the band, under the logo strip, as on the 2008 grid, and end a
+   start inside the band with the Main Menu's clearance above them, as on the 2008 grid, and end a
    picture-gap (1.75 units) short of its flush picture, like the clock. */
 html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .guide-info-panel {
-  top: calc(100cqw / var(--grid-units) * 4.45);
+  top: calc(100cqw / var(--grid-units) * 5);
   right: calc(100cqw / var(--grid-units) * 22.25);
 }
 html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-status { right: calc(100cqw / var(--grid-units) * 22.25); }
