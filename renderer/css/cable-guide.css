@@ -965,30 +965,82 @@ html[data-ui="cable-guide"] .guide-overlay .guide-mute {
   letter-spacing: 0;
   border-radius: var(--cg-radius);
 }
-/* Classic: an inset panel with rounded top corners and a lighter title band. */
+/* Classic: the 2008 guide's flip bar, measured and sampled from the reference
+   tune-in banners of the 2008 guide (two operators' manuals).
+   Full width and flush to the bottom edge, no rim or rounded corners: a 2.9-unit
+   title band (vertical gradient, pale yellow title, white "69 FOOD | 7:03pm" with
+   a dark navy rule between), a thin near-black line, then a flat navy body with
+   the time range and one line of description, inset ~4.6 units from each side.
+   1em is one grid unit (1/60 of the width). No buttons on the SD banner. */
 html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-flip {
-  margin: 0 2em 1.4em;
-  padding: 0 1.4em 1em;
-  border: .12em solid var(--cg-dialog-rim);
-  border-radius: .8em .8em .35em .35em;
-  background: var(--cg-dialog); box-shadow: var(--cg-lift);
-  font-size: calc(100cqw / var(--grid-units) * 1.15);
-}
-html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-flip-top {
-  margin: 0 -1.4em .4em;
-  padding: .35em 1.4em;
-  border: 0;
-  border-radius: .7em .7em 0 0;
-  background: var(--cg-sheen), var(--cg-btn);
-}
-html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-flip-title { color: var(--cg-text); }
-/* The SD banner had no buttons: time and description run the full width. */
-html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-flip {
+  --flip-band-top: #5682cd;
+  --flip-band-bottom: #033769;
+  --flip-line: #000311;
+  --flip-body: #003466;
+  --flip-title: #f2fac0;
+  --flip-rule: #00204a;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "top" "meta" "desc";
+  row-gap: 0;
+  margin: 0;
+  padding: 0 4.6em 3.6em;
+  border: 0;
+  border-radius: 0;
+  background: var(--flip-body);
+  box-shadow: none;
+  color: #fff;
+  font-size: calc(100cqw / var(--grid-units));
+  font-weight: var(--cg-weight-strong);
+  line-height: 1.3;
+  text-shadow: .06em .06em .08em rgba(0, 0, 0, .6);
+}
+html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-flip-top {
+  align-items: center;
+  gap: .55em;
+  /* In this row's em (1.65 units): 2.9 units tall, bleeding over the 4.6-unit side padding. */
+  height: 1.76em;
+  margin: 0 -2.79em .3em;
+  padding: 0 2.79em;
+  border: 0;
+  border-bottom: .09em solid var(--flip-line);
+  border-radius: 0;
+  background: linear-gradient(var(--flip-band-top), var(--flip-band-bottom));
+  font-size: 1.65em;
+}
+html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-flip-title { color: var(--flip-title); }
+/* The rule between channel and clock is a dark bar, not a glyph. */
+html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-flip-sep {
+  align-self: center;
+  width: .12em;
+  height: 1em;
+  margin: 0 .35em;
+  overflow: hidden;
+  color: transparent;
+  background: var(--flip-rule);
 }
 html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-flip-acts { display: none; }
-html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-flip-meta { color: var(--cg-text); }
+html[data-ui="cable-guide"][data-guide-layout="classic"] :is(.cg-flip-meta, .cg-flip-desc) {
+  color: #fff;
+  font-size: 1.65em;
+  line-height: 1.3;
+}
+/* The rating sits at the right of the time row as a small boxed icon. */
+html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-flip-meta .cg-badge {
+  padding: 0 .2em;
+  border: .08em solid currentColor;
+  border-radius: .15em;
+  background: none;
+  color: #fff;
+  font-size: .6em;
+  line-height: 1.2;
+}
+/* One line, cut with an ellipsis, as on the reference banners. */
+html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-flip-desc {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 
 /* ======================================================================
    On-screen display: number entry and volume, flat and still.

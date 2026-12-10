@@ -3,40 +3,43 @@
    tokens below them keep the legacy screens readable if a channel's
    identity paints with this theme on the legacy layout. Colours are sampled
    from the boxes' own screens: a flat navy page, flat rimmed buttons, a flat
-   pale-yellow focus; the only shading is the header's blue band. */
+   pale-yellow focus; the only shading is the header's steel-blue band.
+   Navy (#003466) is what the 2008 box's manual, its grid and locks screens and
+   the flip bar all show in the reference screens; the royal blue (#001b84) of
+   two brochure shots is a print rendition, not the box. */
 html[data-theme="cable-guide-classic-05"] {
   --cg-font: 'Istok Web', 'Trebuchet MS', system-ui, sans-serif;
   --cg-weight: 700;
   --cg-weight-strong: 700;
   --cg-text-shadow: 0 .06em 0 rgba(0, 0, 0, .5);
-  --cg-page: #001b84;
-  --cg-header: linear-gradient(180deg, #001b84 0 38%, #13256e 38% 39%, #1445b2 39%, #70a8f1 100%);
-  --cg-header-rule: #13256e;
+  --cg-page: #003466;
+  --cg-header: linear-gradient(180deg, #003466 0 38%, #14243b 38% 39%, #2f5989 39%, #7193c3 100%);
+  --cg-header-rule: #14243b;
   --cg-text: #ffffff;
   --cg-text-dim: #c8dcff;
-  --cg-hilite: #f9fe82;
-  --cg-prompt: #f9fe82;
+  --cg-hilite: #fcfdc4;
+  --cg-prompt: #fcfdc4;
   --cg-cell: #00264a;
   --cg-cell-text: #ffffff;
   --cg-chcol: #92b8dd;
   --cg-chcol-text: #000000;
   --cg-gap: #949b99;
   --cg-timerow: #003466;
-  --cg-btn: #153dd3;
-  --cg-btn-rim: #b8c3e6;
-  --cg-focus: #f9fe82;
+  --cg-btn: #2f5290;
+  --cg-btn-rim: #d8eefc;
+  --cg-focus: #fdfe9a;
   --cg-focus-text: #000000;
   --cg-radius: .35em;
   --cg-btn-radius: 999px;
   --cg-video-rim: #cfe0ff;
   --cg-cat-movie: #55088a;
-  --cg-cat-sports: #026f01;
-  --cg-cat-kids: #285f8e;
+  --cg-cat-sports: #047104;
+  --cg-cat-kids: #015093;
   --cg-cat-news: #7a5a12;
   --cg-rec: #ff2a1f;
-  --cg-dialog: #001b84;
-  --cg-dialog-rim: #b8c3e6;
-  --cg-overlay: rgba(0, 27, 132, .94);
+  --cg-dialog: #072851;
+  --cg-dialog-rim: #5a7fb0;
+  --cg-overlay: rgba(0, 52, 102, .94);
   --cg-badge-bg: #ffffff;
   --cg-badge-text: #000000;
   --cg-sheen: none;
@@ -44,29 +47,29 @@ html[data-theme="cable-guide-classic-05"] {
   --cg-lift: none;
   --cg-focus-glow: none;
 
-  --surface-0: #001b84; --surface-1: #001b84; --surface-2: #00264a; --surface-3: #153dd3;
-  --surface-panel: #001b84;
-  --text: #ffffff; --text-muted: #c8dcff; --border: #b8c3e6;
-  --accent: #f9fe82; --accent-rgb: 249, 254, 130; --accent-text: #000000;
+  --surface-0: #003466; --surface-1: #003466; --surface-2: #00264a; --surface-3: #2f5290;
+  --surface-panel: #003466;
+  --text: #ffffff; --text-muted: #c8dcff; --border: #d8eefc;
+  --accent: #fdfe9a; --accent-rgb: 253, 254, 154; --accent-text: #000000;
   --accent-2: #92b8dd; --accent-2-rgb: 146, 184, 221;
   --danger: #ff8a7a; --danger-rgb: 255, 138, 122;
-  --focus-ring: #f9fe82; --focus-halo: #001b84;
-  --control-bg: #153dd3; --control-text: #ffffff;
-  --selected-bg: #f9fe82; --selected-text: #000000;
+  --focus-ring: #fdfe9a; --focus-halo: #003466;
+  --control-bg: #2f5290; --control-text: #ffffff;
+  --selected-bg: #fdfe9a; --selected-text: #000000;
   --font-display: 'Istok Web', 'Trebuchet MS', system-ui, sans-serif;
   --font-ui: 'Istok Web', 'Trebuchet MS', system-ui, sans-serif;
   --font-body: 'Istok Web', 'Trebuchet MS', system-ui, sans-serif;
-  --gradient-page: #001b84;
-  --gradient-cell: #00264a; --gradient-gold: #f9fe82;
+  --gradient-page: #003466;
+  --gradient-cell: #00264a; --gradient-gold: #fdfe9a;
   --gloss-strong: none; --gloss-soft: none;
   --radius-sm: 4px; --radius-md: 6px; --radius-lg: 8px;
   --shadow-hard: none; --shadow-hard-sm: none; --shadow-hard-lg: none; --shadow-soft: none;
   --bevel-raised: none; --bevel-inset: none;
   --motion-control-hover: none; --motion-control-active: none;
-  --guide-grid-bg: #001b84;
+  --guide-grid-bg: #003466;
   --guide-rail-bg: #92b8dd; --guide-rail-text: #000000; --guide-rail-subtle: #1d3f6e;
   --guide-cell-bg: #00264a; --guide-cell-alt-bg: #00264a; --guide-cell-text: #ffffff;
-  --guide-selected-bg: #f9fe82; --guide-selected-text: #000000;
+  --guide-selected-bg: #fdfe9a; --guide-selected-text: #000000;
   --guide-timebar-bg: #003466;
-  --setup-nav-bg: #001b84; --setup-overflow-shadow: rgba(0, 0, 0, .6);
+  --setup-nav-bg: #003466; --setup-overflow-shadow: rgba(0, 0, 0, .6);
 }
