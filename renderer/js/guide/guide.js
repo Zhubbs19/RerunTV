@@ -1534,6 +1534,10 @@ export function renderGuideGrid() {
   const minMs = microProgramMs();
   const sig = guideRenderSignature(rows, windowEnd, minMs);
   if (sig === lastGuideRenderSig && guideRowsEl.children.length > 0) {
+    // The corner clock (Mini Guide, Cloud's full guide) is in the header this
+    // fast path doesn't rebuild.
+    const nowEl = guideTimeHeaderEl.querySelector('.guide-th-now');
+    if (nowEl) nowEl.textContent = guideClock(new Date(viewNow()), !!(S.config.display && S.config.display.clock24), true);
     positionNowLine(windowEnd);
     refreshPastClasses();
     refreshSpecialCells(rows);

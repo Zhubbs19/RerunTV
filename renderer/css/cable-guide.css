@@ -3316,3 +3316,118 @@ html[data-ui="cable-guide"] .cg-search-empty .cg-search-suggest { display: flex;
 html[data-ui="cable-guide"] .cg-search-suggest .cg-search-tips-head { margin-top: .5em; }
 html[data-ui="cable-guide"] .cg-search-empty.cg-search-has-suggest .cg-search-tips { display: none; }
 html[data-ui="cable-guide"] .cg-search-suggestion { flex: none; }
+
+/* ======================================================================
+   Reference match (2026-12-10): measured against the boxes' own screens.
+   ====================================================================== */
+/* Button spacing: the boxes stacked their bars almost touching (about 3 px
+   on a 543-line HD screen, 5 px on a 480-line SD one), not a half-unit apart. */
+html[data-ui="cable-guide"][data-guide-layout="hd"] { --btn-gap: .24em; }
+html[data-ui="cable-guide"][data-guide-layout="classic"] { --btn-gap: .35em; }
+/* HD: bar labels are lightly tracked, and the header's three lines are in a
+   larger face than the body (26 px on a 720-line screen), a rule under the
+   operator-logo row and the lines just under it. */
+html[data-ui="cable-guide"][data-guide-layout="hd"] :is(.cg-menu-btn, .cg-flip-acts .cg-btn) { letter-spacing: .03em; }
+html[data-ui="cable-guide"][data-guide-layout="hd"] :is(.cg-header, .guide-grid .guide-topbar)::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 22.25em;
+  top: 4em;
+  border-top: .1em solid var(--cg-header-rule);
+}
+html[data-ui="cable-guide"][data-guide-layout="hd"] .cg-lines {
+  /* The same edges in grid units as before, in the larger face. */
+  left: 2.38em;
+  right: 21.1em;
+  top: 3.45em;
+  font-size: 1.22em;
+  line-height: 1.32;
+}
+html[data-ui="cable-guide"][data-guide-layout="hd"] .cg-line { min-height: 1.32em; }
+/* Classic: header lines in the larger SD-era size. */
+html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-lines {
+  /* 2.9 units in, ending 22.25 units from the right like the clock; four
+     lines (a two-line help) still end inside the band. */
+  left: 2.34em;
+  right: 17.94em;
+  top: 3.71em;
+  font-size: 1.24em;
+  line-height: 1.32;
+}
+html[data-ui="cable-guide"][data-guide-layout="classic"] .cg-line { min-height: 1.32em; }
+/* The guide's clock is in the header's weight, as on the menu pages. */
+html[data-ui="cable-guide"] .guide-grid .guide-brand .cg-status { font-weight: var(--cg-weight); }
+/* Text on a focus fill is flat, the descendants too (the guide's blanket
+   shadow rule reaches the title span inside a focused cell). */
+html[data-ui="cable-guide"] .guide-grid .guide-entry.sel * { text-shadow: none; }
+
+/* Time row (HD and Classic): the page colour with a short tick before each
+   half hour, not full-height column lines. */
+html[data-ui="cable-guide"][data-guide-layout="hd"] .guide-grid .guide-timeheader { background: var(--cg-page); }
+html[data-ui="cable-guide"]:not([data-guide-layout="cloud"]) .guide-grid .guide-th-slot {
+  position: relative;
+  border-left: 0;
+}
+html[data-ui="cable-guide"]:not([data-guide-layout="cloud"]) .guide-grid .guide-th-slot::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 28%;
+  bottom: 28%;
+  border-left: .1em solid currentColor;
+}
+/* Classic pages with solid white triangles, one each side of the day. */
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .guide-timeheader::after { content: '\25B6'; font-size: calc(.8em * var(--time-row-scale)); }
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .guide-timeheader > :first-child { position: relative; }
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid:not(.docked) .guide-timeheader > :first-child::after {
+  content: '\25C0';
+  position: absolute;
+  right: .5em;
+  font-size: .7em;
+  line-height: inherit;
+}
+
+/* Cloud: the corner is the clock (reference B) and names the day only when
+   paged off today; the half-hour labels sit small and grey with no lines
+   (reference A); the channel column is number over call letters, set right,
+   on the page colour; titles are clipped, not ended with dots. */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-th-day { display: none; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-th-now { display: inline; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-th-otherday .guide-th-day { display: inline; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-th-otherday .guide-th-now { display: none; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-timeheader { background: var(--cg-page); }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-th-slot {
+  border-left: 0;
+  font-size: .85em;
+  color: var(--cg-text-dim);
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-row-chan,
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-row.active-row .guide-row-chan { background: var(--cg-page); }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .grc-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+  padding-right: .8em;
+  font-size: .92em;
+  line-height: 1;
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid :is(.grc-num, .grc-name) { padding: 0; text-align: right; font-weight: var(--cg-weight-strong); }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) .guide-row-chan { grid-template-columns: 4.6em minmax(0, 1fr); }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) .guide-row-chan > .channel-badge { grid-column: 1; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid.cg-rail-logos:has(.guide-row-chan > .channel-badge > img) .grc-text {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1;
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid :is(.guide-entry-label, .grc-name) { text-overflow: clip; }
+/* HD guide header: four lines on a 33 px pitch (720 lines), starting under the logo rule. */
+html[data-ui="cable-guide"][data-guide-layout="hd"] .guide-grid .guide-info-panel {
+  top: calc(100cqw / var(--grid-units) * 4.35);
+  line-height: 1.375;
+}
+html[data-ui="cable-guide"][data-guide-layout="hd"] .guide-grid .guide-info-desc { line-height: 1.375; }
+/* Classic: the description is in the header's bold face, and every half-hour label is white. */
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .guide-info-desc { font-weight: var(--cg-weight); }
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .guide-th-slot { color: var(--cg-text); }
