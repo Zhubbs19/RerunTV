@@ -1,7 +1,17 @@
 # 22 — Three skins: one layout for Classic '05, HD '15 and Cloud '16
 
-Status: proposed 2026-12-09. Nothing in §3–§11 is built yet. The bug fixes from the same audit are built
-(private commit 5c41da0; see §0).
+Status: proposed 2026-12-09. The bug fixes from the same audit are built (private commit 5c41da0; see §0).
+
+**Step 1 built (2026-12-09):** R3 ownership and R2's migration map.
+- `renderer/js/display/theme-ids.js` holds the primary skins, the default and the retired packs with their
+  accents; `main/config/renamed-plugins.js` keeps the same table, resolves rename chains in one pass, turns
+  each channel's `broadcastIdentity.theme` into an accent and drops retired packs' per-theme settings.
+  `tests/theme-ids.test.js` keeps the two tables equal.
+- Pickers offer only the three skins (`selectableThemeEntries` in `plugin/host.js`); the skins share one
+  `CABLE GUIDE` group in pack order. The eras point at the skins (1970s "Tube set", 2000s "Digital cable").
+- A channel's identity no longer has a theme (`effectiveThemeId` is the box theme); its THEME / ERA field
+  is gone. A household profile other than Everyone picks Box theme or a skin from a menu.
+- Retired packs still ship and still register until step 4, so nothing stored can fail to paint.
 
 Builds on doc 13 (the cable-guide layout), doc 03 (setup shell), doc 04 (theme contract), doc 10 (eras),
 doc 14 and 18 (settings registry and pages) and doc 15 (setup with a remote). Where this doc and those

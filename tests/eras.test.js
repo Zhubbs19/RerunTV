@@ -23,7 +23,7 @@ test('applying then clearing an era restores every touched value exactly (doc 10
   const before = JSON.stringify(config);
   applyEra(config, '1994');
   assert.notEqual(JSON.stringify(config), before, 'applying an era should change something');
-  assert.equal(config.theme, 'scrolling-guide-94');
+  assert.equal(config.theme, 'cable-guide-classic-05');
   assert.equal(config.crtEnabled, true);
   clearEra(config);
   assert.equal(JSON.stringify(config), before);
@@ -41,12 +41,12 @@ test('a hand-changed era field becomes a box-level exception clearing leaves alo
   const originalTheme = config.theme;
   applyEra(config, '1994');
   // simulate the person picking a different theme by hand while the era is active
-  config.theme = 'vhs-retro-80s';
+  config.theme = 'cloud-guide-16';
   noteEraOverride(config, ['theme']);
   assert.equal(eraFieldSource(config, 'theme'), 'override');
   assert.equal(eraFieldSource(config, 'crtEnabled'), 'era');
   clearEra(config);
-  assert.equal(config.theme, 'vhs-retro-80s', 'the override survives clearing the era');
+  assert.equal(config.theme, 'cloud-guide-16', 'the override survives clearing the era');
   assert.equal(config.crtEnabled, false, 'every other touched field still restores to its pre-era value');
   assert.notEqual(config.theme, originalTheme);
 });
@@ -67,14 +67,14 @@ test('resetEraField restores one field and clears its override without touching 
   const { applyEra, noteEraOverride, resetEraField, eraFieldSource } = await load('display/eras.js');
   const config = sampleConfig();
   applyEra(config, '1994');
-  config.theme = 'vhs-retro-80s';
+  config.theme = 'cloud-guide-16';
   noteEraOverride(config, ['theme']);
   config.crtIntensity.scanlines = 5;
   noteEraOverride(config, ['crtIntensity', 'scanlines']);
   assert.equal(eraFieldSource(config, 'theme'), 'override');
   assert.equal(eraFieldSource(config, 'crtScanlines'), 'override');
   resetEraField(config, 'theme');
-  assert.equal(config.theme, 'scrolling-guide-94');
+  assert.equal(config.theme, 'cable-guide-classic-05');
   assert.equal(eraFieldSource(config, 'theme'), 'era');
   assert.equal(eraFieldSource(config, 'crtScanlines'), 'override', 'the other override is untouched');
   assert.equal(config.crtIntensity.scanlines, 5, 'and its value is untouched too');
@@ -100,7 +100,7 @@ test('switching eras re-snapshots from the currently active era, not the origina
   // clearing after switching restores to what was there right before the
   // *second* apply (i.e. 1994's values), since that's what applyEra snapshot
   // as "previous" the second time around - not all the way back to box settings.
-  assert.equal(config.theme, 'scrolling-guide-94');
+  assert.equal(config.theme, 'cable-guide-classic-05');
   assert.notEqual(JSON.stringify(config), before);
 });
 

@@ -120,6 +120,7 @@ const { registerPickerIpc, showOpenDialog, showSaveDialog } = require('./ui/pick
 const { createBrowseService } = require('./ui/browse');
 const { registerFfmpegInstallIpc } = require('./media/ffmpeg-install');
 const { applyWindowUiScale, normalizeUiScaleMultiplier, normalizeUiScalePreference } = require('./ui/scale');
+const { RETIRED_THEME_IDS } = require('./config/renamed-plugins');
 const { registerStartupServerIpc } = require('./lan/startup-server');
 const { registerHistoryIpc, viewingHistory } = require('./diagnostics/history');
 const { createShutdownController, registerShutdownIpc } = require('./system/shutdown');
@@ -764,11 +765,12 @@ async function bootApp() {
       // Bundled theme pack ids follow theme-<registered id>. Server mode
       // has no desktop renderer to report its theme registry over IPC.
       const disabled = new Set(loadConfig().plugins?.disabled || []);
-      return [{ id: 'digital-2000s', label: 'DIGITAL CABLE (MID 2000s BLUE)' }]
-        .concat(discoverPlugins().filter((plugin) => !plugin.error
+      // Retired packs (docs/design/22 §5) still ship until they are removed, but are never offered.
+      return discoverPlugins().filter((plugin) => !plugin.error
           && plugin.bundled && plugin.category === 'theme' && plugin.id.startsWith('theme-')
-          && plugin.integrityStatus === 'bundled' && !disabled.has(plugin.id))
-          .map((plugin) => ({ id: plugin.id.slice(6), label: plugin.name.toUpperCase() })));
+          && plugin.integrityStatus === 'bundled' && !disabled.has(plugin.id)
+          && !RETIRED_THEME_IDS[plugin.id.slice(6)])
+        .map((plugin) => ({ id: plugin.id.slice(6), label: plugin.name.toUpperCase() }));
     },
     ffmpegStaticPath: FFMPEG_STATIC_PATH, services: pluginServices,
   }, approvedCapabilities);

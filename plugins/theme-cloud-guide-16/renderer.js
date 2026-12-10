@@ -8,7 +8,7 @@ const { playTone } = window.RCBPlugins.ctx;
 // doc comment for the full field contract.
 window.RCBPlugins.registerThemePack('cloud-guide-16', {
   label: "CLOUD GUIDE '16",
-  group: 'REAL CABLE-BOX UI',
+  group: 'CABLE GUIDE',
   preview: { background: '#080b12', accent: '#4f83ff', secondary: '#48d17a' },
   // An HD box: it puts out 16:9 whatever the show, so a 4:3 show is
   // pillarboxed inside it (Auto screen shape, display/mode.js).

@@ -8,7 +8,8 @@ import { applyLogoBugPlacement } from '../playback/broadcast-fx.js';
 import { applyHintBarState } from '../playback/power.js';
 import { S, commitInPlace, dispatch } from '../core/state.js';
 import { buildDynamicOverlaysEditor, buildLogoBugProfileEditor, safeApi, attachSliderReadout } from './util.js';
-import { themePackEntries, getThemePack } from '../plugin/host.js';
+import { selectableThemeEntries, getThemePack } from '../plugin/host.js';
+import { DEFAULT_THEME_ID } from '../display/theme-ids.js';
 import { effectiveThemeId } from '../display/identity.js';
 import { renderInterstitialsList, renderPresetsList } from './interstitials.js';
 import { initFlowBuilder, renderFlowsList } from './flowbuilder.js';
@@ -124,7 +125,7 @@ function renderThemeSelectOptions() {
   themeSelect.innerHTML = '';
 
   const byGroup = new Map();
-  themePackEntries().forEach((entry) => {
+  selectableThemeEntries().forEach((entry) => {
     if (!byGroup.has(entry.group)) byGroup.set(entry.group, []);
     byGroup.get(entry.group).push(entry);
   });
@@ -311,7 +312,7 @@ export function renderSettingsPanels() {
   noSignalTitleInput.value = S.config.display.noSignalTitle || '';
   noSignalMessageInput.value = S.config.display.noSignalMessage || '';
   renderThemeSelectOptions();
-  themeSelect.value = S.config.theme || 'digital-2000s';
+  themeSelect.value = S.config.theme || DEFAULT_THEME_ID;
   renderThemeBrowser();
   renderThemeFontSettingsInline();
   renderGuideGenreSettings();

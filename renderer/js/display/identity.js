@@ -1,5 +1,6 @@
 // Per-channel broadcast identity lookups: which channel a number names, its own identity
 // settings, and the theme pack in effect on it.
+import { DEFAULT_THEME_ID } from './theme-ids.js';
 
 /**
  * Finds a channel by number.
@@ -23,16 +24,16 @@ export function channelIdentity(config, number) {
 }
 
 /**
- * The theme pack in effect on a channel: its identity's theme, else the box theme, else the
- * default.
+ * The theme pack in effect on a channel: the box theme, else the default. A channel no longer has
+ * a theme of its own (docs/design/22 R3: its identity keeps an accent colour instead), so the
+ * number and `boxOnly` no longer change the answer; they stay for the callers that pass them.
  * @param {?object} config The app config.
- * @param {number} number The channel number.
- * @param {boolean} [boxOnly=false] Ignore the channel's identity.
+ * @param {number} [number] The channel number (unused).
+ * @param {boolean} [boxOnly=false] Unused.
  * @returns {string} The theme id.
  */
 export function effectiveThemeId(config, number, boxOnly = false) {
-  const identity = boxOnly ? null : channelIdentity(config, number);
-  return (identity && identity.theme) || (config && config.theme) || 'digital-2000s';
+  return (config && config.theme) || DEFAULT_THEME_ID;
 }
 
 // The household profile everyone starts on (main/personal/service.js). It is
@@ -63,5 +64,5 @@ export function profileThemeOverride(config, profile) {
  */
 export function paintedBoxThemeId(config, profile) {
   const override = profileThemeOverride(config, profile);
-  return (override && override.themeId) || (config && config.theme) || 'digital-2000s';
+  return (override && override.themeId) || (config && config.theme) || DEFAULT_THEME_ID;
 }

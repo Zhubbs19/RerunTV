@@ -3,7 +3,8 @@
 import { applyTheme, profileThemeOverride } from '../display/themes.js';
 import { onPersonalStateChange, personalCommand } from '../personal/state.js';
 import { S, dispatch } from '../core/state.js';
-import { getThemePack, themePackEntries } from '../plugin/host.js';
+import { getThemePack, selectableThemeEntries, themePackEntries } from '../plugin/host.js';
+import { DEFAULT_THEME_ID } from '../display/theme-ids.js';
 import { themeCheckBadge, themeCheckResult } from '../display/theme-check.js';
 import { Badge } from '../ui/button.js';
 import { DEFAULT_GUIDE_GENRES, defaultGuideGenreColor, guideGenreThemeConfig, normalizeGuideGenre } from '../guide/genres.js';
@@ -25,7 +26,8 @@ import { themeSelect, themeBrowserToggle, themeBrowserCurrentLabel, themeBrowser
 // still renders — just appended after these, alphabetically among any
 // other unlisted groups — so nothing silently disappears if a pack picks a
 // group name that isn't pre-registered here.
-export const THEME_GROUP_ORDER = ['ERA (BY DECADE)', 'REAL CABLE-BOX UI', 'BROADCAST/STUDIO', 'STYLIZED'];
+// The three skins first (docs/design/22); the rest are third-party packs' own groups.
+export const THEME_GROUP_ORDER = ['CABLE GUIDE', 'ERA (BY DECADE)', 'REAL CABLE-BOX UI', 'BROADCAST/STUDIO', 'STYLIZED'];
 
 /**
  * Surfaces the same THEME TYPOGRAPHY control PLUGINS > [theme] > SETTINGS
@@ -38,7 +40,7 @@ export const THEME_GROUP_ORDER = ['ERA (BY DECADE)', 'REAL CABLE-BOX UI', 'BROAD
 export function renderThemeFontSettingsInline() {
   const container = document.getElementById('display-theme-font-settings');
   if (!container) return;
-  renderThemeFontSettings(container, S.config.theme || 'digital-2000s');
+  renderThemeFontSettings(container, S.config.theme || DEFAULT_THEME_ID);
 }
 
 /**
@@ -46,7 +48,7 @@ export function renderThemeFontSettingsInline() {
  * @returns {string} The theme id: the theme select's value, else the configured theme.
  */
 function activeGuideGenreThemeId() {
-  return themeSelect.value || S.config.theme || 'digital-2000s';
+  return themeSelect.value || S.config.theme || DEFAULT_THEME_ID;
 }
 
 /**
@@ -139,9 +141,9 @@ function closeThemeBrowser({ restoreFocus = false } = {}) {
  */
 export function renderThemeBrowser() {
   if (!themeBrowserGroups) return;
-  const entries = themePackEntries();
+  const entries = selectableThemeEntries();
   const query = themeBrowserSearch ? themeBrowserSearch.value.trim().toLowerCase() : '';
-  const currentId = themeSelect.value || S.config.theme || 'digital-2000s';
+  const currentId = themeSelect.value || S.config.theme || DEFAULT_THEME_ID;
   const current = entries.find((entry) => entry.id === currentId);
   themeBrowserCurrentLabel.textContent = current ? current.label : `${currentId} (PLUGIN NOT INSTALLED)`;
   themeBrowserGroups.innerHTML = '';

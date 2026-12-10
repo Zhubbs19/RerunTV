@@ -66,6 +66,7 @@
 // element if it wants real playback. Also available synchronously at
 // window.RCBPlugins.ctx from a plugin's own top-level code (e.g. an IPC
 // listener registered outside render()).
+import { PRIMARY_THEME_IDS, isSelectableTheme } from '../display/theme-ids.js';
 import { getAudioCtx, playNoiseBurst, playTone } from '../core/audio.js';
 import { addFilesToChannel, addInterstitialPoolEntry, buildChannelBadge, getChannel, sortedChannels } from '../core/channels.js';
 import { getChannelSchedule } from '../core/schedule.js';
@@ -739,6 +740,19 @@ export function themePackEntries() {
 }
 
 /**
+ * The theme packs a theme picker may offer: every registered pack except the retired ones
+ * (display/theme-ids.js, docs/design/22 §5), the three primary skins first in their order. A
+ * retired pack still registers until it is removed, so a stored id keeps painting; it is just
+ * never offered.
+ * @returns {Array<object>} Entries in themePackEntries' shape.
+ */
+export function selectableThemeEntries() {
+  const entries = themePackEntries().filter((entry) => isSelectableTheme(entry.id));
+  const rank = (id) => { const i = PRIMARY_THEME_IDS.indexOf(id); return i === -1 ? PRIMARY_THEME_IDS.length : i; };
+  return entries.sort((a, b) => rank(a.id) - rank(b.id));
+}
+
+/**
  * A full-screen (or otherwise attention-grabbing) interrupt a plugin can
  * trigger on top of whatever's tuned — an alert slate, a news crawl, or any
  * other third-party equivalent. Generalizes what used to be a couple of
@@ -1324,7 +1338,7 @@ export async function loadPlugins() {
  * explains — the installed-pack set can change between calls.
  */
 function reportInstalledThemes() {
-  if (window.api.reportInstalledThemes) window.api.reportInstalledThemes(themePackEntries());
+  if (window.api.reportInstalledThemes) window.api.reportInstalledThemes(selectableThemeEntries());
 }
 
 /**

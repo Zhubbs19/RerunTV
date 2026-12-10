@@ -24,31 +24,76 @@ const RENAMED_THEME_IDS = {
 };
 
 // Theme packs removed in 2026-11 (old guide grids the cable-guide layout
-// covers, near-duplicates, and looks not tied to a TV box). Each maps to the
-// kept pack closest to it, so a box, era snapshot or profile that used one
-// keeps a look of the same kind instead of core's bare default palette. The
-// pack's own plugin-keyed config is dropped.
+// covers, near-duplicates, and looks not tied to a TV box), and the packs
+// retired in 2026-12 when RerunTV settled on three skins (docs/design/22
+// §5). Each maps to the skin closest to it, so a box, era snapshot or
+// profile that used one keeps a look of the same kind. The pack's own
+// plugin-keyed config is dropped. The 2026-12 rows are also in
+// renderer/js/display/theme-ids.js (tests/theme-ids.test.js keeps them equal).
 const RETIRED_THEME_IDS = {
-  'addressable-converter-89': 'scrolling-guide-94',
-  'hotel-headend-92': 'scrolling-guide-94',
+  'addressable-converter-89': 'cable-guide-classic-05',
+  'hotel-headend-92': 'cable-guide-classic-05',
   'passport-03': 'cable-guide-classic-05',
   'dual-tuner-dvr-05': 'cable-guide-classic-05',
   'aqua-grid-06': 'cable-guide-classic-05',
   'slate-grid-10': 'cable-guide-hd-15',
   'dark-grid-12': 'cable-guide-hd-15',
   'widescreen-grid-13': 'cable-guide-hd-15',
-  'cyberpunk-synth': 'outrun-synthwave',
-  'ops-dashboard': 'master-control',
+  'cyberpunk-synth': 'cable-guide-hd-15',
+  'ops-dashboard': 'cable-guide-hd-15',
   'emerald-matrix': 'cable-guide-hd-15',
   'midnight-oled': 'cable-guide-hd-15',
   'neo-brutalist': 'cable-guide-hd-15',
   'frutiger-aero': 'cable-guide-hd-15',
+  // 2026-12: three skins.
+  'wood-console-70s': 'cable-guide-classic-05',
+  'vhs-retro-80s': 'cable-guide-classic-05',
+  'uhf-public-access-80s': 'cable-guide-classic-05',
+  'analog-90s': 'cable-guide-classic-05',
+  'scrolling-guide-94': 'cable-guide-classic-05',
+  'network-primetime-90s': 'cable-guide-classic-05',
+  'cable-box-osd': 'cable-guide-classic-05',
+  'digital-2000s': 'cable-guide-hd-15',
+  'digital-satellite-2000s': 'cable-guide-hd-15',
+  'master-control': 'cable-guide-hd-15',
+  'outrun-synthwave': 'cable-guide-hd-15',
+};
+// Each theme's accent colour (its pack's preview accent). A channel whose
+// broadcast identity named a theme keeps the accent instead (docs/design/22
+// R3: a channel no longer swaps the box's look). Same table as
+// renderer/js/display/theme-ids.js THEME_ACCENTS.
+const THEME_ACCENTS = {
+  'cable-guide-classic-05': '#eaef8b',
+  'cable-guide-hd-15': '#207baa',
+  'cloud-guide-16': '#4f83ff',
+  'wood-console-70s': '#b5893a',
+  'vhs-retro-80s': '#ffe600',
+  'uhf-public-access-80s': '#ff2bd6',
+  'analog-90s': '#ffb000',
+  'scrolling-guide-94': '#ffd23f',
+  'network-primetime-90s': '#e76f61',
+  'cable-box-osd': '#ffe33d',
+  'digital-2000s': '#00bfff',
+  'digital-satellite-2000s': '#00bfff',
+  'master-control': '#e8a33d',
+  'outrun-synthwave': '#ff2ec4',
 };
 // Plugin ids of the retired theme packs; their plugin-keyed config is dropped.
 const RETIRED_PLUGIN_IDS = new Set(Object.keys(RETIRED_THEME_IDS).map((id) => `theme-${id}`));
 
-// Every old theme id (renamed or retired) to the id that replaces it.
-const THEME_ID_MAP = { ...RENAMED_THEME_IDS, ...RETIRED_THEME_IDS };
+// Every old theme id (renamed or retired) to the id that finally replaces it,
+// following chains (a renamed id whose new id was later retired), so one pass
+// is enough and the migration stays idempotent.
+const THEME_ID_MAP = (() => {
+  const direct = { ...RENAMED_THEME_IDS, ...RETIRED_THEME_IDS };
+  const resolved = {};
+  for (const from of Object.keys(direct)) {
+    let to = direct[from];
+    for (let hops = 0; direct[to] && hops < 10; hops += 1) to = direct[to];
+    resolved[from] = to;
+  }
+  return resolved;
+})();
 
 /**
  * The theme id to use for a stored one (config, era snapshot, profile).
@@ -112,6 +157,27 @@ function renameThemeValues(node) {
 }
 
 /**
+ * Moves every channel's broadcast identity theme to its accent colour: the theme is dropped, and a
+ * channel with no accent of its own takes the theme's. Runs before theme ids are renamed, so the
+ * accent is the original theme's. Mutates `config` in place; idempotent.
+ * @param {object} config The parsed channels.json object.
+ * @returns {boolean} True when anything changed.
+ */
+function identityThemesToAccents(config) {
+  let changed = false;
+  for (const ch of Array.isArray(config.channels) ? config.channels : []) {
+    const identity = ch && ch.broadcastIdentity;
+    if (!isObject(identity) || !Object.prototype.hasOwnProperty.call(identity, 'theme')) continue;
+    const accent = typeof identity.theme === 'string' ? THEME_ACCENTS[identity.theme] : null;
+    if (accent && !identity.accent) identity.accent = accent;
+    delete identity.theme;
+    if (!Object.keys(identity).length) delete ch.broadcastIdentity;
+    changed = true;
+  }
+  return changed;
+}
+
+/**
  * Carries renamed plugins' config over to their new ids and drops retired theme packs. Mutates `config` in place; idempotent.
  * @param {object} config The parsed channels.json object.
  * @returns {boolean} True when anything changed.
@@ -135,8 +201,22 @@ function migrateRenamedPlugins(config) {
   }
   if (renameKeys(config.pluginSettings)) changed = true;
   if (renameKeys(config.pluginSettingsMeta)) changed = true;
+  if (identityThemesToAccents(config)) changed = true;
+  // Settings kept per theme (fonts, guide genre colours) were made for that
+  // pack's look; a retired pack's are dropped rather than laid over a skin.
+  if (isObject(config.display)) {
+    for (const key of ['themeFontOverrides', 'guideGenreStyles']) {
+      const byTheme = config.display[key];
+      if (!isObject(byTheme)) continue;
+      for (const id of Object.keys(byTheme)) {
+        if (!RETIRED_THEME_IDS[id]) continue;
+        delete byTheme[id];
+        changed = true;
+      }
+    }
+  }
   if (renameThemeValues(config)) changed = true;
   return changed;
 }
 
-module.exports = { migrateRenamedPlugins, currentThemeId, RENAMED_PLUGIN_IDS, RENAMED_THEME_IDS, RETIRED_THEME_IDS };
+module.exports = { migrateRenamedPlugins, currentThemeId, RENAMED_PLUGIN_IDS, RENAMED_THEME_IDS, RETIRED_THEME_IDS, THEME_ACCENTS };

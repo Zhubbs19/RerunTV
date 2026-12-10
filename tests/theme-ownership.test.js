@@ -34,7 +34,7 @@ test('a profile that follows the box, or picked the same theme, is no override',
   assert.equal(profileThemeOverride(config, { id: 'p', name: 'P', state: { theme: 'cable-guide-hd-15' } }), null);
   assert.equal(profileThemeOverride(config, null), null);
   assert.equal(paintedBoxThemeId(config, null), 'cable-guide-hd-15');
-  assert.equal(paintedBoxThemeId({}, null), 'digital-2000s');
+  assert.equal(paintedBoxThemeId({}, null), 'cable-guide-hd-15', 'no theme set: the default skin');
 });
 
 test('the three primary theme packs name their screen shape', () => {

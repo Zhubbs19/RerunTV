@@ -3,7 +3,6 @@
 // ad-panels.js and overlay-panels.js and are re-exported below so importers
 // keep using this module. SCHEDULE + CALENDAR live in schedule.js; channel-list/
 // bulk-action rendering lives in channels.js.
-import { themePackEntries } from '../plugin/host.js';
 import {
   addPhotoSlideshowToChannel, clearSlideshowMusic, pickFilesForChannel, pickSlideshowMusic, removeFileFromChannel,
   removeFolderFromChannel, rescanSlideshow, setSlideshowMusicOptions, setSlideshowPhotoSeconds,
@@ -272,6 +271,8 @@ export function buildChannelIdentityPanel(ch, panelEl) {
   };
   const intro = document.createElement('div');
   intro.className = 'titles-empty';
+  // A channel no longer picks a theme of its own (docs/design/22 R3): the box theme is the look on
+  // every channel, and a migrated identity theme lives on as the channel's accent colour.
   intro.textContent = 'Optional channel identity overrides. Leave a field on Inherit to follow the box theme and box-wide signal copy.';
 
   function selectField(label, key, options) {
@@ -314,7 +315,6 @@ export function buildChannelIdentityPanel(ch, panelEl) {
   const grid = document.createElement('div');
   grid.className = 'channel-identity-grid';
   grid.append(
-    selectField('THEME / ERA', 'theme', [['', 'INHERIT BOX THEME'], ...themePackEntries().map((entry) => [entry.id, entry.label])]),
     selectField('TUNE SOUND', 'tuneSfx', [['', 'INHERIT THEME'], ['soft', 'SOFT CHIME'], ['analog', 'ANALOG STATIC'], ['digital', 'DIGITAL CHIRP'], ['silent', 'SILENT']]),
     selectField('TUNING STATIC', 'staticStyle', [['', 'INHERIT THEME'], ['noise', 'CLASSIC NOISE'], ['quiet', 'QUIET BLIP'], ['roll', 'VERTICAL ROLL'], ['tear', 'TEARING SIGNAL'], ['acquire', 'DIGITAL ACQUIRE']]),
     textOverrideField('NO SIGNAL HEADING', 'noSignalTitle', 48, 'INHERIT BOX HEADING'),

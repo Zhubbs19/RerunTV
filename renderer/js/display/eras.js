@@ -40,9 +40,9 @@ export const ERA_PROGRAMMING_FIELDS = [
 
 export const BUILT_IN_ERAS = [
   {
-    id: '1970s', label: '1970s — Wood console', range: [1970, 1979],
+    id: '1970s', label: '1970s — Tube set', range: [1970, 1979],
     presentation: {
-      theme: 'wood-console-70s', crtEnabled: true, crtScanlines: 85, crtCurvature: 60, crtGrain: 70,
+      theme: 'cable-guide-classic-05', crtEnabled: true, crtScanlines: 85, crtCurvature: 60, crtGrain: 70,
       resolution: 'sd240', aspect: '4:3', uiExtent: 'confined', clock24: false,
     },
     // What the era aired (docs/design/19 §2): read as a settings layer when era programming is on.
@@ -52,7 +52,7 @@ export const BUILT_IN_ERAS = [
   {
     id: '1980s', label: '1980s — VHS and UHF', range: [1980, 1989],
     presentation: {
-      theme: 'vhs-retro-80s', crtEnabled: true, crtScanlines: 80, crtCurvature: 55, crtGrain: 60,
+      theme: 'cable-guide-classic-05', crtEnabled: true, crtScanlines: 80, crtCurvature: 55, crtGrain: 60,
       resolution: 'sd240', aspect: '4:3', uiExtent: 'confined', clock24: false,
     },
     // What the era aired (docs/design/19 §2): read as a settings layer when era programming is on.
@@ -62,7 +62,7 @@ export const BUILT_IN_ERAS = [
   {
     id: '1994', label: '1994 — Analog cable', range: [1992, 1996],
     presentation: {
-      theme: 'scrolling-guide-94', crtEnabled: true, crtScanlines: 70, crtCurvature: 45, crtGrain: 55,
+      theme: 'cable-guide-classic-05', crtEnabled: true, crtScanlines: 70, crtCurvature: 45, crtGrain: 55,
       resolution: 'sd480', aspect: '4:3', uiExtent: 'confined', clock24: false,
     },
     // What the era aired (docs/design/19 §2): read as a settings layer when era programming is on.
@@ -70,9 +70,9 @@ export const BUILT_IN_ERAS = [
     notes: ['The TV Parental Guidelines content-rating system did not exist yet — it began in January 1997, so no rating bug is period-accurate here even though this box does not yet suppress it automatically.'],
   },
   {
-    id: '2000s', label: '2000s — Digital satellite', range: [2000, 2009],
+    id: '2000s', label: '2000s — Digital cable', range: [2000, 2009],
     presentation: {
-      theme: 'digital-satellite-2000s', crtEnabled: true, crtScanlines: 35, crtCurvature: 20, crtGrain: 25,
+      theme: 'cable-guide-hd-15', crtEnabled: true, crtScanlines: 35, crtCurvature: 20, crtGrain: 25,
       resolution: 'sd480', aspect: '4:3', uiExtent: 'confined', clock24: false,
     },
     // What the era aired (docs/design/19 §2): read as a settings layer when era programming is on.

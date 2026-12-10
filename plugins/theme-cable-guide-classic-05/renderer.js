@@ -9,7 +9,7 @@ const { playNoiseBurst, playTone } = window.RCBPlugins.ctx;
 // five guide rows).
 window.RCBPlugins.registerThemePack('cable-guide-classic-05', {
   label: "CABLE GUIDE CLASSIC '05",
-  group: 'CABLE GUIDE (NEW LAYOUT)',
+  group: 'CABLE GUIDE',
   preview: { background: '#001b84', accent: '#eaef8b', secondary: '#92b8dd' },
   ui: 'cable-guide',
   guideLayout: 'classic',

@@ -16,14 +16,15 @@ test('old plugin ids are moved to the new ids in every place config keys on them
     eras: { snapshot: { theme: 'prevue-guide-94' } },
   };
   assert.equal(migrateRenamedPlugins(cfg), true);
-  assert.equal(cfg.theme, 'scrolling-guide-94');
+  // prevue-guide-94 was renamed to scrolling-guide-94, which was later retired: one pass reaches the end.
+  assert.equal(cfg.theme, 'cable-guide-classic-05');
   assert.deepEqual(cfg.plugins.disabled, ['guide-channel', 'ticker']);
   assert.deepEqual(Object.keys(cfg.plugins.approvedCapabilities).sort(), ['digital-music-channel', 'ticker']);
   assert.deepEqual(cfg.pluginSettings['digital-music-channel'], { stations: [1] });
   assert.deepEqual(cfg.pluginSettings['guide-channel'], { label: 'A' });
   assert.ok(!('prevue' in cfg.pluginSettings));
   assert.deepEqual(cfg.pluginSettingsMeta['digital-music-channel'], { v: 2 });
-  assert.equal(cfg.eras.snapshot.theme, 'scrolling-guide-94');
+  assert.equal(cfg.eras.snapshot.theme, 'cable-guide-classic-05');
 });
 
 test('migration is idempotent and leaves unrelated config alone', () => {
@@ -53,18 +54,43 @@ test('a removed theme pack moves to its kept replacement and its plugin config i
   };
   assert.equal(migrateRenamedPlugins(cfg), true);
   assert.equal(cfg.theme, 'cable-guide-hd-15');
-  assert.equal(cfg.eras.snapshot.theme, 'outrun-synthwave');
+  assert.equal(cfg.eras.snapshot.theme, 'cable-guide-hd-15');
   assert.deepEqual(cfg.plugins.disabled, ['ticker']);
   assert.deepEqual(cfg.plugins.approvedCapabilities, { ticker: 'y' });
   assert.deepEqual(cfg.pluginSettings, {});
   assert.equal(migrateRenamedPlugins(cfg), false);
 });
 
-test('every removed theme maps to a pack that still ships', () => {
+test('every retired theme maps to one of the three skins, which ship', () => {
+  const primary = ['cable-guide-classic-05', 'cable-guide-hd-15', 'cloud-guide-16'];
   for (const [from, to] of Object.entries(RETIRED_THEME_IDS)) {
-    assert.ok(!fs.existsSync(path.join(__dirname, '..', 'plugins', `theme-${from}`)), `${from} should be gone`);
+    assert.ok(primary.includes(to), `${from} -> ${to} must be a primary skin`);
     assert.ok(fs.existsSync(path.join(__dirname, '..', 'plugins', `theme-${to}`, 'manifest.json')), `${from} -> ${to} must exist`);
   }
+  // The 2026-11 trim's packs are gone; the 2026-12 ones still ship until the removal step (doc 22 §14).
+  for (const id of ['addressable-converter-89', 'neo-brutalist', 'frutiger-aero']) {
+    assert.ok(!fs.existsSync(path.join(__dirname, '..', 'plugins', `theme-${id}`)), `${id} should be gone`);
+  }
   assert.equal(currentThemeId('dual-tuner-dvr-05'), 'cable-guide-classic-05');
-  assert.equal(currentThemeId('wood-console-70s'), 'wood-console-70s');
+  assert.equal(currentThemeId('wood-console-70s'), 'cable-guide-classic-05');
+  assert.equal(currentThemeId('prevue-guide-94'), 'cable-guide-classic-05');
+  assert.equal(currentThemeId('cable-guide-hd-15'), 'cable-guide-hd-15');
+});
+
+test('a channel identity theme becomes its accent, and per-theme settings of retired packs are dropped', () => {
+  const cfg = {
+    channels: [
+      { number: 1, broadcastIdentity: { theme: 'vhs-retro-80s' } },
+      { number: 2, broadcastIdentity: { theme: 'cable-guide-hd-15', accent: '#123456', staticTint: '#000000' } },
+      { number: 3, broadcastIdentity: { theme: 'wood-console-70s', tuneSfx: 'soft' } },
+    ],
+    display: { themeFontOverrides: { 'wood-console-70s': { ui: 'X' }, 'cable-guide-hd-15': { ui: 'Y' } }, guideGenreStyles: { 'analog-90s': {} } },
+  };
+  assert.equal(migrateRenamedPlugins(cfg), true);
+  assert.deepEqual(cfg.channels[0].broadcastIdentity, { accent: '#ffe600' }, 'the original theme accent, read before ids are renamed');
+  assert.deepEqual(cfg.channels[1].broadcastIdentity, { accent: '#123456', staticTint: '#000000' }, 'an own accent wins');
+  assert.deepEqual(cfg.channels[2].broadcastIdentity, { tuneSfx: 'soft', accent: '#b5893a' });
+  assert.deepEqual(cfg.display.themeFontOverrides, { 'cable-guide-hd-15': { ui: 'Y' } });
+  assert.deepEqual(cfg.display.guideGenreStyles, {});
+  assert.equal(migrateRenamedPlugins(cfg), false);
 });

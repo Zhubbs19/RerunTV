@@ -1600,17 +1600,15 @@
             <div class="setting-row setting-row-wide" data-setting="guide-theme" data-synonyms="theme skin look style era" data-simple-settings>
               <span class="setting-row-label">Guide theme</span>
               <div class="setting-row-control">
-              <!-- Options are built at runtime from installed "pack" plugins
-                   (renderThemeSelectOptions, setup-settings.js) rather than
-                   hardcoded here — digital-2000s is the one theme always
-                   available even with zero pack plugins installed (it's
-                   just core's own base palette, see themePackEntries,
-                   plugins.js), so it's the only static fallback option. -->
+              <!-- Options are built at runtime from the installed theme packs
+                   that may be offered (renderThemeSelectOptions in
+                   setup/settings.js, selectableThemeEntries in plugin/host.js).
+                   The static option is the default skin (display/theme-ids.js). -->
               <select id="theme-select" class="theme-select-native" tabindex="-1" aria-hidden="true">
-                <option value="digital-2000s">DIGITAL CABLE (MID 2000s BLUE)</option>
+                <option value="cable-guide-hd-15">CABLE GUIDE HD '15</option>
               </select>
               <button id="theme-browser-toggle" class="theme-browser-current" type="button" aria-expanded="false" aria-controls="theme-browser">
-                <span id="theme-browser-current-label">DIGITAL CABLE (MID 2000s BLUE)</span>
+                <span id="theme-browser-current-label">CABLE GUIDE HD '15</span>
                 <span class="theme-browser-change">CHANGE…</span>
               </button>
               <div id="theme-browser" class="theme-browser hidden" role="dialog" aria-modal="true" aria-label="Choose guide theme">

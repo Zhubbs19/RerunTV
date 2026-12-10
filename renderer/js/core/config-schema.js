@@ -17,6 +17,7 @@
 // scheme risks as the config keeps growing.
 
 import { migrateShuffleSwitch } from './play-order.js';
+import { identityThemeToAccent } from '../display/theme-ids.js';
 import { randomInterstitialId } from './util.js';
 
 export const CONFIG_SCHEMA_VERSION = 3;
@@ -28,6 +29,9 @@ export const CONFIG_SCHEMA_VERSION = 3;
 export const CHANNEL_MIGRATIONS = [
   // 2026-12-02: the SHUFFLE ORDER switch became Play order (core/play-order.js).
   { id: 'shuffle-to-play-order', run: migrateShuffleSwitch },
+  // 2026-12-09: a channel's identity theme became its accent colour (docs/design/22 R3); config
+  // on disk is moved on load by main/config/renamed-plugins.js, this catches channels arriving later.
+  { id: 'identity-theme-to-accent', run: identityThemeToAccent },
 ];
 
 /**

@@ -7,7 +7,8 @@ import {
   profiles, startSharedSession, switchProfile,
 } from '../personal/state.js';
 import { alertDialog, confirmDialog, promptDialog } from './dialogs.js';
-import { getRendererService, themePackEntries } from '../plugin/host.js';
+import { getRendererService, selectableThemeEntries, themePackEntries } from '../plugin/host.js';
+import { Menu } from '../ui/menu.js';
 import { applyTheme } from '../display/themes.js';
 import { showTvScreen } from '../app.js';
 
@@ -64,10 +65,10 @@ async function currentPinFor(profile, title = 'PROFILE PIN') {
 /**
  * A profile's theme as people know it: the pack's name, not its id.
  * @param {?string} themeId The profile's theme id, or null for the box's.
- * @returns {string} The pack label, the id when the pack is gone, or "BOX DEFAULT".
+ * @returns {string} The pack label, the id when the pack is gone, or "BOX THEME".
  */
 function profileThemeName(themeId) {
-  if (!themeId) return 'BOX DEFAULT';
+  if (!themeId) return 'BOX THEME';
   const entry = themePackEntries().find((pack) => pack.id === themeId);
   return (entry && entry.label) || themeId;
 }
@@ -121,13 +122,25 @@ function renderProfiles() {
     // The pack's name, not its id ("CABLE GUIDE CLASSIC '05", not "cable-guide-classic-05").
     // Everyone is the box itself: its theme is the box theme (Setup › On Screen › Theme), so it
     // gets no theme of its own here (display/themes.js profileThemeOverride).
-    if (profile.id === active?.id && profile.id !== 'everyone') row.appendChild(button(`THEME: ${profileThemeName(active.state.theme).toUpperCase()}`, async () => {
-      const ids = [null, ...themePackEntries().map((entry) => entry.id)];
-      const current = ids.indexOf(active.state.theme || null);
-      await personalCommand({ type: 'state.set', key: 'theme', value: ids[(current + 1) % ids.length] });
-      applyTheme();
-      renderHouseholdPanel();
-    }));
+    // A pick from a short menu (the box theme or one of the skins), not a cycle through every pack.
+    if (profile.id === active?.id && profile.id !== 'everyone') {
+      const themeBtn = button(`THEME: ${profileThemeName(active.state.theme).toUpperCase()} ▾`, () => {
+        const pick = (value) => async () => {
+          await personalCommand({ type: 'state.set', key: 'theme', value });
+          applyTheme();
+          renderHouseholdPanel();
+        };
+        const current = active.state.theme || null;
+        const choices = [[null, 'Box theme'], ...selectableThemeEntries().map((entry) => [entry.id, entry.label])];
+        // The current choice is marked with ●, as the TV screen's menus mark theirs.
+        const items = choices.map(([value, label]) => ({ label: `${value === current ? '● ' : ''}${label}`, run: pick(value) }));
+        Menu({ label: `${profile.name}'s theme`, groups: [items], focus: true }).open({
+          anchor: themeBtn, align: 'start', openerEl: themeBtn, initialIndex: Math.max(0, choices.findIndex(([value]) => value === current)),
+        });
+      });
+      themeBtn.setAttribute('aria-haspopup', 'menu');
+      row.appendChild(themeBtn);
+    }
     listEl.appendChild(row);
   });
 }

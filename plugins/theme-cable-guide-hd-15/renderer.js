@@ -8,7 +8,7 @@ const { playTone } = window.RCBPlugins.ctx;
 // HD structure (one-line cells, category edge ticks, square corners).
 window.RCBPlugins.registerThemePack('cable-guide-hd-15', {
   label: "CABLE GUIDE HD '15",
-  group: 'CABLE GUIDE (NEW LAYOUT)',
+  group: 'CABLE GUIDE',
   preview: { background: '#010101', accent: '#207baa', secondary: '#3a9ad6' },
   ui: 'cable-guide',
   guideLayout: 'hd',
