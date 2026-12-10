@@ -10,7 +10,7 @@ import { getChannel } from '../core/channels.js';
 import { effectiveThemeId, profileThemeOverride as profileOverrideFor } from './identity.js';
 import { setUiMode } from '../cable-guide/mode.js';
 import { applyDisplayMode } from './mode.js';
-import { CABLE_GUIDE_UI, paintedThemeId, uiModeForPack } from '../cable-guide/model.js';
+import { CABLE_GUIDE_UI, isCableGuidePack } from '../cable-guide/model.js';
 import { companionThemeReport } from './companion-theme.js';
 
 // The palette the frameless update-progress window (main-updater.js) knows,
@@ -69,16 +69,20 @@ export function applyTheme({ boxOnly = false } = {}) {
   const personalTheme = profileThemeOverride()?.themeId;
   const themeConfig = personalTheme ? { ...S.config, theme: personalTheme } : S.config;
   const boxThemeId = effectiveThemeId(themeConfig, S.currentNumber, true);
-  const uiMode = uiModeForPack(getThemePack(boxThemeId));
-  setUiMode(uiMode);
-  const themeId = paintedThemeId({
-    uiMode, boxThemeId, channelThemeId: effectiveThemeId(themeConfig, S.currentNumber, boxOnly),
-  });
+  // One layout (docs/design/22 §5.5): the box skin paints everything, and a channel's own theme is
+  // only an accent (identity.js), so the look never changes while you surf.
+  const uiMode = CABLE_GUIDE_UI;
+  setUiMode();
+  const themeId = boxThemeId;
   document.documentElement.dataset.theme = themeId;
   // A pack's guide composition (registerThemePack's guideLayout, docs/design/04
-  // §4.1): layout is core's, chosen by name, never a theme's structural CSS.
+  // §4.1): layout is core's, chosen by name, never a theme's structural CSS. A pack made before the
+  // three skins maps its colours onto the HD shape (cable-guide.css data-cg-mapped, §5.4).
   const pack = getThemePack(themeId);
+  const mapped = !!pack && !isCableGuidePack(pack);
+  document.documentElement.toggleAttribute('data-cg-mapped', mapped);
   if (pack && typeof pack.guideLayout === 'string') document.documentElement.dataset.guideLayout = pack.guideLayout;
+  else if (mapped) document.documentElement.dataset.guideLayout = 'hd';
   else delete document.documentElement.dataset.guideLayout;
   // Lets main-process-owned windows that can't reach the renderer's CSS at
   // all (the frameless auto-update progress popup, main-updater.js) re-skin
@@ -93,7 +97,7 @@ export function applyTheme({ boxOnly = false } = {}) {
       const value = computed.getPropertyValue(name).trim();
       if (value) colors[name] = value;
     });
-    if (uiMode === CABLE_GUIDE_UI) colors['--guide-layout'] = document.documentElement.dataset.guideLayout || 'hd';
+    colors['--guide-layout'] = document.documentElement.dataset.guideLayout || 'hd';
     window.api.reportThemeColors(colors);
   }
   reportCompanionTheme(boxThemeId, themeId, uiMode);

@@ -6,8 +6,7 @@
 // The hole is a mask on #guide-grid (--listings-hole-* in grid pixels); #player is
 // placed under it through the published picture box (--picture-box-*, in the
 // .crt's local pixels), which also tells overlay plugins to keep clear.
-import { CABLE_GUIDE_UI, listingsPictureBox } from './model.js';
-import { currentUiMode } from './mode.js';
+import { listingsPictureBox } from './model.js';
 import { dimmedBackdrop, gridUnits, pictureBox, setPictureBox } from './picture-box.js';
 
 // The sides of the picture hole, as CSS custom property suffixes.
@@ -28,8 +27,7 @@ function clearHole(grid) {
  * @returns {boolean} True on the cable-guide layout with the full guide open and the preview allowed.
  */
 export function listingsShowPicture(grid, crt) {
-  return currentUiMode() === CABLE_GUIDE_UI
-    && !grid.classList.contains('hidden')
+  return !grid.classList.contains('hidden')
     && grid.classList.contains('full')
     && !crt.classList.contains('guide-preview-hidden');
 }

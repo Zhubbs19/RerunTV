@@ -262,11 +262,14 @@ Otherwise every paired TV will refetch the whole lineup each time it changes.
 - **Plugin channels in TV mode** get `onAction(action, ctx)` (ctx v5) before core. Unhandled actions
   fall back to core, so ▲▼ still change channel.
 
-## On-screen layouts (legacy / cable-guide)
+## On-screen layout (cable-guide, three skins)
 
-`html[data-ui]` is `legacy` or `cable-guide` (docs/design/13). The box theme decides it: the two
-`theme-cable-guide-*` packs register `ui: 'cable-guide'`; every other pack, and any channel's
-identity theme, leaves it legacy. New installs start on `cable-guide-hd-15`.
+There is one layout, the cable-guide layout (docs/design/13, docs/design/22). The legacy layout was
+retired (doc 22 §5.5): `html[data-ui]` always reads `cable-guide` (plugins still check it), and
+`currentUiMode()` is a constant. Three skins ship: Classic '05, HD '15 and Cloud '16
+(`html[data-guide-layout]` classic / hd / cloud). A third-party pack without `ui: 'cable-guide'` draws
+as an HD-shaped skin in its own colours (`html[data-cg-mapped]`). A channel's identity theme is only an
+accent colour. New installs start on `cable-guide-hd-15`.
 
 - **Logic is shared, markup and CSS fork.** Don't fork schedule, guide-model or input code for the
   layout. New cable-guide CSS goes in `renderer/css/cable-guide.css` under
@@ -328,8 +331,8 @@ With Picture & Sound › Screen › "Setup on the desk monitor" on, setup opens 
   channel; set it before `renderChannelList()` whenever numbers change.
 - **New box-level settings:** write a `.setting-row` (`renderer/js/ui/field.js` SettingRow) with a
   sentence-case label wired `for` its control and a one-line help (`.setting-row-help`). The help is
-  data: the legacy layout prints it under the row, the cable-guide layout hides it and shows it in
-  the header for the focused row, and settings search reads it in both.
+  data: on a desk it shows under the focused row, in TV mode in the header for the focused row,
+  and settings search reads it.
   - Use `data-depends-on` for settings that only apply while a switch is on.
   - Add `data-synonyms` for words people would search for.
 - **Live layout editor** (the O key, LIVE EDITOR buttons): `setup/overlay-layout-editor.js`,

@@ -6,8 +6,6 @@
 import { crtContainer } from '../core/dom.js';
 import { formatChannelNumber, getChannel } from '../core/channels.js';
 import { S } from '../core/state.js';
-import { currentUiMode } from '../cable-guide/mode.js';
-import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
 
 const MAX_RECENT = 6;
 let cardEl = null;
@@ -46,7 +44,6 @@ export function isRecentOpen() {
  * Whether the cable-guide layout is on (it writes in title case and keeps a name as typed).
  * @returns {boolean} True on the cable-guide layout.
  */
-const cableGuide = () => currentUiMode() === CABLE_GUIDE_UI;
 
 /**
  * Builds a card row label: the formatted number and the channel's name in capitals.
@@ -55,7 +52,7 @@ const cableGuide = () => currentUiMode() === CABLE_GUIDE_UI;
  */
 function label(number) {
   const ch = getChannel(number);
-  const name = ch && ch.name ? (cableGuide() ? ch.name : ch.name.toUpperCase()) : `${cableGuide() ? 'Channel' : 'CHANNEL'} ${number}`;
+  const name = ch && ch.name ? ch.name : `Channel ${number}`;
   return `${formatChannelNumber(number)}  ${name}`;
 }
 
@@ -67,12 +64,12 @@ function render() {
   cardEl.innerHTML = '';
   const title = document.createElement('div');
   title.className = 'recent-channels-title';
-  title.textContent = cableGuide() ? 'Recent Channels' : 'RECENT CHANNELS';
+  title.textContent = 'Recent Channels';
   cardEl.appendChild(title);
   if (!list.length) {
     const empty = document.createElement('div');
     empty.className = 'recent-channels-empty';
-    empty.textContent = cableGuide() ? 'Nothing yet. Change channel first.' : 'NOTHING YET — CHANGE CHANNEL FIRST';
+    empty.textContent = 'Nothing yet. Change channel first.';
     cardEl.appendChild(empty);
     return;
   }

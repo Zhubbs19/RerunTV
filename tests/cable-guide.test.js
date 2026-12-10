@@ -12,18 +12,15 @@ const h = require('./helpers/theme-resolve.js');
 const load = () => import(pathToFileURL(path.join(__dirname, '..', 'renderer', 'js', 'cable-guide/model.js')).href);
 const SKINS = { 'theme-cable-guide-hd-15': 'hd', 'theme-cable-guide-classic-05': 'classic', 'theme-cloud-guide-16': 'cloud' };
 
-test('a pack with ui "cable-guide" turns the layout on; anything else is legacy', async () => {
-  const { uiModeForPack, CABLE_GUIDE_UI, LEGACY_UI } = await load();
-  assert.equal(uiModeForPack({ ui: 'cable-guide' }), CABLE_GUIDE_UI);
-  assert.equal(uiModeForPack({ ui: 'something-else' }), LEGACY_UI);
-  assert.equal(uiModeForPack({}), LEGACY_UI);
-  assert.equal(uiModeForPack(null), LEGACY_UI, 'the core default theme has no pack');
-});
-
-test('a channel identity theme paints on legacy only; the box skin keeps the cable-guide layout', async () => {
-  const { paintedThemeId } = await load();
-  assert.equal(paintedThemeId({ uiMode: 'legacy', boxThemeId: 'analog-90s', channelThemeId: 'wood-console-70s' }), 'wood-console-70s');
-  assert.equal(paintedThemeId({ uiMode: 'cable-guide', boxThemeId: 'cable-guide-hd-15', channelThemeId: 'wood-console-70s' }), 'cable-guide-hd-15');
+test('every pack draws as a cable-guide skin; one made before the skins is mapped (docs/design/22 §5.4)', async () => {
+  const { isCableGuidePack } = await load();
+  assert.equal(isCableGuidePack({ ui: 'cable-guide' }), true);
+  assert.equal(isCableGuidePack({ ui: 'something-else' }), false);
+  assert.equal(isCableGuidePack({}), false);
+  assert.equal(isCableGuidePack(null), false);
+  const css = h.stripComments(h.read('renderer', 'css', 'cable-guide.css'));
+  const mapped = h.tokenBlock(css, ['html[data-ui="cable-guide"][data-cg-mapped]']);
+  ['--cg-page', '--cg-text', '--cg-focus', '--cg-cell'].forEach((name) => assert.ok(name in mapped, `mapped skin sets ${name}`));
 });
 
 test('the picture box sits in the header corner on the 60-unit grid', async () => {
@@ -264,9 +261,9 @@ test('cable-guide.css only ever applies under html[data-ui="cable-guide"]', () =
   selectors.forEach((sel) => assert.match(sel, /^(?::where\()?html\[data-ui="cable-guide"\]/, sel));
 });
 
-test('the page starts on the legacy layout and loads the cable-guide sheet', () => {
+test('the page starts on the cable-guide layout, its only one, and loads its sheet', () => {
   const html = h.read('renderer', 'index.html');
-  assert.match(html, /<html data-ui="legacy">/);
+  assert.match(html, /<html data-ui="cable-guide">/);
   assert.match(html, /href="css\/cable-guide\.css"/);
 });
 

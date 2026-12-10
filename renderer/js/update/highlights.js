@@ -7,8 +7,7 @@
 // highlights newer than the version you updated from (none, no section), and
 // HELP shows them all. An entry without `since` is never shown as new.
 
-import { currentUiMode } from '../cable-guide/mode.js';
-import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
+
 
 export const HIGHLIGHTS = [
   { id: 'import-recordings', title: 'Tapes with their ads, imported whole', text: 'IMPORT splits a recording into its shows, ads and bumpers without cutting it, remembers each ad and station for the next tape, and can air the tape as recorded or with fresh ads.', tab: 'library', subtab: 'libraryimport', since: '0.2.0-beta.53' },
@@ -103,7 +102,7 @@ export function renderHighlights(container, { onGo, showSetup, items = HIGHLIGHT
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn';
-    button.textContent = currentUiMode() === CABLE_GUIDE_UI ? 'Take Me There' : 'TAKE ME THERE';
+    button.textContent = 'Take Me There';
     button.addEventListener('click', async () => {
       if (onGo) await onGo(highlight);
       await goToHighlight(highlight, showSetup);

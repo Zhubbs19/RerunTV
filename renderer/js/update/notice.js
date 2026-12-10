@@ -15,8 +15,6 @@ import {
 } from '../core/dom.js';
 
 import { isTvMode } from '../tv/usage-mode.js';
-import { currentUiMode } from '../cable-guide/mode.js';
-import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
 import { focusDefault, registerModal } from '../ui/focus.js';
 
 // In TV mode the toast is a modal (D-pad focus, OK presses, Back = LATER) and
@@ -128,7 +126,7 @@ const CARD_TEXT = {
  * @returns {string} The text.
  */
 function cardText(key) {
-  return CARD_TEXT[key][currentUiMode() === CABLE_GUIDE_UI ? 1 : 0];
+  return CARD_TEXT[key][1];
 }
 
 /**
@@ -142,8 +140,7 @@ function showPostUpdate(notice) {
   const from = notice.fromVersion ? `v${notice.fromVersion}` : null;
   const to = notice.toVersion ? `v${notice.toVersion}` : '';
   updateChangelogVersionEl.textContent = from ? `${from}  →  ${to}` : to;
-  const cableGuide = currentUiMode() === CABLE_GUIDE_UI;
-  updateChangelogTitleEl.textContent = notice.name || (cableGuide ? `What's New in RerunTV ${to}` : `WHAT'S NEW IN RERUNTV ${to}`);
+  updateChangelogTitleEl.textContent = notice.name || `What's New in RerunTV ${to}`;
   const kicker = updateChangelogEl.querySelector('.update-changelog-kicker');
   if (kicker) kicker.textContent = cardText('kicker');
   updateChangelogViewAllBtn.textContent = cardText('viewAll');

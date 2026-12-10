@@ -14,8 +14,6 @@
 // Same request and answer as picker/file-picker.js, which hands TV requests here.
 import { S, dispatch } from '../core/state.js';
 import { isTvMode } from '../tv/usage-mode.js';
-import { currentUiMode } from '../cable-guide/mode.js';
-import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
 import { createGuideHeader } from '../cable-guide/header.js';
 import { wholeRows } from '../cable-guide/page.js';
 import { Dialog, ModalSurface } from '../ui/dialog.js';
@@ -67,7 +65,6 @@ export function openCouchPicker(request) {
     const multiple = !!request.multiple && !save && !folderMode;
     const noun = folderMode ? { one: 'file', many: 'files' } : nouns(request);
     const title = request.title || (save ? 'Save as' : folderMode ? 'Choose a folder' : multiple ? `Add ${noun.many}` : `Choose a ${noun.one}`);
-    const cableGuide = currentUiMode() === CABLE_GUIDE_UI;
 
     const state = {
       dir: null, listing: null, places: [], selected: new Set(), filter: '',
@@ -76,10 +73,10 @@ export function openCouchPicker(request) {
       name: request.defaultName || '',
     };
     let settled = false;
-    const header = cableGuide ? createGuideHeader() : null;
+    const header = createGuideHeader();
 
     const surface = ModalSurface({
-      className: `file-picker fp-couch${cableGuide ? ' cg-surface' : ''}`,
+      className: 'file-picker fp-couch cg-surface',
       label: title,
       onCancel: () => back(),
     });
@@ -88,7 +85,7 @@ export function openCouchPicker(request) {
       if (settled) return;
       settled = true;
       stopRows();
-      if (header) header.destroy();
+      header.destroy();
       surface.close();
       resolve(answer);
     }
@@ -96,19 +93,12 @@ export function openCouchPicker(request) {
     // ---------- Layout ----------
     const list = h('div', { className: 'fp-c-list', attrs: { role: 'listbox', 'aria-label': title }, dataset: { uiArrows: 'horizontal' } });
     const hint = h('div', { className: 'fp-c-hint' });
-    const plainHead = h('div', { className: 'fp-c-head' },
-      h('div', { className: 'fp-c-where' }), h('div', { className: 'fp-c-name' }), h('div', { className: 'fp-c-help' }));
-    const frame = h('div', { className: cableGuide ? 'cg-frame fp-c-frame' : 'fp-c-frame' }, cableGuide ? header.el : plainHead, list, hint);
+    const frame = h('div', { className: 'cg-frame fp-c-frame' }, header.el, list, hint);
     surface.el.appendChild(frame);
     // Whole rows only, as the boxes' menus showed them (cable-guide pages do the same).
-    if (cableGuide) stopRows = wholeRows(list);
+    stopRows = wholeRows(list);
 
-    const setHead = (where, name, help) => {
-      if (header) { header.setFocus({ where, name, help }); return; }
-      plainHead.querySelector('.fp-c-where').textContent = where;
-      plainHead.querySelector('.fp-c-name').textContent = name;
-      plainHead.querySelector('.fp-c-help').textContent = help;
-    };
+    const setHead = (where, name, help) => header.setFocus({ where, name, help });
 
     // ---------- Rows ----------
     /**
@@ -118,7 +108,7 @@ export function openCouchPicker(request) {
      */
     const rowEl = ({ label, value = '', kind = '', onOk, key = '' }) => {
       const btn = h('button', {
-        className: `fp-c-row${cableGuide ? ' cg-btn cg-menu-btn' : ''}${kind ? ` is-${kind}` : ''}`,
+        className: `fp-c-row cg-btn cg-menu-btn${kind ? ` is-${kind}` : ''}`,
         attrs: { type: 'button', role: 'option', 'data-key': key },
       },
       h('span', { className: 'fp-c-label', text: label }),
@@ -130,7 +120,7 @@ export function openCouchPicker(request) {
     };
     // On the cable-guide layout a label is sized as a row (cg-menu-btn's font and height), so the
     // list keeps an even pitch and whole-row fitting is exact.
-    const groupEl = (text) => h('div', { className: `fp-c-group${cableGuide ? ' cg-menu-btn' : ''}`, text, attrs: { 'aria-hidden': 'true' } });
+    const groupEl = (text) => h('div', { className: 'fp-c-group cg-menu-btn', text, attrs: { 'aria-hidden': 'true' } });
 
     const visibleEntries = () => {
       const l = state.listing;

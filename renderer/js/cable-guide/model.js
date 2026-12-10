@@ -5,30 +5,19 @@
 
 import { creditSentences, programDetails } from '../library/program-details.js';
 
+// The one on-screen layout (docs/design/22 §5.5): every theme draws as a cable-guide skin. The
+// legacy layout was retired; html[data-ui] stays, always 'cable-guide', for plug-ins that read it.
 export const CABLE_GUIDE_UI = 'cable-guide';
-export const LEGACY_UI = 'legacy';
 
 /**
- * Picks the on-screen layout a theme pack turns on.
+ * Whether a theme pack was made for the cable-guide layout. A pack that wasn't (a third-party pack
+ * from before the three skins) still draws as one: its colours map onto an HD-shaped skin
+ * (cable-guide.css `data-cg-mapped`, docs/design/22 §5.4).
  * @param {?object} pack The registered theme pack.
- * @returns {string} `CABLE_GUIDE_UI` when the pack sets `ui: 'cable-guide'`, otherwise `LEGACY_UI`.
+ * @returns {boolean} True when the pack sets `ui: 'cable-guide'`.
  */
-export function uiModeForPack(pack) {
-  return pack && pack.ui === CABLE_GUIDE_UI ? CABLE_GUIDE_UI : LEGACY_UI;
-}
-
-/**
- * The theme id to paint with: the channel's identity theme on the legacy
- * layout (today's behaviour), the box skin on the cable-guide layout, whose
- * CSS reads tokens only the two skins define.
- * @param {object} opts The current choice.
- * @param {string} opts.uiMode The on-screen layout.
- * @param {string} opts.boxThemeId The box theme id.
- * @param {?string} opts.channelThemeId The tuned channel's identity theme id.
- * @returns {?string} The theme id to paint.
- */
-export function paintedThemeId({ uiMode, boxThemeId, channelThemeId }) {
-  return uiMode === CABLE_GUIDE_UI ? boxThemeId : channelThemeId;
+export function isCableGuidePack(pack) {
+  return !!(pack && pack.ui === CABLE_GUIDE_UI);
 }
 
 // The cable-guide screens are laid out on a grid `units` wide: 60 in TV mode

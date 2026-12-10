@@ -113,6 +113,19 @@ Status: proposed 2026-12-09. The bug fixes from the same audit are built (privat
   show's next airings (up to four over three days, on any channel that holds it), then the tiles. Cloud
   draws the tiles as a card.
 
+**Step 9 built (2026-12-09):** the legacy layout is retired (§5.5), finishing the build order.
+- `html[data-ui]` always reads `cable-guide`; `currentUiMode()` is a constant. `isCableGuidePack`
+  replaces `uiModeForPack`, and `paintedThemeId` is gone: the box skin paints everything.
+- A pack registered without `ui: 'cable-guide'` draws as an HD-shaped skin in its own colours
+  (`html[data-cg-mapped]`, §5.4, built here as planned).
+- Removed: On Demand's legacy-layout CSS (55 rules), the TV menu's desktop grid (`actions()`, its column
+  maths and key handling), the legacy guide header and search box paths and the legacy program
+  popover, and every layout check in the renderer.
+- Kept on purpose: the `#shortcuts-overlay` markup (the companion remote reads `#tv-menu-title`,
+  TV dialogs use `.tv-menu-btn`), and the unscoped base CSS the cable-guide sheet builds on.
+- Left: the "Guide open/close animation" settings no longer do anything (the cable-guide pages never
+  animated). The update-progress window keeps its own check of its own page.
+
 Builds on doc 13 (the cable-guide layout), doc 03 (setup shell), doc 04 (theme contract), doc 10 (eras),
 doc 14 and 18 (settings registry and pages) and doc 15 (setup with a remote). Where this doc and those
 disagree, this one wins; §12 lists the changes to them.

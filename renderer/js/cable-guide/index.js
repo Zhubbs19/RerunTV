@@ -3,11 +3,10 @@
 // installCableGuide() once at boot.
 import { registerCoreHook } from '../plugin/host.js';
 import { S, onHistoryChange } from '../core/state.js';
-import { CABLE_GUIDE_UI, LEGACY_UI, effectiveGridScale } from './model.js';
-import { currentUiMode } from './mode.js';
+import { effectiveGridScale } from './model.js';
 import { wholeRows } from './page.js';
 import { syncListingsPicture } from './listings.js';
-import { hidePictureBox, pictureBox, showPictureBox } from './picture-box.js';
+import { pictureBox, showPictureBox } from './picture-box.js';
 import { installSetupShell } from './setup-shell.js';
 import { resolveEffectiveDisplayMode } from '../display/mode.js';
 import { registryDefaultForPath } from '../core/settings-registry.js';
@@ -66,9 +65,6 @@ export function applyGridScale() {
 export function installCableGuide() {
   if (installed) return;
   installed = true;
-  // Switching to a legacy theme while a cable-guide page is up must not leave
-  // overlay plugins dodging a picture box that no longer exists.
-  registerCoreHook('ui-mode-change', (mode) => { if (mode === LEGACY_UI) hidePictureBox(); });
   // Switching TV / desktop mode changes the grid (--grid-units) without
   // resizing the screen, so the pages' resize watches never fire: put the
   // picture back where the header now leaves room for it.
@@ -85,6 +81,6 @@ export function installCableGuide() {
   const guide = document.getElementById('guide-grid');
   const guideRows = guide && guide.querySelector('.guide-rows');
   // A layout or dock change resizes the grid, which re-fits it.
-  if (guideRows) wholeRows(guideRows, () => currentUiMode() === CABLE_GUIDE_UI && guide.classList.contains('full') && !guide.classList.contains('docked'));
+  if (guideRows) wholeRows(guideRows, () => guide.classList.contains('full') && !guide.classList.contains('docked'));
   installSetupShell();
 }

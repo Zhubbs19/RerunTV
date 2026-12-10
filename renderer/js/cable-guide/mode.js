@@ -1,31 +1,28 @@
-// Which on-screen UI the box shows: the cable-guide layout (two skins,
-// cable-guide.css) or the legacy layout every other theme
-// pack was built for. The box theme decides it (cable-guide/model.js); this
-// file only writes the result to the page.
+// Which on-screen UI the box shows. Since the legacy layout was retired
+// (docs/design/22 §5.5) it is always the cable-guide layout; html[data-ui]
+// stays, always 'cable-guide', so plug-ins that read it keep working, and the
+// 'ui-mode-change' hook still runs once when it is first set.
 //
 // html[data-ui] sits next to html[data-mode] (desktop/TV), which is a
-// different axis. A channel's own identity theme never flips the layout.
+// different axis.
 import { runCoreHooks } from '../plugin/host.js';
-import { CABLE_GUIDE_UI, LEGACY_UI } from './model.js';
+import { CABLE_GUIDE_UI } from './model.js';
 
 /**
- * Reads which on-screen layout the page is showing.
- * @returns {string} `CABLE_GUIDE_UI` or `LEGACY_UI`.
+ * Reads which on-screen layout the page is showing: always the cable-guide layout.
+ * @returns {string} `CABLE_GUIDE_UI`.
  */
 export function currentUiMode() {
-  return document.documentElement.dataset.ui === CABLE_GUIDE_UI ? CABLE_GUIDE_UI : LEGACY_UI;
+  return CABLE_GUIDE_UI;
 }
 
 /**
- * Sets the on-screen layout and runs the 'ui-mode-change' hook when it changes.
- * Plugins hear about a change through the 'ui-mode-change' core hook,
- * with the new mode as its argument.
- * @param {string} mode `CABLE_GUIDE_UI`; anything else means `LEGACY_UI`.
+ * Makes sure html[data-ui] reads the cable-guide layout, running the 'ui-mode-change' hook if it
+ * didn't already.
  */
-export function setUiMode(mode) {
-  const next = mode === CABLE_GUIDE_UI ? CABLE_GUIDE_UI : LEGACY_UI;
+export function setUiMode() {
   const root = document.documentElement;
-  if (root.dataset.ui === next) return;
-  root.dataset.ui = next;
-  runCoreHooks('ui-mode-change', next);
+  if (root.dataset.ui === CABLE_GUIDE_UI) return;
+  root.dataset.ui = CABLE_GUIDE_UI;
+  runCoreHooks('ui-mode-change', CABLE_GUIDE_UI);
 }

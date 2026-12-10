@@ -74,6 +74,28 @@ html[data-ui="cable-guide"][data-mode="desktop"] { --grid-base: 84; }
   --cg-lift: none;
   --cg-focus-glow: none;
 }
+/* A theme pack made before the three skins (no `ui: 'cable-guide'`) draws as an
+   HD-shaped skin in its own colours (display/themes.js sets data-cg-mapped,
+   docs/design/22 §5.4): its legacy tokens stand in for the skin's. */
+html[data-ui="cable-guide"][data-cg-mapped] {
+  --cg-font: var(--font-ui, 'Roboto Condensed', system-ui, sans-serif);
+  --cg-page: var(--surface-0);
+  --cg-header: var(--surface-0);
+  --cg-header-rule: var(--border);
+  --cg-text: var(--text);
+  --cg-text-dim: var(--text-muted);
+  --cg-hilite: var(--accent);
+  --cg-cell: var(--surface-2);
+  --cg-cell-text: var(--text);
+  --cg-chcol: var(--surface-panel, var(--surface-1));
+  --cg-chcol-text: var(--text);
+  --cg-timerow: var(--surface-1);
+  --cg-btn: var(--control-bg, var(--surface-3));
+  --cg-focus: var(--accent);
+  --cg-focus-text: var(--accent-text);
+  --cg-dialog: var(--surface-0);
+  --cg-dialog-rim: var(--border);
+}
 
 /* No scrollbars anywhere on this layout: the boxes it copies never drew one.
    Lists still scroll by wheel, arrows and paging, and keep the focused row

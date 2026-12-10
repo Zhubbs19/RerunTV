@@ -9,23 +9,21 @@
 // controls, since all of those already just dispatch a 'keydown' that
 // lands here the same way.
 import { guideGrid, shortcutsOverlayEl } from '../core/dom.js';
-import { changeChannel, changeFavoriteChannel, jumpToLastChannel, toggleChannelScan, tuneToChannel } from '../playback/core.js';
+import { changeFavoriteChannel, tuneToChannel } from '../playback/core.js';
 import { AIR_CHECK_MENU_MAX, airCheckLabel, airChecks, recallAirCheck, saveAirCheck } from '../library/airchecks.js';
 import { showDetailsForCurrentChannel } from './details.js';
 import { closeGuideGrid, cycleGuideView, focusGuideSearch, openGuideGrid, toggleGuideDockMode, toggleGuideShowBreaks } from '../guide/guide.js';
 import { GUIDE_VIEW_LABELS } from '../core/guide-filter.js';
 import { skipCurrentBreak } from '../playback/breaks.js';
 import { toggleRecentChannels } from '../playback/recent-channels.js';
-import { currentUiMode } from '../cable-guide/mode.js';
-import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
-import { cgMenuFocus, cgMenuKey, cgMenuMode, closeCgMenu, openQuickMenu, renderMainMenu } from '../cable-guide/main-menu.js';
+import { cgMenuKey, cgMenuMode, closeCgMenu, openQuickMenu, renderMainMenu } from '../cable-guide/main-menu.js';
 import { openSearchPage } from '../cable-guide/search-page.js';
 import { openByChannelPage } from '../cable-guide/by-channel.js';
 import { openMessagesPage } from '../cable-guide/messages.js';
 import { openOnDemand } from '../ondemand/pages.js';
 import { openDvr } from '../ondemand/dvr-pages.js';
 import { onDemandEnabled } from '../ondemand/player.js';
-import { getRendererService, interruptEntries, registerCoreHook } from '../plugin/host.js';
+import { getRendererService, interruptEntries } from '../plugin/host.js';
 import {
   currentProgramStart, enterTimeMachine, exitTimeMachine, jumpToBreakEnd, restartCurrentShow, returnToLive, timeMachineAvailable, timeMachineGoTo,
 } from '../playback/timemachine.js';
@@ -51,14 +49,6 @@ import {
   personalCommand, profiles, startSharedSession, switchProfile,
 } from '../personal/state.js';
 
-// Read left-to-right, top-to-bottom — arrow-key navigation below treats the
-// button list as a grid with this many columns per row. Not derived from
-// the actual layout (no measured column count at call time) — has to match
-// .tv-menu-grid's own `grid-template-columns: repeat(4, 1fr)` in
-// overlays.css by hand. If that CSS rule's column count ever changes, this
-// needs to change with it or Up/Down navigation silently desyncs from what's
-// actually on screen.
-const GRID_COLUMNS = 4;
 
 // Any registerInterrupt entry (plugins.js) contributes its own menu button
 // here — generalizes what used to be a couple of hardcoded entries naming
@@ -259,28 +249,11 @@ function handoffItems() {
 }
 
 /**
- * On Demand and the DVR screens (docs/design/17), as menu items.
- * @returns {Array<object>} The items; On Demand only while it is switched on.
- */
-function onDemandItems() {
-  return [
-    ...(onDemandEnabled() ? [{ label: 'ON DEMAND', help: 'Rent movies and shows from your library and watch them any time.', run: () => openOnDemand() }] : []),
-    { label: 'DVR', help: 'Your recordings, what is set to record, and setting a recording.', run: () => openDvr() },
-  ];
-}
-
-/**
  * Opens IMPORT: the full page in the cable-guide layout, setup's LIBRARY › IMPORT page otherwise. Loaded
  * on demand, so the TV menu doesn't pull the setup screen's modules in.
  */
 function openImport() {
-  if (cableGuide()) {
-    import('../setup/importer.js').then((m) => m.openImportPage()).catch(() => showSetupScreen());
-    return;
-  }
-  showSetupScreen();
-  document.querySelector('.setup-tab-btn[data-tab="library"]')?.click();
-  document.querySelector('.setup-subtab-btn[data-subtab="libraryimport"]')?.click();
+  import('../setup/importer.js').then((m) => m.openImportPage()).catch(() => showSetupScreen());
 }
 
 /**
@@ -330,10 +303,8 @@ async function recordThisShow() {
 function guideItems() {
   return [
     { label: 'LISTINGS BY TIME', help: 'Every channel, now and later, a full page.', guide: true, run: () => openGuideGrid({ full: true }) },
-    ...(cableGuide() ? [
-      { label: 'LISTINGS BY CHANNEL', help: 'One channel\'s day, a show at a time.', run: () => openByChannelPage() },
-      { label: 'SEARCH', help: 'Find a show by spelling part of its title.', run: () => openSearchPage() },
-    ] : []),
+    { label: 'LISTINGS BY CHANNEL', help: 'One channel\'s day, a show at a time.', run: () => openByChannelPage() },
+    { label: 'SEARCH', help: 'Find a show by spelling part of its title.', run: () => openSearchPage() },
     { label: 'MINI GUIDE', help: 'A few rows of listings over the picture.', guide: true, run: () => openGuideGrid({ docked: true }) },
     // A remote without digit keys still tunes by number, and reaches the quick-jump slots (docs/design/01 §5.3).
     { label: 'TUNE TO NUMBER…', help: 'Tune straight to a channel number.', submenu: numberPad },
@@ -349,7 +320,7 @@ function recordingsItems() {
   return [
     { label: 'MY RECORDINGS', help: 'Your recordings, what is set to record, and setting a recording.', run: () => openDvr() },
     ...myShowsItems(),
-    ...(cableGuide() ? [{ label: 'REMINDERS', help: 'Reminders and notices.', run: () => openMessagesPage() }] : []),
+    { label: 'REMINDERS', help: 'Reminders and notices.', run: () => openMessagesPage() },
   ];
 }
 
@@ -449,7 +420,7 @@ function settingsItems() {
  * @returns {boolean} True on the Cloud '16 skin.
  */
 function cloudTabs() {
-  return cableGuide() && document.documentElement.dataset.guideLayout === 'cloud';
+  return document.documentElement.dataset.guideLayout === 'cloud';
 }
 
 /**
@@ -467,7 +438,7 @@ function tvRootItems() {
     // Time Machine second-to-hand, so "yesterday same time" from live TV stays a few presses (docs/design/11 §5).
     { ...timeMachineMenuItem(), help: 'Go back in time and watch what aired then.' },
     section('WATCH', 'TV MENU · WATCH', watchItems, undefined, 'What can be done with what\'s on now.'),
-    ...(cableGuide() ? [{ label: 'MESSAGES', help: 'Reminders and notices.', run: () => openMessagesPage() }] : []),
+    { label: 'MESSAGES', help: 'Reminders and notices.', run: () => openMessagesPage() },
     section('SETTINGS', 'TV MENU · SETTINGS', settingsItems, undefined, 'Picture and sound, the remote, who\'s watching, sleep and setup.'),
   ];
 }
@@ -484,65 +455,6 @@ function numberPad() {
   items.push(digit('0'));
   items.push({ label: 'TUNE', run: () => commitEntry() });
   return { title: S.entryBuffer ? `TUNE TO ${S.entryBuffer}` : 'TUNE TO NUMBER', items, columns: 3 };
-}
-
-/**
- * Builds the flat desktop grid of menu items.
- * @returns {Array<object>} The menu items.
- */
-function actions() {
-  return [
-    ...guideActions(),
-    { label: 'CH ▲', run: () => changeChannel(1) },
-    { label: 'CH ▼', run: () => changeChannel(-1) },
-    { label: 'LAST CH', run: () => jumpToLastChannel() },
-    { label: 'GUIDE', run: () => openGuideGrid() },
-    // Directly under the first item, so from live TV "yesterday same time" is
-    // Play/Pause, ▼, OK, OK (and OK again to play) — docs/design/11 §5.
-    timeMachineMenuItem(),
-    ...onDemandItems(),
-    { label: 'INFO', run: () => showDetailsForCurrentChannel() },
-    { label: 'START OVER', run: () => restartCurrentShow() },
-    { label: 'SKIP BREAK', run: () => skipCurrentBreak() },
-    { label: 'RETURN TO LIVE', run: () => returnToLive() },
-    { label: 'RECENT CHANNELS', run: () => toggleRecentChannels() },
-    { label: 'NEXT FAVOURITE', run: () => changeFavoriteChannel(1) },
-    { label: 'QUICK-JUMP SLOTS ›', submenu: () => ({ title: 'TV MENU · QUICK-JUMP SLOTS', items: quickJumpItems(), columns: 2 }) },
-    { label: 'SCAN', run: () => toggleChannelScan() },
-    { label: 'MARK AIR CHECK', run: () => saveAirCheck() },
-    // The most recent marks, as one-press recalls. This is a remote-friendly
-    // shortlist, not a management surface — removing one is a setup-screen
-    // job, where there's a keyboard and a full list to work with.
-    ...airChecks().slice(0, AIR_CHECK_MENU_MAX).map((mark) => ({
-      label: `▶ ${airCheckLabel(mark)}`,
-      run: () => recallAirCheck(mark.id),
-    })),
-    ...interruptEntries().filter((e) => e.label).map((e) => ({ label: e.label, run: () => e.run({ manual: true }) })),
-    { label: 'MUTE', run: () => toggleMute() },
-    { label: `AUDIO: ${String(S.sapMode || 'stereo').toUpperCase()}`, keepOpen: true, run: () => cycleSapMode() },
-    { label: 'VOL ▲', run: () => adjustVolume(0.1) },
-    { label: 'VOL ▼', run: () => adjustVolume(-0.1) },
-    { label: 'CRT FX', run: () => toggleCrt() },
-    { label: 'PICTURE', run: () => cyclePictureMode() },
-    { label: 'ASPECT', run: () => cycleAspectMode() },
-    { label: 'SLEEP TIMER', run: () => cycleSleepTimer() },
-    { label: 'FULLSCREEN', run: () => window.api.toggleFullscreen() },
-    { label: 'HIDE HINTS', run: () => toggleHintBar() },
-    // Per device (usage-mode.js): the way back from TV mode on a box with only
-    // a remote, and a quick way to try TV mode from a keyboard.
-    { label: isTvMode() ? 'DESKTOP MODE' : 'TV MODE', run: () => setUsageModePreference(isTvMode() ? 'desktop' : 'tv') },
-    // Remote (docs/design/01 §5.2): what this remote actually sends, and
-    // reassigning a button the automatic mapping gets wrong.
-    { label: 'REMOTE TEST', run: () => openRemoteTest() },
-    { label: 'CUSTOMIZE BUTTONS', run: () => openLearnMode() },
-    { label: backExitsImmediately() ? 'BACK ASKS FIRST' : 'BACK EXITS AT ONCE', run: () => setBackExitsImmediately(!backExitsImmediately()) },
-    section(`PROFILE: ${currentProfile()?.name || 'EVERYONE'}`, 'TV MENU · WHO’S WATCHING', profileItems, GRID_COLUMNS),
-    section('MY SHOWS', 'TV MENU · MY SHOWS', myShowsItems, GRID_COLUMNS),
-    section('WATCH TOGETHER', 'TV MENU · WATCH TOGETHER', togetherItems, GRID_COLUMNS),
-    section('CONTINUE ON…', 'TV MENU · CONTINUE ON…', handoffItems, GRID_COLUMNS),
-    { label: 'POWER OFF', run: () => powerOff() },
-    ...(pcShutdownEnabled() ? [{ label: 'SHUT DOWN PC', run: () => confirmPcShutdown() }] : []),
-  ];
 }
 
 /**
@@ -585,32 +497,17 @@ function quickTiles() {
  * @param {object} item The menu item or tile picked (`guide` marks the guide's own actions).
  */
 function leaveGuideFor(item) {
-  if (cableGuide() && !item.guide && !guideGrid.classList.contains('hidden')) closeGuideGrid();
+  if (!item.guide && !guideGrid.classList.contains('hidden')) closeGuideGrid();
 }
 
-/**
- * Tests whether the cable-guide layout is on.
- * @returns {boolean} True for the cable-guide layout.
- */
-function cableGuide() {
-  return currentUiMode() === CABLE_GUIDE_UI;
-}
-
-const gridEl = document.getElementById('tv-menu-grid');
-// Built fresh every time the menu opens (not once at module load) since
-// interruptEntries() only reflects whatever's registered by then — plugin
-// renderer.js modules import+register asynchronously (loadPlugins(),
+// Items are built fresh every time the menu opens (not once at module load)
+// since interruptEntries() only reflects whatever's registered by then —
+// plugin renderer.js modules import+register asynchronously (loadPlugins(),
 // app.js) after this module's own top-level code has already run.
-let buttons = [];
 let menuPreviouslyFocused = null;
 // Open submenus, innermost last; each is the function that builds it (so a
 // picker step re-reads its labels). Back pops one level (handleTvMenuKey).
 let menuStack = [];
-const titleEl = document.getElementById('tv-menu-title');
-
-// The desktop grid is 4 wide; a TV level is one column unless it says
-// otherwise (the number pad is 3).
-let viewColumns = GRID_COLUMNS;
 let viewItems = [];
 
 /**
@@ -673,7 +570,7 @@ function renderCableGuideMenu(view, focusIndex) {
  */
 function openTvMenuAt(path) {
   openTvMenu();
-  if (cableGuide() && cgMenuMode() === 'quick') openTvMenu();
+  if (cgMenuMode() === 'quick') openTvMenu();
   let items = tvRootItems();
   for (const label of path) {
     const item = items.find((it) => it.label === label);
@@ -685,79 +582,33 @@ function openTvMenuAt(path) {
 }
 
 /**
- * Rebuilds the menu for the current level: the cable-guide Main Menu, the TV-mode list or the desktop grid.
+ * Rebuilds the Main Menu for the current level (docs/design/22 §8).
  * @param {number} [focusIndex=0] The item to focus.
  */
 function rebuildMenu(focusIndex = 0) {
-  gridEl.innerHTML = '';
   const level = menuStack[menuStack.length - 1];
-  if (cableGuide()) {
-    const cgView = level ? level() : { title: 'TV MENU', items: tvRootItems() };
-    viewItems = cgView.items;
-    buttons = [];
-    renderCableGuideMenu(cgView, focusIndex);
-    return;
-  }
-  // The theme can change the layout under an open menu (Setup › Guide &
-  // Theme): clear the cable-guide page before drawing the legacy grid.
-  if (cgMenuMode()) closeCgMenu();
-  const view = level ? level() : { title: 'TV MENU', items: isTvMode() ? tvRootItems() : actions() };
-  viewColumns = view.columns || (isTvMode() ? 1 : GRID_COLUMNS);
-  gridEl.style.gridTemplateColumns = viewColumns === GRID_COLUMNS ? '' : `repeat(${viewColumns}, 1fr)`;
-  gridEl.classList.toggle('tv-menu-list', isTvMode() && viewColumns === 1);
-  if (titleEl) titleEl.textContent = view.title;
+  const view = level ? level() : { title: 'TV MENU', items: tvRootItems() };
   viewItems = view.items;
-  buttons = view.items.map((a, i) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'tv-menu-btn';
-    btn.dataset.slot = 'tv-menu-button';
-    btn.textContent = a.label;
-    if (a.disabled) btn.setAttribute('aria-disabled', 'true');
-    btn.addEventListener('click', () => activateItem(a, i));
-    gridEl.appendChild(btn);
-    return btn;
-  });
-  const target = buttons[Math.min(focusIndex, buttons.length - 1)];
-  if (target && !shortcutsOverlayEl.classList.contains('hidden')) target.focus();
+  renderCableGuideMenu(view, focusIndex);
 }
 
-// A theme pack can switch the layout after the step that chose it has
-// redrawn the menu; draw an open menu again in the layout now showing.
-registerCoreHook('ui-mode-change', () => {
-  if (shortcutsOverlayEl.classList.contains('hidden')) return;
-  const at = cgMenuMode() === 'main' ? cgMenuFocus() : buttons.indexOf(document.activeElement);
-  rebuildMenu(Math.max(0, at));
-});
-
 /**
- * Opens the TV menu. In the cable-guide layout the first press shows the Quick Menu and a second one the Main Menu.
+ * Opens the TV menu: the first press shows the Quick Menu, a second one the Main Menu.
  */
 export function openTvMenu() {
-  if (cableGuide()) {
-    // First press: the Quick Menu. Pressed again while it's up: the Main Menu.
-    const wasHidden = shortcutsOverlayEl.classList.contains('hidden');
-    if (wasHidden) menuPreviouslyFocused = document.activeElement;
-    menuStack = [];
-    if (wasHidden || cgMenuMode() !== 'quick') {
-      shortcutsOverlayEl.classList.remove('hidden');
-      openQuickMenu(shortcutsOverlayEl, quickTiles(), {
-        toMain: () => rebuildMenu(0),
-        close: () => closeTvMenu(),
-      });
-      shortcutsOverlayEl.focus({ preventScroll: true });
-    } else {
-      rebuildMenu(0);
-    }
-    return;
-  }
-  if (shortcutsOverlayEl.classList.contains('hidden')) menuPreviouslyFocused = document.activeElement;
+  const wasHidden = shortcutsOverlayEl.classList.contains('hidden');
+  if (wasHidden) menuPreviouslyFocused = document.activeElement;
   menuStack = [];
-  rebuildMenu();
-  const hint = shortcutsOverlayEl.querySelector('.shortcuts-hint');
-  if (hint) hint.textContent = isTvMode() ? '▲ ▼ TO MOVE · OK OPENS · BACK GOES UP' : 'ARROW KEYS TO MOVE · ENTER/OK TO SELECT · ? OR ESC TO CLOSE';
-  shortcutsOverlayEl.classList.remove('hidden');
-  if (buttons[0]) buttons[0].focus();
+  if (wasHidden || cgMenuMode() !== 'quick') {
+    shortcutsOverlayEl.classList.remove('hidden');
+    openQuickMenu(shortcutsOverlayEl, quickTiles(), {
+      toMain: () => rebuildMenu(0),
+      close: () => closeTvMenu(),
+    });
+    shortcutsOverlayEl.focus({ preventScroll: true });
+  } else {
+    rebuildMenu(0);
+  }
 }
 
 /**
@@ -776,65 +627,18 @@ export function closeTvMenu() {
 }
 
 /**
- * Real 2D grid navigation — arrow keys move focus by row/column. A plain
- * browser focus order has no concept of "up"/"down" for a grid of buttons
- * (only linear Tab order), so this has to be computed explicitly. Moving
- * right/left past a row's edge rolls into the next/previous row rather
- * than stopping dead — a common, easy-to-predict grid-navigation behavior.
+ * Keys while the menu is up: the Quick Menu and Main Menu take their own (main-menu.js cgMenuKey);
+ * Escape goes up a level, and ? or Escape at the top closes it.
  * @param {KeyboardEvent} e The keydown event.
  */
 export function handleTvMenuKey(e) {
   // preventDefault: an Enter that opens a page (Search) would otherwise go
   // on to press whatever that page focuses first (its "A" key).
-  if (cableGuide() && cgMenuMode() && cgMenuKey(e)) { e.preventDefault(); return; }
+  if (cgMenuMode() && cgMenuKey(e)) { e.preventDefault(); return; }
   if (e.key === 'Escape' && menuStack.length) {
     menuStack.pop();
     rebuildMenu(0);
     return;
   }
-  if (e.key === '?' || e.key === 'Escape') {
-    closeTvMenu();
-    return;
-  }
-  const current = buttons.indexOf(document.activeElement);
-  if (e.key === 'Tab') {
-    e.preventDefault();
-    const index = current === -1 ? 0 : (current + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
-    if (buttons[index]) buttons[index].focus();
-    return;
-  }
-  if (current === -1) {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (buttons[0]) buttons[0].click(); }
-    else if (buttons[0]) buttons[0].focus();
-    return;
-  }
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    buttons[current].click();
-    return;
-  }
-  if (viewColumns === 1) {
-    // A value item (TV setup): ◀▶ step it in place.
-    const item = viewItems[current];
-    if (item && typeof item.adjust === 'function' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-      item.adjust(e.key === 'ArrowRight' ? 1 : -1);
-      rebuildMenu(current);
-      return;
-    }
-    if (e.key === 'ArrowLeft') {
-      if (menuStack.length) { menuStack.pop(); rebuildMenu(0); }
-      return;
-    }
-    if (e.key === 'ArrowRight') {
-      buttons[current].click();
-      return;
-    }
-  }
-  let next;
-  if (e.key === 'ArrowRight') next = Math.min(current + 1, buttons.length - 1);
-  else if (e.key === 'ArrowLeft') next = Math.max(current - 1, 0);
-  else if (e.key === 'ArrowDown') next = Math.min(current + viewColumns, buttons.length - 1);
-  else if (e.key === 'ArrowUp') next = Math.max(current - viewColumns, 0);
-  else return;
-  buttons[next].focus();
+  if (e.key === '?' || e.key === 'Escape') closeTvMenu();
 }

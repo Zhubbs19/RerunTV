@@ -33,8 +33,7 @@ import { daypartJump, daypartsFor } from '../core/dayparts.js';
 import { BREAK_LABELS, breakMarkEl, spanPercent } from '../timeline/render.js';
 import { effectiveThemeId } from '../display/identity.js';
 import { getThemePack, runCoreHooks } from '../plugin/host.js';
-import { currentUiMode } from '../cable-guide/mode.js';
-import { CABLE_GUIDE_UI, guideClock, guideDayLabel, guideRange, menuLabel, programDescription, programHeading } from '../cable-guide/model.js';
+import { guideClock, guideDayLabel, guideRange, menuLabel, programDescription, programHeading } from '../cable-guide/model.js';
 import { programDetails } from '../library/program-details.js';
 import { syncListingsPicture } from '../cable-guide/listings.js';
 import { openProgramInfo } from '../cable-guide/program-info.js';
@@ -145,7 +144,7 @@ export function showGuideOverlay(number, ch) {
     updateGuideNowPlaying(ch);
     updateGuideLogo(ch);
   }
-  if (cableGuide()) fillFlipBar(number, ch);
+  fillFlipBar(number, ch);
   guideMuteEl.classList.toggle('hidden', !player.muted);
   guideOverlay.classList.remove('hidden');
   startGuideNowTick();
@@ -190,7 +189,7 @@ function startGuideNowTick() {
     // The Flip Bar follows whatever it is showing (the banner hub browses
     // channels without tuning them).
     const flip = flipBarProgram();
-    if (cableGuide() && flip) fillFlipBar(flip.number, flip.ch);
+    if (flip) fillFlipBar(flip.number, flip.ch);
   }, 1000);
 }
 
@@ -421,14 +420,6 @@ reminderTuneBtn?.addEventListener('click', () => {
 reminderDismissBtn?.addEventListener('click', dismissActiveReminder);
 setInterval(checkProgramReminders, 15000);
 
-/**
- * The cable-guide layout never animates its pages (cable-guide.css).
- * @returns {boolean} True when the cable-guide layout is active.
- */
-function cableGuide() {
-  return currentUiMode() === CABLE_GUIDE_UI;
-}
-
 // The Flip Bar's Info and Guide buttons.
 installFlipBar({
   onInfo: ({ ch, entry }) => showDetailsOverlay(entry.file, {
@@ -443,13 +434,12 @@ installFlipBar({
 });
 
 /**
- * Tells whether the guide's open/close animation should run.
- * @returns {boolean} True when the setting is on, motion isn't reduced and the layout is legacy.
+ * Tells whether the guide's open/close animation should run: never, since the legacy layout that
+ * slid its guide in was retired (docs/design/22 §5.5); the cable-guide pages cut in, as the boxes did.
+ * @returns {boolean} False.
  */
 function guideAnimEnabled() {
-  return !!(S.config.display && S.config.display.guideOpenCloseAnim)
-    && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    && !cableGuide();
+  return false;
 }
 
 /**
@@ -476,7 +466,7 @@ function guideLivePreviewEnabled() {
 export function syncGuideViewButton() {
   if (guideViewBtnEl) {
     const viewLabel = GUIDE_VIEW_LABELS[S.guideView] || GUIDE_VIEW_LABELS.all;
-    guideViewBtnEl.textContent = cableGuide() ? menuLabel(viewLabel) : viewLabel;
+    guideViewBtnEl.textContent = menuLabel(viewLabel);
     guideViewBtnEl.classList.toggle('active', S.guideView !== 'all');
   }
 }
@@ -670,28 +660,9 @@ export function toggleGuideDockMode() {
  */
 export async function focusGuideSearch() {
   closeGuidePopover();
-  // The cable-guide layout searches on its own page (keyboard + results).
-  if (cableGuide()) {
-    closeGuideGrid();
-    openSearchPage();
-    return;
-  }
-  // A remote has no keyboard: TV mode types with the on-screen keyboard
-  // (docs/design/01 §6.2) and fills the same filter box.
-  if (isTvMode()) {
-    const { openOnScreenKeyboard } = await import('../ui/on-screen-keyboard.js');
-    const text = await openOnScreenKeyboard({ title: 'SEARCH THE GUIDE', value: guideSearchEl.value, maxLength: 40 });
-    if (text == null) return;
-    guideSearchEl.value = text;
-    guideSearchEl.dispatchEvent(new Event('input', { bubbles: true }));
-    // The remote can't Tab to the results: once the debounced search has drawn
-    // them, put focus on the first (the results are a TV modal, see below).
-    setTimeout(() => {
-      if (programResultsEl && !programResultsEl.classList.contains('hidden')) focusDefault(programResultsEl);
-    }, 260);
-    return;
-  }
-  guideSearchEl.focus();
+  // Search has its own page (keyboard + results).
+  closeGuideGrid();
+  openSearchPage();
 }
 
 /**
@@ -752,12 +723,9 @@ function abbreviatedNames() {
  */
 function railName(ch) {
   // The cable-guide rail is number + call letters, like the boxes it copies.
-  if (cableGuide()) return channelCallLetters(ch) || ch.name || 'UNTITLED';
-  if (!abbreviatedNames()) return ch.name || 'UNTITLED';
   return channelCallLetters(ch) || ch.name || 'UNTITLED';
 }
 
-const LEGACY_SEARCH_HINT = guideSearchEl.placeholder;
 const CABLE_GUIDE_SEARCH_HINT = '/ Search channels and programs';
 
 /**
@@ -780,7 +748,6 @@ const CABLE_GUIDE_LABEL_MIN_EM = 7.5;
  * @returns {number} Pixels.
  */
 function labelMinPx() {
-  if (!cableGuide()) return LABEL_MIN_PX;
   const unit = parseFloat(getComputedStyle(guideRowsEl).fontSize) || 0;
   return Math.max(LABEL_MIN_PX, unit * CABLE_GUIDE_LABEL_MIN_EM);
 }
@@ -822,8 +789,7 @@ function guideCells(ch, from, to, minMs = microProgramMs()) {
 function runLabel(cell) {
   const n = cell.items.length;
   const series = runSeriesName(cell.items, guessSeriesName);
-  if (cableGuide()) return series ? `${series} (${n})` : `Shorts & Bumpers (${n})`;
-  return series ? `${series.toUpperCase()} (${n})` : `SHORTS & BUMPERS (${n})`;
+  return series ? `${series} (${n})` : `Shorts & Bumpers (${n})`;
 }
 
 // ---------- Popovers: shorts & bumpers list, program actions ----------
@@ -1028,23 +994,19 @@ export function openGuideProgramActions() {
   const items = [];
   const tvMenu = { label: 'TV MENU', run: () => openTvMenu() };
   const timeMachineOn = !!(S.config.timeMachine && S.config.timeMachine.enabled);
-  let heading;
   let programFile = null;
   if (row.kind === 'special') {
-    heading = `CH ${formatChannelNumber(row.number)} · ${row.info.name}`;
     items.push({ label: 'TUNE', run: () => { tuneToChannel(row.number); closeGuideGrid(); } });
   } else {
     const { ch } = row;
     const cells = guideCells(ch, S.guideWindowStart, S.guideWindowStart + guideSlotMs() * (guideSlots() + 6));
     const cell = cells[cellIndexAt(cells, S.guideSelTime)];
     if (cell && cell.kind === 'run') {
-      heading = `${runLabel(cell)} · CH ${formatChannelNumber(ch.number)}`;
       items.push({ label: 'OPEN LIST', run: () => openRunList(ch, cell, selectedCellEl()) });
     } else if (cell) {
       const { entry } = cell;
       programFile = entry.file;
       const title = getDisplayTitle(entry.file);
-      heading = `${title} · ${formatSlotLabel(entry.start)}`;
       // First, so "start of this show" from live TV is ◀, hold OK, OK.
       if (timeMachineOn) {
         items.push({
@@ -1057,7 +1019,6 @@ export function openGuideProgramActions() {
         });
       }
       // Cable-guide program info already is the info page.
-      if ((!S.config.details || S.config.details.enabled !== false) && !cableGuide()) items.push({ label: 'INFO', run: () => showDetailsForGuideSelection() });
       if (currentProfile()) {
         items.push({
           label: 'RECORD ONCE',
@@ -1082,8 +1043,6 @@ export function openGuideProgramActions() {
           run: () => { if (!exists) addProgramReminder({ channel: ch, entry, title }); },
         });
       }
-    } else {
-      heading = `CH ${formatChannelNumber(ch.number)} · ${ch.name || 'UNTITLED'}`;
     }
   }
   items.push({ label: 'GUIDE −24 HOURS', run: () => shiftGuideDay(-1) });
@@ -1098,19 +1057,15 @@ export function openGuideProgramActions() {
     items.push({ label: `BACK: ${String(back.row.label).toUpperCase()}`, run: () => jumpGuideDaypart(-1) });
   }
   items.push(tvMenu);
-  if (cableGuide()) {
-    // The cable-guide layout shows these as program info's action tiles.
-    closeGuidePopover();
-    const info = openProgramInfo({
-      grid: guideGrid,
-      items,
-      description: programDescription(programFile && programFile.description, programFile, { credits: !(S.config.display && S.config.display.programInfoCredits === false) }),
-      onClose: () => { if (popover === info) popover = null; },
-    });
-    popover = info;
-    return;
-  }
-  openGuidePopover({ heading, items, anchorEl: selectedCellEl() || guideRowsEl.querySelector('.guide-row.active-row'), className: 'guide-actions' });
+  // Program info's action tiles.
+  closeGuidePopover();
+  const info = openProgramInfo({
+    grid: guideGrid,
+    items,
+    description: programDescription(programFile && programFile.description, programFile, { credits: !(S.config.display && S.config.display.programInfoCredits === false) }),
+    onClose: () => { if (popover === info) popover = null; },
+  });
+  popover = info;
 }
 
 /**
@@ -1191,7 +1146,7 @@ function buildChannelRow(ch, windowEnd, selRef, minMs = microProgramMs()) {
     }
 
     const { entry } = cell;
-    const genreStyle = guideGenreStyleForFile(entry.file, S.config, document.documentElement.dataset.theme, { defaultEnabled: cableGuide(), guess: cableGuide(), channel: ch });
+    const genreStyle = guideGenreStyleForFile(entry.file, S.config, document.documentElement.dataset.theme, { defaultEnabled: true, guess: true, channel: ch });
     if (genreStyle) {
       block.classList.add('guide-entry-genre');
       block.dataset.genre = genreStyle.key;
@@ -1462,7 +1417,7 @@ function fitDockedGuideHeight() {
  */
 function publishPictureArea() {
   // The cable-guide Mini Guide sits over the full picture instead.
-  const docked = isTvMode() && S.guideDocked && !guideGrid.classList.contains('hidden') && !cableGuide();
+  const docked = false;
   if (!docked) {
     if (crtContainer.style.getPropertyValue('--guide-picture-h')) {
       crtContainer.style.removeProperty('--guide-picture-h');
@@ -1525,7 +1480,7 @@ function scrollSelectedRowIntoView(selIdx) {
     scrollTop: guideRowsEl.scrollTop,
     contentH: guideRowsEl.scrollHeight,
     // The cable-guide Mini Guide keeps the selection in its middle row.
-    mode: S.guideDocked && !cableGuide() ? 'docked' : 'full',
+    mode: 'full',
   });
   if (top !== guideRowsEl.scrollTop) guideRowsEl.scrollTop = top;
 }
@@ -1550,7 +1505,7 @@ function refreshPastClasses() {
 export function renderGuideGrid() {
   if (sortedChannels().length === 0) { closeGuideGrid(); return; }
   guideBrandClockEl.textContent = guideClock(new Date(viewNow()), !!(S.config.display && S.config.display.clock24));
-  if (cableGuide()) document.getElementById('guide-brand-messages')?.classList.toggle('hidden', !(currentMessageCount() > 0));
+  document.getElementById('guide-brand-messages')?.classList.toggle('hidden', !(currentMessageCount() > 0));
   // Rail logos are opt-in on the cable-guide layout (cable-guide.css).
   guideGrid.classList.toggle('cg-rail-logos', !!(S.config.display && S.config.display.guideRailLogos));
   const rows = currentGuideRows();
@@ -1621,9 +1576,9 @@ export function renderGuideGrid() {
   // short enough for Classic's wider face.
   const day = `${WEEKDAYS[winDate.getDay()].slice(0, 3)} ${MONTHS[winDate.getMonth()]}`;
   guideDateRangeEl.textContent =
-    `${cableGuide() ? menuLabel(day) : day} ${winDate.getDate()}  ` +
+    `${menuLabel(day)} ${winDate.getDate()}  ` +
     `${formatSlotLabel(S.guideWindowStart)} – ${formatSlotLabel(windowEnd)}`;
-  guideSearchEl.placeholder = cableGuide() ? CABLE_GUIDE_SEARCH_HINT : LEGACY_SEARCH_HINT;
+  guideSearchEl.placeholder = CABLE_GUIDE_SEARCH_HINT;
 
   const previousScrollTop = guideRowsEl.scrollTop;
   guideRowsEl.innerHTML = '';
@@ -1738,7 +1693,7 @@ export function updateGuideInfoPanel(row, selectedInfo) {
   const ch = row.kind === 'special' ? { number: row.number, name: row.info.name } : row.ch;
   giNumberEl.textContent = formatChannelNumber(ch.number);
   // The cable-guide header names a channel by its call letters, like the rail.
-  giChannelEl.textContent = (cableGuide() && channelCallLetters(ch)) || ch.name || 'UNTITLED CHANNEL';
+  giChannelEl.textContent = channelCallLetters(ch) || ch.name || 'UNTITLED CHANNEL';
   if (row.kind === 'special') {
     giTitleEl.textContent = row.info.nowText || row.info.name;
     giTimeEl.textContent = '';
@@ -1750,13 +1705,9 @@ export function updateGuideInfoPanel(row, selectedInfo) {
     // the description below it, as the real boxes did.
     const listing = listingOf(selectedInfo.entry, getDisplayTitle);
     giTitleEl.textContent = listing.kind
-      ? `${listing.title}${listing.episode && !cableGuide() ? `: ${listing.episode}` : ''}${listing.isNew && listing.kind === 'slot' && !cableGuide() ? ' · NEW' : ''}`
-      : cableGuide()
-        ? programHeading(selectedInfo.entry.file, getDisplayTitle(selectedInfo.entry.file))
-        : getDisplayTitle(selectedInfo.entry.file);
-    giTimeEl.textContent = cableGuide()
-      ? guideRange(new Date(selectedInfo.entry.start), new Date(selectedInfo.entry.end), !!(S.config.display && S.config.display.clock24))
-      : `${formatSlotLabel(selectedInfo.entry.start)} – ${formatSlotLabel(selectedInfo.entry.end)}`;
+      ? listing.title
+      : programHeading(selectedInfo.entry.file, getDisplayTitle(selectedInfo.entry.file));
+    giTimeEl.textContent = guideRange(new Date(selectedInfo.entry.start), new Date(selectedInfo.entry.end), !!(S.config.display && S.config.display.clock24));
   } else {
     giTitleEl.textContent = '—';
     giTimeEl.textContent = '';
@@ -1849,29 +1800,6 @@ export function moveGuideSelectionTime(direction) {
 }
 
 /**
- * The I key while the guide is open — details for whichever program is
- * currently highlighted (same schedule lookup the Enter case below already
- * does to tune into it), rather than whatever's live-playing on the
- * underlying channel. A silent no-op if nothing's selected (e.g. an empty
- * channel), matching showDetailsForCurrentChannel's own no-op behavior.
- */
-function showDetailsForGuideSelection() {
-  if (!S.config.details || S.config.details.enabled === false) return;
-  const row = selectedRow();
-  if (!row || row.kind !== 'channel') return;
-  const { ch } = row;
-  const cells = guideCells(ch, S.guideWindowStart, S.guideWindowStart + guideSlotMs() * (guideSlots() + 6));
-  const cell = cells[cellIndexAt(cells, S.guideSelTime)];
-  const entry = cell && cell.kind === 'program' ? cell.entry : null;
-  if (!entry) return;
-  showDetailsOverlay(entry.file, {
-    channelNumber: ch.number,
-    channelName: ch.name,
-    airTime: `${formatSlotLabel(entry.start)} – ${formatSlotLabel(entry.end)}`,
-  });
-}
-
-/**
  * Handles a key while the guide grid is open.
  * Covers the program-search results, the filter box, popovers and grid navigation.
  * @param {KeyboardEvent} e The key event.
@@ -1951,8 +1879,7 @@ export function handleGuideGridKey(e) {
   }
 
   if (e.key === '/') {
-    if (cableGuide()) focusGuideSearch();
-    else guideSearchEl.focus();
+    focusGuideSearch();
     e.preventDefault();
     return;
   }
@@ -1995,8 +1922,7 @@ export function handleGuideGridKey(e) {
     case 'i':
     case 'I':
       // Cable-guide program info already carries the details.
-      if (cableGuide()) openGuideProgramActions();
-      else showDetailsForGuideSelection();
+      openGuideProgramActions();
       break;
     case 'a':
     case 'A':

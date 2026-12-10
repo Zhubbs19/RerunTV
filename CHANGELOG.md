@@ -21,6 +21,7 @@ Each GitHub release lists the entries that are new since the release before it.
 - Every switch in setup now looks the same within a theme: an Off / On switch on Classic and HD, a toggle on Cloud Guide ’16, where choices are rounded bars. An ad’s dayparts and ratings are chips you tap, and dates and times open the guide’s own date picker instead of the computer’s calendar. A channel’s own setting has a RESET button beside it.
 - The Main Menu is one page of seven: Guide, On Demand, Recordings, Time Machine, Watch, Messages and Settings. Settings shows what each is set to, picture, aspect, CRT effect, volume, sleep timer and hints, and ◀ ▶ change them. Changing channels stays on the remote and the Quick Menu. On Cloud Guide ’16 the tabs along the top are Guide, Recordings, On Demand, Search and Settings.
 - Pages use more of the screen: Listings by Channel shows the program you’re on beside the list, with its poster, episode, description and a Watch or Remind button. Search lists your recent searches and most-watched shows before you type. A program’s info page lists the cast and the show’s next airings under its description.
+- Everything now draws in the three cable-guide skins. A theme plug-in made before them still works: it shows in the HD layout in its own colours.
 
 ## 2026-12-08
 

@@ -12,8 +12,6 @@ import { explainLayers } from '../core/schedule-query.js';
 import { getDisplayTitle } from '../core/util.js';
 import { describeWhyAiring } from '../core/why-airing.js';
 import { episodeLabel, formatAirDate, programDetails } from '../library/program-details.js';
-import { currentUiMode } from '../cable-guide/mode.js';
-import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
 import { hideDetailsPage, showDetailsPage } from '../cable-guide/details-page.js';
 import { AD_ACTIONS, adLevelOn, adName, adOnScreen, stepAdLevel } from './ad-airs-actions.js';
 import { formatById } from '../core/formats.js';
@@ -163,7 +161,7 @@ function populateDetails(file, ctx) {
   if (ctx.why) metaParts.push(ctx.why);
   detailsMetaEl.textContent = metaParts.join('   ·   ');
   // The cable-guide page draws its own (as tiles beside Back), so the card's strip is legacy only.
-  renderAdStrip(currentUiMode() === CABLE_GUIDE_UI ? null : (ctx.ad || null));
+  renderAdStrip(null);
 
   detailsDescriptionEl.textContent = (file && file.description && file.description.trim())
     ? file.description.trim()
@@ -256,10 +254,8 @@ function renderAdStrip(ad) {
 export function showDetailsOverlay(file, ctx) {
   if (detailsOverlayEl.classList.contains('hidden')) detailsPreviouslyFocused = document.activeElement;
   populateDetails(file, ctx || {});
-  // The cable-guide layout shows this as a program info page.
-  if (currentUiMode() === CABLE_GUIDE_UI) {
-    showDetailsPage(detailsOverlayEl, { title: detailsTitleEl.textContent, file, ctx: ctx || {}, onBack: hideDetailsOverlay });
-  }
+  // Shown as a program info page (cable-guide/details-page.js).
+  showDetailsPage(detailsOverlayEl, { title: detailsTitleEl.textContent, file, ctx: ctx || {}, onBack: hideDetailsOverlay });
   detailsOverlayEl.classList.remove('hidden');
   requestAnimationFrame(() => detailsOverlayEl.focus({ preventScroll: true }));
 }

@@ -36,8 +36,7 @@ import { openCgPage, wholeRows } from '../cable-guide/page.js';
 import { guideRange } from '../cable-guide/model.js';
 import { tvScreen } from '../core/dom.js';
 import { timeMachineOptions } from '../timeline/scrubber.js';
-import { currentUiMode } from '../cable-guide/mode.js';
-import { CABLE_GUIDE_UI } from '../cable-guide/model.js';
+
 
 const MONTH_NAMES = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
 
@@ -261,7 +260,7 @@ export function openTimeCalendar(options = {}) {
     });
     view.appendChild(list);
     stopDayRows();
-    stopDayRows = wholeRows(list, () => currentUiMode() === CABLE_GUIDE_UI);
+    stopDayRows = wholeRows(list);
     return view;
   }
 
@@ -452,8 +451,7 @@ function couchWanted(options) {
 /**
  * Opens the time machine's Go To as a box page for a remote: DAY, TIME, PROGRAM
  * and CHANNEL rows that ◀▶ change, CH ▲▼ for a month, OK on any of them goes,
- * Back closes. On the cable-guide layout it is a guide page (header, live
- * picture box); on the legacy layout a panel in the theme's colours.
+ * Back closes. It is a guide page (header, live picture box).
  * @param {object} options The openTimeCalendar options.
  */
 function openCouchGoTo(options) {
@@ -462,7 +460,6 @@ function openCouchGoTo(options) {
   let viewCh = ch;
   const startMs = Number.isFinite(options.startMs) ? options.startMs : viewNow();
   const onGo = options.onGo || ((ms, label) => timeMachineGoTo(ms, label, { play: true }));
-  const cableGuide = currentUiMode() === CABLE_GUIDE_UI;
   const realToday = dateFromMs(Date.now()); // the wall-clock "today" marker, not the viewed time
 
   let cursor = dateFromMs(startMs);
@@ -479,14 +476,11 @@ function openCouchGoTo(options) {
 
   let open = true;
   let page = null; // the cable-guide page
-  let panel = null; // the legacy layout's ModalSurface
   let list = null;
-  let head = null;
   const close = () => {
     if (!open) return;
     open = false;
     if (page) page.close();
-    if (panel) panel.close();
     surface = null;
     document.documentElement.classList.remove('time-calendar-open');
   };
@@ -567,11 +561,7 @@ function openCouchGoTo(options) {
     const time = program ? guideRange(new Date(program.start), new Date(program.end), !!(S.config.display && S.config.display.clock24)) : clockLabel(hour, minute);
     const where = `CH ${formatChannelNumber(viewCh.number)}${special.length ? ` · SPECIAL: ${special.map(blockName).join(' · ')}` : ''}`;
     if (page) page.header.setProgram({ title, time, channel: `${where} · Press OK to go.` });
-    else if (head) {
-      head.querySelector('.tg-head-title').textContent = title;
-      head.querySelector('.tg-head-time').textContent = `${dayLabel(cursor)} · ${time}`;
-      head.querySelector('.tg-head-where').textContent = where;
-    }
+
     const target = list.querySelector(`[data-row="${focusKey || 'day'}"]`) || list.firstElementChild;
     if (target) target.focus({ preventScroll: true });
   }
@@ -609,34 +599,17 @@ function openCouchGoTo(options) {
   }
 
   const hintText = '▲ ▼ CHOOSE  ·  ◀ ▶ CHANGE  ·  CH ▲▼ MONTH  ·  OK GO  ·  BACK CLOSE';
-  if (cableGuide) {
-    page = openCgPage({
-      name: 'goto',
-      build(body) {
-        body.appendChild(h('div', { className: 'cg-bychan-bar tg-bar' },
-          h('span', { className: 'cg-bychan-heading', text: options.title || 'Time Machine · Go To' })));
-        list = h('div', { className: 'tg-list', attrs: { role: 'listbox', 'aria-label': 'Go to' }, dataset: { uiArrows: 'horizontal' } });
-        body.appendChild(list);
-        body.appendChild(h('div', { className: 'tg-hint', text: hintText }));
-      },
-      onKey: (e) => onKey(e),
-      onClose: () => { page = null; close(); },
-    });
-    paint('day');
-    return;
-  }
-  panel = ModalSurface({ className: 'time-goto', label: 'Time machine go to', onCancel: close });
-  head = h('div', { className: 'tg-head' },
-    h('div', { className: 'tg-head-kicker', text: options.title || 'TIME MACHINE · GO TO' }),
-    h('div', { className: 'tg-head-title' }),
-    h('div', { className: 'tg-head-time' }),
-    h('div', { className: 'tg-head-where' }));
-  list = h('div', { className: 'tg-list', attrs: { role: 'listbox', 'aria-label': 'Go to' }, dataset: { uiArrows: 'horizontal' } });
-  panel.el.appendChild(h('div', { className: 'tg-frame' }, head, list, h('div', { className: 'tg-hint', text: hintText })));
-  panel.el.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
-    if (onKey(e)) { e.preventDefault(); e.stopPropagation(); }
+  page = openCgPage({
+    name: 'goto',
+    build(body) {
+      body.appendChild(h('div', { className: 'cg-bychan-bar tg-bar' },
+        h('span', { className: 'cg-bychan-heading', text: options.title || 'Time Machine · Go To' })));
+      list = h('div', { className: 'tg-list', attrs: { role: 'listbox', 'aria-label': 'Go to' }, dataset: { uiArrows: 'horizontal' } });
+      body.appendChild(list);
+      body.appendChild(h('div', { className: 'tg-hint', text: hintText }));
+    },
+    onKey: (e) => onKey(e),
+    onClose: () => { page = null; close(); },
   });
-  panel.open({ initialFocus: false });
   paint('day');
 }

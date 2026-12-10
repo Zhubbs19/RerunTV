@@ -12,8 +12,7 @@
 //   put back when a legacy theme is chosen.
 import { S, viewNow } from '../core/state.js';
 import { registerCoreHook } from '../plugin/host.js';
-import { CABLE_GUIDE_UI, guideClock, menuLabel, sentenceLabel } from './model.js';
-import { currentUiMode } from './mode.js';
+import { guideClock, menuLabel, sentenceLabel } from './model.js';
 import { currentMessageCount } from './page.js';
 import { DATE_INPUT_FIELDS } from '../tv/setup-nav-model.js';
 import { pickDateForInput } from '../ui/tv-pickers.js';
@@ -35,7 +34,6 @@ const ALWAYS = '.setup-tab-btn, .setup-subtab-btn, .edit-tab-btn, .setup-title';
  * Tells whether the cable-guide layout is on.
  * @returns {boolean} True on the cable-guide layout.
  */
-const on = () => currentUiMode() === CABLE_GUIDE_UI;
 
 /**
  * Only the element's own text nodes change, so badges and counts appended as
@@ -47,21 +45,15 @@ const on = () => currentUiMode() === CABLE_GUIDE_UI;
 function relabel(el) {
   const node = Array.from(el.childNodes).find((n) => n.nodeType === 3 && /[A-Za-z]/.test(n.data));
   if (!node) return;
-  if (on()) {
-    const fresh = el.dataset.legacyLabel === undefined || node.data !== el.dataset.cgLabel;
-    if (fresh && /[a-z]/.test(node.data) && !el.matches(ALWAYS)) return;
-    if (fresh) el.dataset.legacyLabel = node.data;
-    // Keep the spaces around the words (" WATCH TV" follows its ▶ icon).
-    const legacy = el.dataset.legacyLabel;
-    const recase = el.matches(SENTENCES) ? sentenceLabel : menuLabel;
-    const next = legacy.match(/^\s*/)[0] + recase(legacy.trim()) + legacy.match(/\s*$/)[0];
-    el.dataset.cgLabel = next;
-    if (node.data !== next) node.data = next;
-  } else if (el.dataset.legacyLabel !== undefined) {
-    if (node.data === el.dataset.cgLabel) node.data = el.dataset.legacyLabel;
-    delete el.dataset.legacyLabel;
-    delete el.dataset.cgLabel;
-  }
+  const fresh = el.dataset.legacyLabel === undefined || node.data !== el.dataset.cgLabel;
+  if (fresh && /[a-z]/.test(node.data) && !el.matches(ALWAYS)) return;
+  if (fresh) el.dataset.legacyLabel = node.data;
+  // Keep the spaces around the words (" WATCH TV" follows its ▶ icon).
+  const legacy = el.dataset.legacyLabel;
+  const recase = el.matches(SENTENCES) ? sentenceLabel : menuLabel;
+  const next = legacy.match(/^\s*/)[0] + recase(legacy.trim()) + legacy.match(/\s*$/)[0];
+  el.dataset.cgLabel = next;
+  if (node.data !== next) node.data = next;
 }
 
 /**
@@ -70,17 +62,11 @@ function relabel(el) {
  * @param {HTMLInputElement|HTMLTextAreaElement} el A field with a placeholder.
  */
 function relabelPlaceholder(el) {
-  if (on()) {
-    const text = el.placeholder;
-    if (text === el.dataset.cgPlaceholder || /[a-z]/.test(text) || !/[A-Z]/.test(text)) return;
-    el.dataset.legacyPlaceholder = text;
-    el.dataset.cgPlaceholder = sentenceLabel(text);
-    el.placeholder = el.dataset.cgPlaceholder;
-  } else if (el.dataset.legacyPlaceholder !== undefined) {
-    if (el.placeholder === el.dataset.cgPlaceholder) el.placeholder = el.dataset.legacyPlaceholder;
-    delete el.dataset.legacyPlaceholder;
-    delete el.dataset.cgPlaceholder;
-  }
+  const text = el.placeholder;
+  if (text === el.dataset.cgPlaceholder || /[a-z]/.test(text) || !/[A-Z]/.test(text)) return;
+  el.dataset.legacyPlaceholder = text;
+  el.dataset.cgPlaceholder = sentenceLabel(text);
+  el.placeholder = el.dataset.cgPlaceholder;
 }
 
 /**
@@ -149,7 +135,7 @@ export function installSetupShell() {
     if (row) row.classList.add('cg-help-open');
   };
   const follow = (target, how) => {
-    if (!on() || !target || !target.closest) return;
+    if (!target || !target.closest) return;
     const row = target.closest('.setting-row');
     if (desk()) {
       // Only focus opens a row's help; rows growing under a moving mouse would make the page jump.
@@ -166,7 +152,7 @@ export function installSetupShell() {
   // browser's calendar; a remote already opens it with OK (tv/setup-nav.js). Typing into a focused
   // box still works.
   screen.addEventListener('click', (e) => {
-    const box = on() && e.target.closest && e.target.closest('input');
+    const box = e.target.closest && e.target.closest('input');
     if (!box || box.disabled || box.readOnly || !DATE_INPUT_FIELDS[box.type]) return;
     if (document.documentElement.dataset.mode === 'tv') return;
     e.preventDefault();
@@ -196,7 +182,7 @@ export function installSetupShell() {
   if (pageHelp) new MutationObserver(showPage).observe(pageHelp, { childList: true, characterData: true, subtree: true });
 
   const tick = () => {
-    if (!on() || screen.classList.contains('hidden')) return;
+    if (screen.classList.contains('hidden')) return;
     clockEl.textContent = guideClock(new Date(viewNow()), !!S.config?.display?.clock24);
     const count = currentMessageCount();
     mailEl.classList.toggle('hidden', !(count > 0));
@@ -211,7 +197,6 @@ export function installSetupShell() {
   // Channel tabs and badges are rebuilt as pages change, and the page title
   // is rewritten on every section switch.
   new MutationObserver((records) => {
-    if (!on()) return;
     for (const r of records) {
       if (r.target.nodeType === 1 && r.target.matches(LABELLED)) relabel(r.target);
       for (const n of r.addedNodes) {
@@ -225,7 +210,7 @@ export function installSetupShell() {
   // A dialog opened from setup mounts on body, outside the screen; its
   // buttons and choices read in the same case as the ones behind it.
   new MutationObserver((records) => {
-    if (!on() || screen.classList.contains('hidden')) return;
+    if (screen.classList.contains('hidden')) return;
     for (const r of records) {
       for (const n of r.addedNodes) {
         if (n.nodeType === 1 && n.matches('.confirm-dialog')) relabelAll(n);

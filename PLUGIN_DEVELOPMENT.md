@@ -1410,8 +1410,7 @@ label picks one, or the tile shows the label's first letters. The menu opens
 from a held OK on a remote, `A` or a right-click on desktop).
 
 Three more describe what is on screen, so an overlay plugin can stay out of
-the way in either on-screen layout (the legacy one, or the cable-guide layout
-the two `cable-guide-*` theme packs turn on):
+the way of the cable-guide layout's pages and menus:
 
 - `'ui-overlay-change'`, with the sorted list of open surfaces (`'guide'`,
   `'menu'`, `'details'`, `'pin'`, `'exit'`, and the cable-guide pages `'search'`,
@@ -1419,9 +1418,12 @@ the two `cable-guide-*` theme packs turn on):
   same list is on `html[data-ui-overlay]` (absent when nothing is open). Use
   this instead of checking `#guide-grid`'s `.hidden` class, which only knows
   about the legacy guide.
-- `'ui-mode-change'`, with `'cable-guide'` or `'legacy'`, also on
-  `html[data-ui]`. The box theme decides it (a pack registered with
-  `ui: 'cable-guide'`); a channel's identity theme never changes it.
+- `'ui-mode-change'`, with `'cable-guide'`, also on `html[data-ui]`. The legacy
+  layout was retired (docs/design/22 §5.5), so the attribute always reads
+  `cable-guide`: a check for it still works, and the hook runs at most once.
+  A theme pack registered without `ui: 'cable-guide'` still draws as a
+  cable-guide skin, with its `--surface-*`, `--text` and `--accent` colours
+  mapped onto an HD-shaped layout (`html[data-cg-mapped]`).
 - `'picture-box-change'`, with `{ left, top, width, height }` (px, relative to
   the `.crt` screen) while a cable-guide page shows the live picture in its
   top-right box, and `null` when the picture is full screen again. The same
