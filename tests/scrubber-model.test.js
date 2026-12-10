@@ -79,3 +79,30 @@ test('the day/hour picker clamps to ±7 days and wraps hours', async () => {
   const at = new Date(pickerTime(MONDAY_EVENING, { dayOffset: -2, hour: 20 }));
   assert.deepEqual([at.getDate(), at.getHours(), at.getMinutes()], [12, 20, 0]);
 });
+
+test('the DVR status bar fills the buffered part of the show and ticks at the viewed moment', async () => {
+  const { dvrBarLayout } = await load();
+  const start = MONDAY_EVENING - 42 * MIN; // 7:00
+  const end = start + HOUR;
+  const live = dvrBarLayout({ start, end, viewedMs: MONDAY_EVENING, liveMs: MONDAY_EVENING });
+  assert.equal(live.tone, 'buffer');
+  assert.equal(live.fillPct, 70);
+  assert.equal(live.tickPct, 70);
+  const behind = dvrBarLayout({ start, end, viewedMs: start + 15 * MIN, liveMs: MONDAY_EVENING });
+  assert.equal(behind.tickPct, 25);
+  assert.equal(behind.fillPct, 70);
+  assert.equal(dvrBarLayout({ start, end, viewedMs: start, liveMs: end + HOUR }).tone, 'several', 'an earlier show: the buffer holds several');
+  assert.equal(dvrBarLayout({ start, end, viewedMs: start, liveMs: MONDAY_EVENING, recording: true }).tone, 'recording');
+  const future = dvrBarLayout({ start: end, end: end + HOUR, viewedMs: end + 5 * MIN, liveMs: MONDAY_EVENING });
+  assert.equal(future.fillPct, 0, 'nothing buffered yet');
+  assert.equal(dvrBarLayout({ start, end: start, viewedMs: start, liveMs: start }), null);
+});
+
+test('the DVR tab reads LIVE at live, pause when parked, the shuttle otherwise', async () => {
+  const { dvrTabState } = await load();
+  assert.deepEqual(dvrTabState({ offsetMs: 0, paused: false, shuttleDir: 0 }), { kind: 'live', text: '▶ LIVE' });
+  assert.equal(dvrTabState({ offsetMs: -10 * MIN, paused: true, shuttleDir: 0 }).kind, 'paused');
+  assert.equal(dvrTabState({ offsetMs: -10 * MIN, paused: false, shuttleDir: 0 }).text, '▶');
+  assert.equal(dvrTabState({ offsetMs: 0, paused: false, shuttleDir: -1, speed: 4 }).text, '◀◀ ×4');
+  assert.equal(dvrTabState({ offsetMs: 0, paused: false, shuttleDir: 1, speed: 30 }).kind, 'ff');
+});

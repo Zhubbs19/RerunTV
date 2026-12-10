@@ -1,6 +1,8 @@
 import { seekOffsetOf } from '../core/fit.js';
 import { sfxGuideToggle, sfxVolumeTick } from '../core/audio.js';
-import { getChannel } from '../core/channels.js';
+import { formatChannelNumber, getChannel } from '../core/channels.js';
+import { channelCallLetters, listingOf } from '../guide/model.js';
+import { guideClock } from '../cable-guide/model.js';
 import {
   crtToggleFlash, dynamicBumperTextEl, player, tapeFxEl, timeShiftBadgeEl,
   fitSlotCardEl, fitSlotHeaderEl, fitSlotTextEl, triviaCardEl, triviaTextEl, vcrModeEl, vcrOsdEl, vcrProgEl, vcrSpeedEl, vcrTimeEl,
@@ -14,11 +16,13 @@ import { computeLivePosition } from '../core/schedule.js';
 import { MONTHS, S, SHUTTLE_SPEEDS, WEEKDAYS, viewNow, breakHasPlayer } from '../core/state.js';
 import { querySchedule } from '../core/schedule-query.js';
 import {
-  boundaryAfter, boundaryBefore, isFarJump, programAt, scrubStepMs, scrubWindow, timeMachineOptions,
+  boundaryAfter, boundaryBefore, dvrBarLayout, dvrTabState, isFarJump, programAt, scrubStepMs, scrubWindow, timeMachineOptions,
 } from '../timeline/scrubber.js';
 import { breakMarkEl, spanPercent, timeAtFraction } from '../timeline/render.js';
 import { formatClock, formatOffset, getDisplayTitle } from '../core/util.js';
-import { isVirtualChannel, virtualChannelSupportsTimeMachine, virtualChannelTimeMachineText } from './virtual.js';
+import {
+  isVirtualChannel, virtualChannelInfo, virtualChannelSupportsTimeMachine, virtualChannelTimeMachineText,
+} from './virtual.js';
 import { Toast } from '../ui/toast.js';
 import { isSlideshowFile, slideshowFrameAt } from '../core/slideshow.js';
 import { clearSlideshow, showSlideshowPhoto } from './slideshow.js';
@@ -104,6 +108,7 @@ export function updateVcrOsd() {
   }
   updateTimeShiftBadge();
   renderScrubber();
+  renderDvrBar();
 }
 
 // ---------- Scrubber strip (docs/design/11 §3.1) ----------
@@ -252,6 +257,157 @@ function showScrubBanner(text) {
  */
 function hideScrubBanner() {
   if (scrubEl) scrubEl.querySelector('.tm-scrub-banner').classList.add('hidden');
+}
+
+// ---------- DVR status bar (Classic '05 / HD '15) ----------
+// The reference guide's trick-play bar in place of the VCR readout and strip
+// (the reference DVR status bar screens): a navy title bar,
+// the program's start and end either side of a bar whose fill is the buffered
+// part, a tick at the viewed moment and a tab under it with the viewed clock and
+// ▶ LIVE or pause. cable-guide.css draws it only on the Classic and HD skins;
+// Cloud keeps the VCR readout, which stays in the DOM under it.
+let dvrEl = null;
+let dvrSpan = null;
+let dvrTimer = null;
+
+/**
+ * Whether the DVR status bar setting is on (the skin decides the rest, in CSS).
+ * @returns {boolean} True unless GUIDE & TIME MACHINE › DVR status bar is off.
+ */
+function dvrStatusBarOn() {
+  return !(S.config.timeMachine && S.config.timeMachine.dvrStatusBar === false);
+}
+
+/**
+ * Builds the DVR status bar inside the VCR OSD the first time it is needed.
+ * @returns {HTMLElement} The bar element.
+ */
+function ensureDvrBar() {
+  if (dvrEl) return dvrEl;
+  dvrEl = el('div', 'tm-dvr');
+  const head = el('div', 'tm-dvr-head');
+  head.append(el('span', 'tm-dvr-title'), el('span', 'tm-dvr-chan'));
+  const track = el('div', 'tm-dvr-track');
+  track.setAttribute('role', 'slider');
+  track.setAttribute('aria-label', 'Time machine position in this show');
+  track.append(el('div', 'tm-dvr-fill'), el('div', 'tm-dvr-tick'));
+  const band = el('div', 'tm-dvr-band');
+  band.append(el('span', 'tm-dvr-start'), track, el('span', 'tm-dvr-end'));
+  const tab = el('div', 'tm-dvr-tab');
+  tab.append(el('span', 'tm-dvr-clock'), el('span', 'tm-dvr-state'));
+  const lane = el('div', 'tm-dvr-lane');
+  lane.appendChild(tab);
+  dvrEl.append(head, band, lane);
+  installDvrPointer(track);
+  vcrOsdEl.insertBefore(dvrEl, vcrOsdEl.firstChild);
+  return dvrEl;
+}
+
+/**
+ * The program the bar shows: the one airing at the viewed moment, or inside a
+ * break between two, the one the break follows.
+ * @param {number} viewed The viewed moment, epoch ms.
+ * @returns {?object} A schedule entry from the strip's window, or null.
+ */
+function dvrProgram(viewed) {
+  const at = programAt(scrubPrograms, viewed);
+  if (at) return at;
+  let prev = null;
+  scrubPrograms.forEach((p) => { if (p.start <= viewed && (!prev || p.start > prev.start)) prev = p; });
+  return prev;
+}
+
+/**
+ * Whether the DVR is recording this airing right now (the 2015 HD guide colours the bar red then).
+ * @param {object} program The schedule entry on the bar.
+ * @returns {boolean} True when a queued recording of this channel covers it and is under way.
+ */
+function recordingInProgress(program) {
+  const recordings = S.personalProfile && S.personalProfile.state && S.personalProfile.state.recordings;
+  if (!recordings || !program) return false;
+  // A recording runs on the real clock, not the viewed one.
+  const now = Date.now();
+  return Object.values(recordings).some((r) => r && r.status === 'queued' && r.channel === S.currentNumber
+    && r.start <= now && now < r.end && r.start < program.end && r.end > program.start);
+}
+
+/**
+ * Redraws the DVR status bar, or takes the look off the OSD when the setting is off.
+ */
+function renderDvrBar() {
+  const on = S.timeMachineOn && dvrStatusBarOn();
+  vcrOsdEl.classList.toggle('dvr-look', on);
+  if (!on) return;
+  const bar = ensureDvrBar();
+  const part = (selector) => bar.querySelector(selector);
+  const viewed = viewNow();
+  // The buffer ends at real now, the same instant the strip's LIVE marker shows.
+  const liveMs = Date.now();
+  const clock24 = !!(S.config.display && S.config.display.clock24);
+  const clock = (ms) => guideClock(new Date(ms), clock24, true);
+  const number = S.currentNumber;
+  const ch = getChannel(number);
+  const program = ch ? dvrProgram(viewed) : null;
+  const title = program ? listingOf(program, getDisplayTitle).title : vcrProgEl.textContent;
+  const station = ch ? (channelCallLetters(ch) || ch.name || '') : ((virtualChannelInfo(number) || {}).name || '');
+  const layout = program
+    ? dvrBarLayout({ start: program.start, end: program.end, viewedMs: viewed, liveMs, recording: recordingInProgress(program) })
+    : null;
+  dvrSpan = layout ? { start: program.start, end: program.end } : null;
+  part('.tm-dvr-title').textContent = title || '';
+  part('.tm-dvr-chan').textContent = `${formatChannelNumber(number)} ${station}`.trim();
+  part('.tm-dvr-start').textContent = layout ? clock(program.start) : '';
+  part('.tm-dvr-end').textContent = layout ? clock(program.end) : '';
+  const fill = part('.tm-dvr-fill');
+  fill.style.width = `${layout ? layout.fillPct : 0}%`;
+  fill.dataset.tone = layout ? layout.tone : 'buffer';
+  const tickPct = layout ? layout.tickPct : 100;
+  part('.tm-dvr-tick').style.left = `${tickPct}%`;
+  // Centred under the tick, kept inside the band at either end.
+  part('.tm-dvr-tab').style.left = `${Math.max(10, Math.min(90, tickPct))}%`;
+  const state = dvrTabState({
+    offsetMs: S.timeOffsetMs, paused: !!S.scrubPending, shuttleDir: S.shuttleDir, speed: shuttleSpeeds()[S.shuttleSpeedIdx],
+  });
+  part('.tm-dvr-clock').textContent = clock(viewed);
+  const stateEl = part('.tm-dvr-state');
+  stateEl.textContent = state.text;
+  stateEl.dataset.kind = state.kind;
+  part('.tm-dvr-track').setAttribute('aria-valuetext', `${dayClock(viewed)} ${title || ''}`.trim());
+}
+
+/**
+ * Keeps the bar's fill growing with the live edge while the time machine is open.
+ * @param {boolean} on Start (true) or stop (false) the once-a-second refresh.
+ */
+function setDvrTicking(on) {
+  if (dvrTimer) clearInterval(dvrTimer);
+  dvrTimer = null;
+  // Real seconds: the buffer grows with the wall clock whatever the viewed time is.
+  if (on) dvrTimer = setInterval(() => { if (S.timeMachineOn && dvrStatusBarOn()) updateVcrOsd(); }, 1000);
+}
+
+/**
+ * Desktop pointer on the DVR bar: click or drag inside the show to move there (paused).
+ * @param {HTMLElement} track The bar's track element.
+ */
+function installDvrPointer(track) {
+  let dragging = false;
+  const moveTo = (event) => {
+    if (!dvrSpan) return;
+    const rect = track.getBoundingClientRect();
+    scrubToTime(timeAtFraction((event.clientX - rect.left) / rect.width, dvrSpan.start, dvrSpan.end));
+  };
+  track.addEventListener('pointerdown', (event) => {
+    if (!S.timeMachineOn) return;
+    dragging = true;
+    try { track.setPointerCapture(event.pointerId); } catch (e) { /* not capturable */ }
+    moveTo(event);
+    event.preventDefault();
+  });
+  track.addEventListener('pointermove', (event) => { if (dragging) moveTo(event); });
+  const end = () => { dragging = false; };
+  track.addEventListener('pointerup', end);
+  track.addEventListener('pointercancel', end);
 }
 
 /**
@@ -929,6 +1085,7 @@ export function enterTimeMachine() {
   vcrOsdEl.classList.remove('hidden');
   document.documentElement.classList.add('time-machine-on');
   updateVcrOsd();
+  setDvrTicking(true);
   pushRemoteState();
 }
 
@@ -969,6 +1126,7 @@ export async function exitTimeMachine(opts) {
   stopShuttle();
   S.shuttlePreviewPath = null;
   vcrOsdEl.classList.add('hidden');
+  setDvrTicking(false);
   document.documentElement.classList.remove('time-machine-on');
   if (opts.toLive) {
     returnToLive();

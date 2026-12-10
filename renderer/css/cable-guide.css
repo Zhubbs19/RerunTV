@@ -1108,6 +1108,136 @@ html[data-ui="cable-guide"] .vcr-time { color: var(--cg-text); font-size: 1.2em;
 html[data-ui="cable-guide"] .vcr-prog { max-width: none; color: var(--cg-hilite); font-size: 1em; font-weight: var(--cg-weight); }
 html[data-ui="cable-guide"] .vcr-hint { margin-top: .4em; color: var(--cg-text-dim); font-size: .75em; font-weight: var(--cg-weight); }
 html[data-ui="cable-guide"] .tm-scrubber { margin-top: .4em; }
+
+/* The DVR status bar (GUIDE & TIME MACHINE › DVR status bar, playback/timemachine.js
+   renderDvrBar): the reference guide's trick-play bar on Classic and HD, measured and sampled
+   from the reference DVR status bar screens (PIL region
+   averages; both screens agree). 1em is one grid unit, 1/60 of the screen width:
+   the bar spans x 33-633 of 667, the title bar and band are 30 px each, the bar
+   22 px. Both bands are vertical gradients in the screens themselves, sampled top
+   and bottom. Cloud keeps the VCR readout. */
+html[data-ui="cable-guide"] .tm-dvr { display: none; }
+html[data-ui="cable-guide"]:not([data-guide-layout="cloud"]) .vcr-osd.dvr-look {
+  --dvr-navy: #00264b;
+  --dvr-band-top: #5e98bb;
+  --dvr-band-bottom: #11345c;
+  --dvr-buffer: #007000;
+  --dvr-empty: #000000;
+  --dvr-tick: #fdfdff;
+  --dvr-title: #f2fac0;
+  --dvr-text: #f6fdfe;
+  left: 3em;
+  right: 3em;
+  bottom: 3.9em;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+html[data-ui="cable-guide"]:not([data-guide-layout="cloud"]) .vcr-osd.dvr-look :is(.vcr-osd-row, .vcr-time, .vcr-prog, .vcr-hint, .tm-scrub-labels, .tm-scrub-lane, .tm-scrub-track) { display: none; }
+html[data-ui="cable-guide"]:not([data-guide-layout="cloud"]) .vcr-osd.dvr-look .tm-scrubber { margin-top: .4em; }
+html[data-ui="cable-guide"]:not([data-guide-layout="cloud"]) .vcr-osd.dvr-look .tm-dvr {
+  display: block;
+  font-weight: var(--cg-weight-strong);
+  line-height: 1;
+  pointer-events: auto;
+}
+html[data-ui="cable-guide"]:not([data-guide-layout="cloud"]) .vcr-osd.dvr-look .tm-dvr :is(*, *::before, *::after) { text-shadow: none; }
+html[data-ui="cable-guide"] .tm-dvr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  height: 2.7em;
+  padding: 0 .5em;
+  border-radius: .7em .7em 0 0;
+  background: var(--dvr-navy);
+  font-size: 1em;
+}
+html[data-ui="cable-guide"] .tm-dvr-title {
+  overflow: hidden;
+  color: var(--dvr-title);
+  font-size: 1.5em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html[data-ui="cable-guide"] .tm-dvr-chan {
+  flex: none;
+  color: var(--dvr-text);
+  font-size: 1.5em;
+  white-space: nowrap;
+}
+html[data-ui="cable-guide"] .tm-dvr-band {
+  display: grid;
+  grid-template-columns: 8.3em 1fr 9em;
+  align-items: center;
+  height: 2.7em;
+  border-radius: 0 0 .7em .7em;
+  background: linear-gradient(var(--dvr-band-top), #5791b7 18%, var(--dvr-band-bottom));
+}
+html[data-ui="cable-guide"] :is(.tm-dvr-start, .tm-dvr-end) {
+  color: var(--dvr-text);
+  font-size: 1.5em;
+  text-align: center;
+  white-space: nowrap;
+}
+html[data-ui="cable-guide"] .tm-dvr-track {
+  position: relative;
+  height: 2em;
+  background: var(--dvr-empty);
+  cursor: pointer;
+}
+html[data-ui="cable-guide"] .tm-dvr-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--dvr-buffer);
+}
+/* The 2015 HD guide's user guide: red while a recording of the show is in progress, white
+   when the buffer holds several programs. */
+html[data-ui="cable-guide"] .tm-dvr-fill[data-tone="recording"] { background: var(--cg-rec); }
+html[data-ui="cable-guide"] .tm-dvr-fill[data-tone="several"] { background: var(--dvr-text); }
+html[data-ui="cable-guide"] .tm-dvr-tick {
+  position: absolute;
+  top: -.35em;
+  bottom: -.35em;
+  width: .27em;
+  transform: translateX(-50%);
+  background: var(--dvr-tick);
+}
+/* The white tick would vanish on a white buffer. */
+html[data-ui="cable-guide"] .tm-dvr-fill[data-tone="several"] + .tm-dvr-tick { background: var(--dvr-empty); }
+html[data-ui="cable-guide"] .tm-dvr-lane {
+  position: relative;
+  height: 2.7em;
+  margin: 0 9em 0 8.3em;
+}
+html[data-ui="cable-guide"] .tm-dvr-tab {
+  position: absolute;
+  top: .15em;
+  display: flex;
+  align-items: center;
+  gap: .6em;
+  height: 2.7em;
+  padding: 0 1em;
+  border-radius: 0 0 .7em .7em;
+  transform: translateX(-50%);
+  background: linear-gradient(var(--dvr-band-bottom), var(--dvr-band-top));
+  color: var(--dvr-text);
+  font-size: 1em;
+  white-space: nowrap;
+}
+html[data-ui="cable-guide"] :is(.tm-dvr-clock, .tm-dvr-state) { font-size: 1.5em; }
+/* Pause is two bars, as on the 2008 DVR screen. */
+html[data-ui="cable-guide"] .tm-dvr-state[data-kind="paused"]::before {
+  content: '';
+  display: inline-block;
+  width: .55em;
+  height: .8em;
+  border-left: .2em solid currentColor;
+  border-right: .2em solid currentColor;
+  box-sizing: border-box;
+}
 html[data-ui="cable-guide"] .tm-scrub-labels { gap: .6em; color: var(--cg-text-dim); font-size: .8em; font-weight: var(--cg-weight); }
 html[data-ui="cable-guide"] .tm-scrub-at { color: var(--cg-hilite); }
 html[data-ui="cable-guide"] .tm-scrub-lane { height: 1.1em; margin-top: .2em; }

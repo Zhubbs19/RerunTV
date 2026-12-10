@@ -1689,6 +1689,22 @@ export const SETTINGS = [
     tv: { section: 'guide', label: 'TIME SHIFT BADGE' },
   },
   {
+    // The DVR status bar from the reference screens and the 2015 HD guide's user guide.
+    id: 'tm-dvr-status-bar',
+    path: ['timeMachine', 'dvrStatusBar'],
+    label: 'DVR status bar',
+    help: 'On the Classic and HD looks the time machine shows the guide’s DVR status bar: the show’s title, a green bar for what’s been buffered and ▶ LIVE. Off, or on Cloud, it shows the VCR display.',
+    type: 'switch',
+    default: true,
+    fill: true,
+    home: 'guidetm/timemachine',
+    bound: true,
+    level: 'advanced',
+    dependsOn: 'timemachine-enabled',
+    synonyms: 'dvr status bar buffer green live pause trick play vcr display look',
+    tv: { section: 'guide', label: 'DVR STATUS BAR' },
+  },
+  {
     id: 'timemachine-break-end-lead',
     path: ['timeMachine', 'breakEndLeadSeconds'],
     label: 'End-of-break jump lands',

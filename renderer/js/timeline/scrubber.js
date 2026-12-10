@@ -108,6 +108,50 @@ export function programAt(programs, atMs) {
   return (programs || []).find((p) => atMs >= p.start && atMs < p.end) || null;
 }
 
+// ---------- DVR status bar ----------
+// The reference guide's trick-play bar (the reference DVR status bar screens):
+// one program from start to end, its buffered part filled, a tick at the viewed
+// moment. The 2015 HD guide's user guide colours the fill: green for the program in the
+// buffer, red while a recording of it is in progress, white when the buffer holds
+// several programs (the viewer is back in one that already ended).
+
+/**
+ * Lays out the DVR status bar for one program.
+ * @param {object} opts The program and the two clocks.
+ * @param {number} opts.start Program start, epoch ms.
+ * @param {number} opts.end Program end, epoch ms.
+ * @param {number} opts.viewedMs The viewed moment (the tick).
+ * @param {number} opts.liveMs Real now (the end of the buffer).
+ * @param {boolean} [opts.recording] A recording of this program is in progress.
+ * @returns {?{fillPct: number, tickPct: number, tone: string}} Percentages of the bar and the fill's tone
+ *   (`buffer`, `recording` or `several`), or null without a usable program span.
+ */
+export function dvrBarLayout({ start, end, viewedMs, liveMs, recording = false }) {
+  if (!Number.isFinite(start) || !Number.isFinite(end) || !(end > start)) return null;
+  const pct = (ms) => Math.max(0, Math.min(100, ((ms - start) / (end - start)) * 100));
+  let tone = 'buffer';
+  if (recording) tone = 'recording';
+  else if (end <= liveMs) tone = 'several';
+  return { fillPct: pct(liveMs), tickPct: pct(viewedMs), tone };
+}
+
+/**
+ * What the tab under the tick says beside the viewed clock.
+ * @param {object} state The transport state.
+ * @param {number} state.offsetMs The time machine's offset from real time.
+ * @param {boolean} state.paused Parked on a frame.
+ * @param {number} state.shuttleDir -1 rewinding, 1 fast-forwarding, 0 neither.
+ * @param {number} [state.speed] The shuttle speed.
+ * @returns {{kind: string, text: string}} `live`, `paused`, `rew`, `ff` or `play`, and its label.
+ */
+export function dvrTabState({ offsetMs, paused, shuttleDir, speed }) {
+  if (shuttleDir < 0) return { kind: 'rew', text: `◀◀ ×${speed}` };
+  if (shuttleDir > 0) return { kind: 'ff', text: `▶▶ ×${speed}` };
+  if (paused) return { kind: 'paused', text: '' };
+  if (Math.abs(offsetMs) < 2000) return { kind: 'live', text: '▶ LIVE' };
+  return { kind: 'play', text: '▶' };
+}
+
 // ---------- Go to… ----------
 // Local-time anchors: "this morning" is 6 AM today (yesterday's, before 6 AM);
 // "last Saturday 8 AM" is the most recent Saturday 8 AM that has already

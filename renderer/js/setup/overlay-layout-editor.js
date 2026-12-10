@@ -66,7 +66,7 @@ const SAMPLE_TEXT = {
   'timeshift-badge': '● TIME SHIFT −0:15',
   'volume-indicator': 'VOLUME ▮▮▮▮▮▯▯▯',
   'channel-entry': '24',
-  'vcr-osd': '▶ PLAY',
+  'vcr-osd': '7:50p ▶ LIVE',
   'station-ident-spot': '06  CLASSIC SITCOMS · GENERATED STATION ID',
 };
 
