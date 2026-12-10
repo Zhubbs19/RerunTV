@@ -651,6 +651,7 @@ const CHANGELOG = [
     'The Main Menu is one page of seven: Guide, On Demand, Recordings, Time Machine, Watch, Messages and Settings. Settings shows what each is set to, picture, aspect, CRT effect, volume, sleep timer and hints, and ◀ ▶ change them. Changing channels stays on the remote and the Quick Menu. On Cloud Guide ’16 the tabs along the top are Guide, Recordings, On Demand, Search and Settings.',
     'Pages use more of the screen: Listings by Channel shows the program you’re on beside the list, with its poster, episode, description and a Watch or Remind button. Search lists your recent searches and most-watched shows before you type. A program’s info page lists the cast and the show’s next airings under its description.',
     'Everything now draws in the three cable-guide skins. A theme plug-in made before them still works: it shows in the HD layout in its own colours.',
+    'Fixed: program info in the Mini Guide (OK held on a program) drew its action buttons over the description in the HD and Cloud skins. The band now grows to fit the description, the buttons and the button’s meaning.',
     'The hint bar now shows in full screen too: it follows Show the hint bar, and H hides it there as in a window. Hidden, its space goes to the picture, which now grows to fill it in a window as well.',
   ] },
   { date: '2026-12-08', items: [

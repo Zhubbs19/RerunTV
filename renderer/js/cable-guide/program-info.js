@@ -61,9 +61,25 @@ export function openProgramInfo({ grid, items, description = '', onClose }) {
     meaning.textContent = actionMeaning(all[index] && all[index].label === 'Back' ? 'Go back to the guide' : all[index].label);
   };
 
+  // The Mini Guide band is sized for three guide rows, too short in a 16:9 skin
+  // for the description, tiles and meaning (they flow there, cable-guide.css).
+  // The grid is a size container, so it can't grow by itself: grow it to fit
+  // while the info is open, upward over the picture.
+  let grewBand = false;
+  const fitBand = () => {
+    if (!grid.classList.contains('docked')) return;
+    const need = Math.ceil(el.getBoundingClientRect().bottom - grid.getBoundingClientRect().top
+      + (parseFloat(getComputedStyle(grid).paddingBottom) || 0));
+    if (need > grid.clientHeight) {
+      grid.style.height = `${need}px`;
+      grewBand = true;
+    }
+  };
+
   const close = () => {
     if (closed) return;
     closed = true;
+    if (grewBand) grid.style.height = '';
     grid.classList.remove('cg-info-open');
     el.remove();
     if (onClose) onClose();
@@ -88,6 +104,7 @@ export function openProgramInfo({ grid, items, description = '', onClose }) {
   grid.appendChild(el);
   grid.classList.add('cg-info-open');
   paint();
+  fitBand();
 
   const controller = {
     // guide.js's popover contract: 'up' | 'down' | 'ok' | 'close'.

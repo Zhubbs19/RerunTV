@@ -800,6 +800,18 @@ html[data-ui="cable-guide"] .cg-tile-meaning {
   bottom: 1.6em;
   font-size: 1.12em;
 }
+/* In the Mini Guide band the parts flow one under another (placed from its top
+   and bottom they overlapped in a 16:9 skin), and program-info.js grows the
+   band to fit them. */
+html[data-ui="cable-guide"] .guide-grid.docked .cg-program-info {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: .6em;
+  padding: 1.3em 2.6em 1.1em 2.9em;
+}
+html[data-ui="cable-guide"] .guide-grid.docked :is(.cg-info-desc, .cg-tiles, .cg-tile-meaning) { position: static; }
+html[data-ui="cable-guide"] .guide-grid.docked :is(.cg-tiles, .cg-tile-meaning) { align-self: flex-start; }
 
 /* ======================================================================
    Mini Guide: the docked guide as a band of three rows over the full
