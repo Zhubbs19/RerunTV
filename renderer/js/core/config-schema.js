@@ -20,7 +20,10 @@ import { migrateShuffleSwitch } from './play-order.js';
 import { identityThemeToAccent } from '../display/theme-ids.js';
 import { randomInterstitialId } from './util.js';
 
-export const CONFIG_SCHEMA_VERSION = 3;
+// The smallest guide and menu size either usage mode allows, in percent (settings registry).
+const MIN_GUIDE_SIZE = 75;
+
+export const CONFIG_SCHEMA_VERSION = 4;
 
 // Per-channel reshapes (docs/design/19 G10), append-only: each one is idempotent and runs, in
 // order, on every channel when config loads (MIGRATIONS[1] below) and on every channel that
@@ -68,6 +71,19 @@ const MIGRATIONS = {
   2: (config) => {
     const pool = config.interstitials && Array.isArray(config.interstitials.pool) ? config.interstitials.pool : [];
     pool.forEach((entry) => { if (entry && typeof entry === 'object' && (entry.id == null || entry.id === '')) entry.id = randomInterstitialId(); });
+    return config;
+  },
+  // 3 -> 4: the one guide and menu size became one for a desk and one for TV mode (docs/design/22
+  // R4). A size someone set is the desk one (no one tunes a TV-mode-only value at a desk); the TV
+  // size starts at its default. Both now start at 75 %.
+  3: (config) => {
+    const display = config.display && typeof config.display === 'object' ? config.display : null;
+    if (!display || !Object.prototype.hasOwnProperty.call(display, 'cableGuideScale')) return config;
+    const old = Number(display.cableGuideScale);
+    if (display.cableGuideScaleDesktop == null && Number.isFinite(old) && old > 0) {
+      display.cableGuideScaleDesktop = Math.min(200, Math.max(MIN_GUIDE_SIZE, Math.round(old / 5) * 5));
+    }
+    delete display.cableGuideScale;
     return config;
   },
 };

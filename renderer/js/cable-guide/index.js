@@ -10,6 +10,7 @@ import { syncListingsPicture } from './listings.js';
 import { hidePictureBox, pictureBox, showPictureBox } from './picture-box.js';
 import { installSetupShell } from './setup-shell.js';
 import { resolveEffectiveDisplayMode } from '../display/mode.js';
+import { registryDefaultForPath } from '../core/settings-registry.js';
 
 export { createGuideHeader } from './header.js';
 export { hidePictureBox, pictureBox, showPictureBox } from './picture-box.js';
@@ -29,13 +30,27 @@ function resyncPicture() {
   else showPictureBox(crt);
 }
 
+// Where each usage mode's guide and menu size lives (docs/design/22 R4).
+const GUIDE_SIZE_PATHS = { desktop: ['display', 'cableGuideScaleDesktop'], tv: ['display', 'cableGuideScaleTv'] };
+
 /**
- * Reads the cable-guide size setting into --grid-scale (capped by effectiveGridScale for this
- * usage mode's grid and the box's screen shape), re-fitting the picture when it changed.
+ * The guide and menu size setting for a usage mode, in percent: the box value, else the registry default.
+ * @param {string} mode `desktop` or `tv`.
+ * @returns {number} The percent.
+ */
+export function guideSizeFor(mode) {
+  const path = GUIDE_SIZE_PATHS[mode === 'tv' ? 'tv' : 'desktop'];
+  const value = Number(S.config && S.config.display && S.config.display[path[1]]);
+  return Number.isFinite(value) && value > 0 ? value : Number(registryDefaultForPath(path)) || 100;
+}
+
+/**
+ * Reads this usage mode's guide and menu size into --grid-scale (capped by effectiveGridScale for
+ * this mode's grid and the box's screen shape), re-fitting the picture when it changed.
  */
 export function applyGridScale() {
-  const pct = Number(S.config && S.config.display && S.config.display.cableGuideScale);
   const root = document.documentElement;
+  const pct = guideSizeFor(root.dataset.mode);
   const base = parseFloat(getComputedStyle(root).getPropertyValue('--grid-base'));
   const aspect = resolveEffectiveDisplayMode().aspect === '4:3' ? 4 / 3 : 16 / 9;
   const scale = effectiveGridScale(pct, base, aspect);

@@ -343,7 +343,7 @@ test('config schema 3: every pool entry gets an id', async () => {
   const schema = await fx.load('core/config-schema.js');
   const cfg = { schemaVersion: 2, interstitials: { pool: [{ type: 'commercial' }, { id: 'keep', type: 'commercial' }, { id: '', type: 'commercial' }] } };
   schema.runConfigMigrations(cfg);
-  assert.equal(cfg.schemaVersion, 3);
+  assert.equal(cfg.schemaVersion, schema.CONFIG_SCHEMA_VERSION);
   const ids = cfg.interstitials.pool.map((e) => e.id);
   assert.equal(ids[1], 'keep');
   assert.ok(ids.every((id) => typeof id === 'string' && id.length > 0));

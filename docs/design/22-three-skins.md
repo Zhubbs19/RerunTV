@@ -13,6 +13,13 @@ Status: proposed 2026-12-09. The bug fixes from the same audit are built (privat
   is gone. A household profile other than Everyone picks Box theme or a skin from a menu.
 - Retired packs still ship and still register until step 4, so nothing stored can fail to paint.
 
+**Step 2 built (2026-12-09):** R4's two guide sizes.
+- `display.cableGuideScaleDesktop` (default 140 %) and `display.cableGuideScaleTv` (default 100 %), both
+  75–200 %, as sliders with a sample cell at the text size the value gives on this screen
+  (`setup/controls.js` `paintGuideSizeRow`), and TV menu items.
+- Config migration 3 → 4 moves the old `cableGuideScale` to the desk size, raised to 75 %.
+- `applyGridScale` (`cable-guide/index.js`) uses the size for the usage mode and re-runs on a mode change.
+
 Builds on doc 13 (the cable-guide layout), doc 03 (setup shell), doc 04 (theme contract), doc 10 (eras),
 doc 14 and 18 (settings registry and pages) and doc 15 (setup with a remote). Where this doc and those
 disagree, this one wins; §12 lists the changes to them.

@@ -53,7 +53,7 @@ test('the guide and menu size is capped where the header and description still f
   const wide = 16 / 9;
   const tube = 4 / 3;
   assert.equal(effectiveGridScale(100, 84, wide), 1);
-  assert.equal(effectiveGridScale(50, 84, wide), 0.5);
+  assert.equal(effectiveGridScale(50, 84, wide), 0.75, 'held to the 75 % minimum');
   assert.equal(effectiveGridScale(150, 84, wide), 1.5);
   // 16:9: the height decides (about 158 % on a desktop, 113 % in TV mode).
   assert.equal(effectiveGridScale(200, 84, wide), 84 / (MIN_GRID_HEIGHT * wide));
@@ -70,4 +70,31 @@ test('readableInk picks the ink that reads on a colour', async () => {
   assert.equal(readableInk('#f9fe82'), '#111111');
   assert.equal(readableInk('#00264a'), '#ffffff');
   assert.equal(readableInk('not a colour'), '#111111');
+});
+
+test('config 3 -> 4: the one guide size becomes the desk size, at least 75 %', async () => {
+  // config-schema.js needs the renderer stubs the schedule fixtures install.
+  const schema = await require('./helpers/schedule-fixtures.js').load('core/config-schema.js');
+  const a = { schemaVersion: 3, display: { cableGuideScale: 50 } };
+  schema.runConfigMigrations(a);
+  assert.equal(a.display.cableGuideScaleDesktop, 75);
+  assert.ok(!('cableGuideScale' in a.display));
+  assert.ok(!('cableGuideScaleTv' in a.display), 'the TV size starts at its default');
+  const b = { schemaVersion: 3, display: { cableGuideScale: 152 } };
+  schema.runConfigMigrations(b);
+  assert.equal(b.display.cableGuideScaleDesktop, 150, 'rounded to the 5 % step');
+  const c = { schemaVersion: 3, display: { cableGuideScale: 120, cableGuideScaleDesktop: 160 } };
+  schema.runConfigMigrations(c);
+  assert.equal(c.display.cableGuideScaleDesktop, 160, 'a desk size already set wins');
+  const d = { schemaVersion: 3, display: {} };
+  schema.runConfigMigrations(d);
+  assert.deepEqual(d.display, {});
+  assert.equal(d.schemaVersion, schema.CONFIG_SCHEMA_VERSION);
+});
+
+test('the two guide sizes default to 140 % at a desk and 100 % in TV mode', async () => {
+  const { registryDefaultForPath } = await load('core/settings-registry.js');
+  assert.equal(registryDefaultForPath(['display', 'cableGuideScaleDesktop']), 140);
+  assert.equal(registryDefaultForPath(['display', 'cableGuideScaleTv']), 100);
+  assert.equal(registryDefaultForPath(['display', 'cableGuideScale']), undefined);
 });

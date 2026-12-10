@@ -17,6 +17,8 @@ import { parsePositiveInt } from './util.js';
 import { hidePinLockScreen } from './pin-lock.js';
 import { detailsEnabledEl, upNextDurationSlider, staticDurationSlider, staticDurationVal, staticEnabledEl, staticIntensitySlider, player, stationIdEnabledEl, stationIdIntervalEl, timeMachineBadgeEl, aspectBarsEl, aspectAutofillEl, aspectAutofillMaxEl, logoBugFollowPictureEl, logoBugRefHeightEl, logoBugDefaultSizeEl, logoBugVaryEl, logoBugHideBreaksEl, logoBugHideNumberEl, startupChannelEl, entryDelayEl, scanDwellEl, sleepStepsEl, volumeStepEl, volumeMaxEl, rememberChannelVolumeEl, tuneFadeInEl, sleepFadeOutEl, triviaEnabledEl, triviaIntervalEl, upNextEnabledEl, pinCancelBtn, pinCodeInputEl, pinCodeRevealBtn, pinLockEnabledEl } from '../core/dom.js';
 import { renderSettingsPanels } from './settings.js';
+import { GRID_BASE, effectiveGridScale } from '../cable-guide/model.js';
+import { resolveEffectiveDisplayMode } from '../display/mode.js';
 import { refreshDependentControls } from './dependent-controls.js';
 
 // ---------- Widescreen fill and logo bug options (Display) ----------
@@ -250,7 +252,38 @@ export function renderPathRows() {
     if (entry.type === 'switch') el.checked = !!value;
     else el.value = value == null ? '' : String(value);
   }
+  GUIDE_SIZE_ROWS.forEach(paintGuideSizeRow);
 }
+
+// ---------- Guide and menu size (docs/design/22 R4) ----------
+// The two size sliders show their percent and a sample guide cell drawn at the text size that
+// value gives on this screen in that mode, capped the way the guide is (cable-guide/model.js).
+const GUIDE_SIZE_ROWS = [['cable-guide-scale-desktop', 'desktop'], ['cable-guide-scale-tv', 'tv']];
+
+/**
+ * Updates one size slider's percent and its sample cell from the slider's current position.
+ * @param {Array<string>} row `[slider id, usage mode]`.
+ */
+function paintGuideSizeRow([id, mode]) {
+  const slider = document.getElementById(id);
+  if (!slider) return;
+  const pct = Number(slider.value);
+  const value = document.querySelector(`[data-guide-size-value="${id}"]`);
+  if (value) value.textContent = `${pct}%`;
+  const sample = document.querySelector(`[data-guide-size-sample="${mode}"]`);
+  if (!sample) return;
+  const aspect = resolveEffectiveDisplayMode().aspect === '4:3' ? 4 / 3 : 16 / 9;
+  const base = GRID_BASE[mode];
+  const units = base / effectiveGridScale(pct, base, aspect);
+  // The guide sizes text to its screen's width over the grid; setup fills that same window.
+  sample.style.fontSize = `${Math.round((window.innerWidth / units) * 10) / 10}px`;
+}
+
+GUIDE_SIZE_ROWS.forEach((row) => {
+  const slider = document.getElementById(row[0]);
+  if (slider) slider.addEventListener('input', () => paintGuideSizeRow(row));
+});
+window.addEventListener('resize', () => GUIDE_SIZE_ROWS.forEach(paintGuideSizeRow));
 
 PATH_ROWS.forEach((entry) => {
   const el = document.getElementById(entry.id);

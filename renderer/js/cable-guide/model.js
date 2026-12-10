@@ -484,17 +484,26 @@ export const MIN_GRID_UNITS = 48;
 // three lines of description under its header (and its Back tile below).
 export const MIN_GRID_HEIGHT = 29.6;
 
+// Each usage mode's base grid, the same as cable-guide.css's --grid-base (60 in TV mode, 84 on a
+// desktop window), for setup's size preview, which runs while that CSS is for the other mode.
+export const GRID_BASE = Object.freeze({ tv: 60, desktop: 84 });
+
+// The smallest and largest guide and menu size, in percent (settings registry).
+export const MIN_GUIDE_SIZE = 75;
+export const MAX_GUIDE_SIZE = 200;
+
 /**
- * The size factor actually drawn: the cable-guide size setting (display.cableGuideScale, percent),
- * capped so the grid never gets narrower than MIN_GRID_UNITS, nor (on a wide screen) shorter than
- * MIN_GRID_HEIGHT, for this usage mode's base grid.
+ * The size factor actually drawn: a guide and menu size setting (percent; one for a desk, one for
+ * TV mode, docs/design/22 R4), held to MIN_GUIDE_SIZE-MAX_GUIDE_SIZE and capped so the grid never
+ * gets narrower than MIN_GRID_UNITS, nor (on a wide screen) shorter than MIN_GRID_HEIGHT, for this
+ * usage mode's base grid.
  * @param {number} pct The setting, in percent.
  * @param {number} base The usage mode's base grid (`--grid-base`: 60 in TV mode, 84 on a desktop).
  * @param {number} [aspect=16 / 9] The screen's width over its height.
  * @returns {number} The factor, 1 for 100 %.
  */
 export function effectiveGridScale(pct, base, aspect = 16 / 9) {
-  const wanted = Number.isFinite(pct) && pct > 0 ? Math.min(200, Math.max(50, pct)) / 100 : 1;
+  const wanted = Number.isFinite(pct) && pct > 0 ? Math.min(MAX_GUIDE_SIZE, Math.max(MIN_GUIDE_SIZE, pct)) / 100 : 1;
   if (!(base > 0)) return wanted;
   const ratio = aspect > 0 ? aspect : 16 / 9;
   const minUnits = Math.max(MIN_GRID_UNITS, MIN_GRID_HEIGHT * ratio);
