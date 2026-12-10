@@ -6,12 +6,15 @@
 // tv/details.js still fills the legacy card; this draws next to it inside
 // #details-overlay while the cable-guide layout is on.
 import { S, viewNow } from '../core/state.js';
-import { getChannel, formatChannelNumber } from '../core/channels.js';
+import { getChannel, formatChannelNumber, sortedChannels } from '../core/channels.js';
 import { getChannelSchedule } from '../core/schedule.js';
 import { channelCallLetters } from '../guide/model.js';
 import { createGuideHeader } from './header.js';
 import { iconSvg } from './icons.js';
-import { guideRange, menuLabel, programDescription, programHeading } from './model.js';
+import { guideRange, guideShortDay, menuLabel, programDescription, programHeading } from './model.js';
+import { creditSentences, episodeLabel, programDetails } from '../library/program-details.js';
+import { escapeHtml, getDisplayTitle } from '../core/util.js';
+import { isHiddenForProfile } from '../personal/state.js';
 import { hidePictureBox, showPictureBox } from './picture-box.js';
 import { AD_ACTIONS, adLevelOn, adName, stepAdLevel } from '../tv/ad-airs-actions.js';
 
@@ -35,6 +38,33 @@ function airingRange(ch, file) {
   return entry ? guideRange(new Date(entry.start), new Date(entry.end), !!(S.config.display && S.config.display.clock24)) : '';
 }
 
+const NEXT_AIRINGS = 4;
+const NEXT_HORIZON_MS = 3 * 86400000;
+
+/**
+ * The show's next airings on any channel that can air it, after the one on now (docs/design/22 §11):
+ * the same series, or the same file for a movie or special.
+ * @param {?object} file The file entry being described.
+ * @param {?object} here The channel it's on, searched first.
+ * @returns {Array<{ch: object, entry: object}>} Up to four airings, soonest first.
+ */
+function nextAirings(file, here) {
+  if (!file) return [];
+  const now = viewNow();
+  const series = programDetails(file).seriesName;
+  const sameShow = (f) => f && (f.path === file.path || (series && programDetails(f).seriesName === series));
+  // Only channels that hold the show: expanding every channel's three days would be slow.
+  const holds = (ch) => [...(ch.files || []), ...(ch.blocks || []).flatMap((b) => b.files || [])].some(sameShow);
+  const channels = sortedChannels().filter((ch) => !ch.hidden && !isHiddenForProfile(ch.number) && (ch === here || holds(ch)));
+  const found = [];
+  channels.forEach((ch) => {
+    getChannelSchedule(ch, now, now + NEXT_HORIZON_MS).forEach((entry) => {
+      if (entry.start > now && sameShow(entry.file)) found.push({ ch, entry });
+    });
+  });
+  return found.sort((a, b) => a.entry.start - b.entry.start).slice(0, NEXT_AIRINGS);
+}
+
 /**
  * Draws or refreshes the program info page inside the details overlay.
  * @param {HTMLElement} overlay The `#details-overlay` element.
@@ -48,8 +78,13 @@ export function showDetailsPage(overlay, { title, file, ctx, onBack }) {
   if (!page) {
     page = document.createElement('div');
     page.className = 'cg-surface cg-details';
+    // The description, then the cast, then the show's next airings, then the tiles (docs/design/22 §11).
     page.innerHTML = `<div class="cg-frame">
-      <div class="cg-details-desc"></div>
+      <div class="cg-details-body">
+        <div class="cg-details-desc"></div>
+        <div class="cg-details-cast"></div>
+        <div class="cg-details-next"></div>
+      </div>
       <div class="cg-details-extra"></div>
       <div class="cg-tiles"><button type="button" class="cg-tile focus" aria-label="Back">${iconSvg('back')}</button></div>
       <div class="cg-tile-meaning">Go back</div>
@@ -83,10 +118,23 @@ export function showDetailsPage(overlay, { title, file, ctx, onBack }) {
     : '';
   header.setProgram({ title: programHeading(file, title), time, channel, rating, ch });
   const credits = !(S.config.display && S.config.display.programInfoCredits === false);
-  const description = programDescription(file && typeof file.description === 'string' ? file.description : '', file, { credits });
+  const description = programDescription(file && typeof file.description === 'string' ? file.description : '', file, { credits: false });
   const desc = page.querySelector('.cg-details-desc');
   desc.textContent = description || 'No description available.';
   desc.classList.toggle('cg-info-desc-empty', !description);
+  // The cast and first airing on a line of their own, under the description.
+  page.querySelector('.cg-details-cast').textContent = credits && file ? creditSentences(programDetails(file)) : '';
+  const clock24 = !!(S.config.display && S.config.display.clock24);
+  const next = nextAirings(file, ch);
+  page.querySelector('.cg-details-next').innerHTML = next.length
+    ? `<div class="cg-details-next-head">Next Airings</div>${next.map(({ ch: c, entry }) => {
+      const details = programDetails(entry.file);
+      const episode = [episodeLabel(details), details.episodeTitle || (entry.file.path === (file && file.path) ? '' : getDisplayTitle(entry.file))].filter(Boolean).join(' ');
+      return `<div class="cg-details-next-row"><span class="cg-details-next-when">${escapeHtml(guideShortDay(entry.start, viewNow()))} ${escapeHtml(guideRange(new Date(entry.start), new Date(entry.end), clock24))}</span>`
+        + `<span class="cg-details-next-chan">${escapeHtml(`${formatChannelNumber(c.number)} ${channelCallLetters(c) || c.name || ''}`.trim())}</span>`
+        + `<span class="cg-details-next-ep">${escapeHtml(episode)}</span></div>`;
+    }).join('')}`
+    : '';
   // "Why it's on" is written in caps for the legacy card.
   // Tags are ids people type (movie_channel); show them as words.
   const tags = ((file && file.tags) || []).map((tag) => String(tag).replace(/_+/g, ' ').trim()).filter(Boolean).join(', ');

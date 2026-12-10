@@ -101,6 +101,18 @@ Status: proposed 2026-12-09. The bug fixes from the same audit are built (privat
   a Settings gear. Settings starts with Watch, Time Machine and Messages, the "Now" rows. The seven-item
   page is still there on a second Menu press.
 
+**Step 8 built (2026-12-09):** R8, pages that use the screen (§11).
+- Listings by Channel: the list takes the left half. The right is the focused program's panel: poster,
+  title, time and episode, description, and what OK does as a button (Watch Now, Watch From the Start,
+  Set or Cancel a Reminder).
+- Search with nothing typed lists Recent Searches (this device, saved when a result is opened) and Your
+  Most-Watched Shows. Those come from the viewing log, an episode counting for its series
+  (`mostWatchedShows`, cable-guide/model.js). Picking one searches for it; the tips show only when
+  there are neither.
+- Program info: the description first, then the cast and first airing on a line of their own, then the
+  show's next airings (up to four over three days, on any channel that holds it), then the tiles. Cloud
+  draws the tiles as a card.
+
 Builds on doc 13 (the cable-guide layout), doc 03 (setup shell), doc 04 (theme contract), doc 10 (eras),
 doc 14 and 18 (settings registry and pages) and doc 15 (setup with a remote). Where this doc and those
 disagree, this one wins; §12 lists the changes to them.

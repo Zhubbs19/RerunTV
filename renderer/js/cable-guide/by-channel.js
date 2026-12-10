@@ -3,7 +3,9 @@
 // (on a remote too: the rows take arrows, see data-ui-arrows in tv/input.js),
 // ▲▼ move through the day, OK acts on the program: tune to what's on, watch an
 // earlier one from its start with the time machine, or set / clear a reminder
-// for a later one. The header describes the focused program.
+// for a later one. The header describes the focused program, and a panel beside
+// the list shows its poster, episode, description and that action as a button
+// (docs/design/22 §11).
 import { S, viewNow } from '../core/state.js';
 import { escapeHtml, getDisplayTitle } from '../core/util.js';
 import { formatChannelNumber, sortedChannels } from '../core/channels.js';
@@ -13,7 +15,8 @@ import { guideGenreStyleForFile } from '../guide/genres.js';
 import { channelCallLetters, listingOf } from '../guide/model.js';
 import { addProgramReminder, jumpToGuideEntry, listReminders, removeReminder } from '../guide/guide.js';
 import { tuneToChannel } from '../playback/core.js';
-import { byChannelAction, guideClock, guideRange } from './model.js';
+import { byChannelAction, guideClock, guideRange, programDescription } from './model.js';
+import { episodeLabel, programDetails } from '../library/program-details.js';
 import { setChannelLogo } from './header.js';
 import { openCgPage } from './page.js';
 
@@ -27,6 +30,14 @@ const MAX_ROWS = 48;
 function browsable() {
   return sortedChannels().filter((c) => !c.hidden && !isHiddenForProfile(c.number));
 }
+
+// What the detail panel's button says for each action (docs/design/22 §11).
+const ACTION_LABEL = {
+  watch: 'Watch Now',
+  rewind: 'Watch From the Start',
+  remind: 'Set a Reminder',
+  unremind: 'Cancel the Reminder',
+};
 
 const ACTION_HELP = {
   watch: 'Press OK to watch.',
@@ -59,11 +70,45 @@ export function openByChannelPage(startNumber = S.currentNumber) {
           <span class="cg-bychan-name"></span>
           <button type="button" class="cg-bychan-arrow" data-step="1" aria-label="Next channel">›</button>
         </div>
-        <div class="cg-bychan-list" role="list" data-ui-arrows="horizontal"></div>`;
+        <div class="cg-bychan-list" role="list" data-ui-arrows="horizontal"></div>
+        <aside class="cg-bychan-detail" aria-live="polite">
+          <img class="cg-bychan-poster hidden" alt="">
+          <div class="cg-bychan-detail-title"></div>
+          <div class="cg-bychan-detail-meta"></div>
+          <div class="cg-bychan-detail-desc"></div>
+          <button type="button" class="cg-btn cg-bychan-act hidden"></button>
+        </aside>`;
       const nameEl = body.querySelector('.cg-bychan-name');
       const logoEl = body.querySelector('.cg-chan-logo');
       const listEl = body.querySelector('.cg-bychan-list');
+      const detailEl = body.querySelector('.cg-bychan-detail');
+      const posterEl = detailEl.querySelector('.cg-bychan-poster');
+      const actEl = detailEl.querySelector('.cg-bychan-act');
+      let focusedIndex = 0;
+      let posterToken = 0;
       page.wholeRows(listEl);
+
+      // The focused program beside the list, as the boxes drew it: its poster, title, time and
+      // episode, the description, and what OK does as a button.
+      const showDetail = (entry, ch, action) => {
+        const details = programDetails(entry.file);
+        const title = listingOf(entry, getDisplayTitle).title;
+        detailEl.querySelector('.cg-bychan-detail-title').textContent = title;
+        // The episode's own name, unless it is already the title above.
+        const episodeName = details.episodeTitle && details.episodeTitle !== title ? details.episodeTitle : '';
+        const episode = [episodeLabel(details), episodeName].filter(Boolean).join(' · ');
+        detailEl.querySelector('.cg-bychan-detail-meta').textContent = [guideRange(new Date(entry.start), new Date(entry.end), clock24()), episode].filter(Boolean).join('  ·  ');
+        const desc = programDescription(entry.file.description, entry.file, { credits: !(S.config.display && S.config.display.programInfoCredits === false) });
+        detailEl.querySelector('.cg-bychan-detail-desc').textContent = desc || 'No description available.';
+        actEl.textContent = ACTION_LABEL[action] || '';
+        actEl.classList.toggle('hidden', !ACTION_LABEL[action]);
+        const token = ++posterToken;
+        const show = (src) => { if (token !== posterToken) return; posterEl.classList.toggle('hidden', !src); if (src) posterEl.src = src; else posterEl.removeAttribute('src'); };
+        if (details.imageUrl) show(details.imageUrl);
+        else if (details.posterPath && window.api && window.api.toFileUrl) Promise.resolve(window.api.toFileUrl(details.posterPath)).then(show, () => show(null));
+        else show(null);
+        detailEl.dataset.channel = String(ch.number);
+      };
 
       const reminded = (entry, ch) => listReminders().some((r) => r.channelNumber === ch.number && r.start === entry.start && r.path === entry.file.path);
 
@@ -73,12 +118,14 @@ export function openByChannelPage(startNumber = S.currentNumber) {
         if (!ch || !entry) return;
         const rating = entry.file.rating === 'NONE' ? '' : (entry.file.rating || ch.rating || '');
         const action = byChannelAction(entry, viewNow(), tmOn(), reminded(entry, ch));
+        focusedIndex = i;
         page.header.setProgram({
           title: listingOf(entry, getDisplayTitle).title,
           time: guideRange(new Date(entry.start), new Date(entry.end), clock24()),
           channel: ACTION_HELP[action],
           rating,
         });
+        showDetail(entry, ch, action);
       };
 
       const paint = (focusIndex = 0) => {
@@ -120,6 +167,8 @@ export function openByChannelPage(startNumber = S.currentNumber) {
         const row = e.target.closest('[data-index]');
         if (row) describe(Number(row.dataset.index));
       });
+      // The panel's button does what OK on the focused row does.
+      actEl.addEventListener('click', () => listEl.querySelector(`[data-index="${focusedIndex}"]`)?.click());
       listEl.addEventListener('click', (e) => {
         const row = e.target.closest('[data-index]');
         if (!row) return;

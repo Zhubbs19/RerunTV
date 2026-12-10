@@ -1590,21 +1590,45 @@ html[data-ui="cable-guide"] .cg-header.cg-program .cg-where { color: var(--cg-hi
 html[data-ui="cable-guide"] .cg-header.cg-program .cg-name { color: var(--cg-text); }
 html[data-ui="cable-guide"][data-guide-layout="hd"] .cg-header.cg-program .cg-name { color: var(--cg-text-dim); }
 html[data-ui="cable-guide"] .cg-header.cg-program .cg-name .cg-badge { float: right; margin-top: .2em; }
-/* Between the header and the line above the Back tile; details-page.js sets
-   the line clamp to the whole lines that fit (top and bottom are in the
-   description's own 1.12em). */
-html[data-ui="cable-guide"] .cg-details-desc {
+/* Between the header and the line above the Back tile (docs/design/22 §11):
+   the description, then the cast, then the show's next airings. The
+   description gives up room first; details-page.js clamps it to the whole
+   lines that fit. */
+html[data-ui="cable-guide"] .cg-details-body {
   position: absolute;
-  left: 2.6em;
-  right: 2.6em;
-  top: 14.2em;
-  bottom: 8em;
+  left: 2.9em;
+  right: 2.9em;
+  top: 15.9em;
+  bottom: 8.9em;
+  display: flex;
+  flex-direction: column;
+  gap: .7em;
+  overflow: hidden;
+}
+html[data-ui="cable-guide"] .cg-details-desc {
+  flex: 0 1 auto;
+  min-height: 1.4em;
   font-size: 1.12em;
   line-height: 1.4;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 7;
   overflow: hidden;
+}
+html[data-ui="cable-guide"] .cg-details-cast { flex: none; color: var(--cg-text-dim); font-size: 1.02em; line-height: 1.35; }
+html[data-ui="cable-guide"] .cg-details-cast:empty, html[data-ui="cable-guide"] .cg-details-next:empty { display: none; }
+html[data-ui="cable-guide"] .cg-details-next { flex: none; display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); column-gap: 1.2em; row-gap: .15em; }
+html[data-ui="cable-guide"] .cg-details-next-head { grid-column: 1 / -1; color: var(--cg-hilite); font-weight: var(--cg-weight-strong); margin-bottom: .1em; }
+html[data-ui="cable-guide"] .cg-details-next-row { display: contents; }
+html[data-ui="cable-guide"] .cg-details-next-row > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-ui="cable-guide"] .cg-details-next-chan, html[data-ui="cable-guide"] .cg-details-next-ep { color: var(--cg-text-dim); }
+/* Cloud '16 draws the tiles as a card (docs/design/22 §4). */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-details .cg-tiles {
+  gap: .6em;
+  padding: .5em .7em;
+  border-radius: var(--cg-radius);
+  background: var(--cg-sheen), var(--cg-cell);
+  box-shadow: inset 0 0 0 1px var(--cg-btn-rim);
 }
 html[data-ui="cable-guide"] .cg-details-extra {
   position: absolute;
@@ -1779,7 +1803,35 @@ html[data-ui="cable-guide"] .cg-bychan-bar {
 html[data-ui="cable-guide"] .cg-bychan-heading { margin-right: auto; padding-left: .5em; color: var(--cg-text); }
 html[data-ui="cable-guide"] .cg-bychan-name { min-width: 8em; text-align: center; }
 html[data-ui="cable-guide"] .cg-bychan-arrow { width: 1.6em; height: 1.6em; background: none; color: var(--cg-text); }
-html[data-ui="cable-guide"] .cg-bychan-list { position: absolute; left: 0; right: 0; top: 2.35em; bottom: 0; }
+/* The list takes the left half; the focused program's details fill the right
+   (by-channel.js, docs/design/22 §11), as the boxes laid the page out. */
+html[data-ui="cable-guide"] .cg-bychan-list { position: absolute; left: 0; right: 51%; top: 2.35em; bottom: 0; }
+html[data-ui="cable-guide"] .cg-bychan-detail {
+  position: absolute;
+  left: 51.5%;
+  right: 0;
+  top: 2.35em;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto;
+  column-gap: .9em;
+  row-gap: .35em;
+  align-content: start;
+  padding: .6em .8em;
+  background: var(--cg-sheen), var(--cg-cell);
+  border-radius: var(--cg-radius);
+  color: var(--cg-cell-text);
+  overflow: hidden;
+}
+html[data-ui="cable-guide"] .cg-bychan-poster { grid-row: 1 / 4; width: 6.5em; aspect-ratio: 2 / 3; object-fit: cover; border-radius: var(--cg-radius); }
+html[data-ui="cable-guide"] .cg-bychan-poster.hidden { display: none; }
+html[data-ui="cable-guide"] .cg-bychan-poster.hidden ~ * { grid-column: 1 / -1; }
+html[data-ui="cable-guide"] .cg-bychan-detail-title { font-size: 1.35em; font-weight: var(--cg-weight-strong); color: var(--cg-hilite); line-height: 1.2; }
+html[data-ui="cable-guide"] .cg-bychan-detail-meta { color: var(--cg-text-dim); font-size: 1.02em; }
+html[data-ui="cable-guide"] .cg-bychan-detail-desc { min-height: 0; overflow: hidden; font-size: 1.05em; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 9; }
+html[data-ui="cable-guide"] .cg-bychan-act { grid-column: 1 / -1; justify-self: start; margin-top: .5em; padding: .35em 1.2em; font-size: 1.05em; }
+html[data-ui="cable-guide"] .cg-bychan-act.hidden { display: none; }
 html[data-ui="cable-guide"] .cg-bychan-row {
   display: grid;
   grid-template-columns: 6em minmax(0, 1fr) auto;
@@ -3028,3 +3080,10 @@ html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen .setting-ro
 html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen .setting-row-control:has(> select):has(> button)::after { content: none; }
 html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen .setting-row-control:has(> .override-reset[hidden]):has(> select)::before { content: none; }
 html[data-ui="cable-guide"][data-guide-layout="cloud"] #setup-screen .setting-row-control:has(> .override-reset[hidden]):has(> select)::after { content: '▾'; }
+/* Search with nothing typed (search-page.js): recent searches and the shows
+   watched most, beside the keyboard; the tips only when there are neither. */
+html[data-ui="cable-guide"] .cg-search-suggest { display: none; }
+html[data-ui="cable-guide"] .cg-search-empty .cg-search-suggest { display: flex; flex-direction: column; gap: .2em; min-height: 0; overflow: hidden; }
+html[data-ui="cable-guide"] .cg-search-suggest .cg-search-tips-head { margin-top: .5em; }
+html[data-ui="cable-guide"] .cg-search-empty.cg-search-has-suggest .cg-search-tips { display: none; }
+html[data-ui="cable-guide"] .cg-search-suggestion { flex: none; }

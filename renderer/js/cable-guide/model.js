@@ -509,3 +509,27 @@ export function effectiveGridScale(pct, base, aspect = 16 / 9) {
   const minUnits = Math.max(MIN_GRID_UNITS, MIN_GRID_HEIGHT * ratio);
   return Math.min(wanted, Math.max(1, base / minUnits));
 }
+
+/**
+ * The shows watched most, by how many times they were tuned to in the viewing log: an episode
+ * counts for its series, found through the channel file it played.
+ * @param {Array<object>} rows Viewing-log rows (`path`, `title`).
+ * @param {Array<object>} channels The channel configs, to find each row's file.
+ * @param {number} [max=6] How many to return.
+ * @returns {string[]} Show names, most watched first.
+ */
+export function mostWatchedShows(rows, channels, max = 6) {
+  const byPath = new Map();
+  (channels || []).forEach((ch) => {
+    (ch.files || []).forEach((f) => { if (f && f.path) byPath.set(f.path, f); });
+    (ch.blocks || []).forEach((b) => (b.files || []).forEach((f) => { if (f && f.path) byPath.set(f.path, f); }));
+  });
+  const counts = new Map();
+  (rows || []).forEach((row) => {
+    const file = byPath.get(row.path);
+    const name = String((file && programDetails(file).seriesName) || row.title || '').trim();
+    if (name.length < 2) return;
+    counts.set(name, (counts.get(name) || 0) + 1);
+  });
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, max).map(([name]) => name);
+}
