@@ -10,6 +10,7 @@
 
 
 export const HIGHLIGHTS = [
+  { id: 'dvr-status-bar', title: 'The DVR status bar is back', text: 'On Classic and HD the time machine shows the guide’s own status bar: a green bar for what has aired, where you are and ▶ LIVE. Switch it off here.', tab: 'guidetm', subtab: 'timemachine', setting: 'tm-dvr-status-bar', since: '0.2.0-beta.59' },
   { id: 'import-recordings', title: 'Tapes with their ads, imported whole', text: 'IMPORT splits a recording into its shows, ads and bumpers without cutting it, remembers each ad and station for the next tape, and can air the tape as recorded or with fresh ads.', tab: 'library', subtab: 'libraryimport', since: '0.2.0-beta.53' },
   { id: 'marks-editor', title: 'One editor for every cut and mark', text: 'A recording’s pieces, the Video Splicer (now IMPORT › RECORDINGS), teaching a show and checking marks in REVIEW share one timeline editor. Everything that reads your media is listed in JOBS.', tab: 'library', subtab: 'librarysplicer', since: '0.2.0-beta.53' },
   { id: 'media-import', title: 'Import a folder in one go', text: 'IMPORT sorts a folder into series, movies and ads, finds what needs tidying, fills the ad pool and suggests channels, and learns each show’s sound to recognise its next files.', tab: 'library', subtab: 'libraryimport', since: '0.2.0-beta.52' },

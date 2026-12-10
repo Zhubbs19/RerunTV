@@ -9,7 +9,7 @@ const PAGE = FEATURES.find((page) => page.slug === 'controls');
 const KEY_GROUPS = [
   ['Changing channel', [
     ['↑ ↓ PgUp PgDn', 'Change channel'],
-    ['0–9', 'Type a channel number (tunes after about 1.4 seconds)'],
+    ['0–9', 'Type a channel number (tunes after a short wait you can set, or on the third digit with Tune after the wait off)'],
     ['.', 'Sub-channel separator while typing a number (7 . 1 tunes 7.1), when sub-channels are on'],
     ['Enter', 'Confirm a number, or show the channel banner'],
     ['Shift+↑ Shift+↓', 'Jump between favorite channels'],

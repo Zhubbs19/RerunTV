@@ -4,6 +4,13 @@ What changed in RerunTV, newest first. This is the list the app shows under HELP
 It is generated from `renderer/js/setup/help.js` by `node scripts/release-notes.js --changelog`, so edit it there.
 Each GitHub release lists the entries that are new since the release before it.
 
+## 2026-12-10
+
+- The time machine on Classic ’05 and HD ’15 now shows the guide’s DVR status bar: the show’s title and channel, a green bar for what has aired so far with a marker where you are, and the time with ▶ LIVE or a pause mark, red while the DVR is recording that show. Cloud Guide ’16 keeps the VCR display. Switch it off under GUIDE & TIME MACHINE › TIME MACHINE.
+- Tune after the wait (SYSTEM › KEYS): switch it off and a typed channel number tunes on its third digit or when you press Enter, like a cable box with Auto-Tune off.
+- Cloud Guide ’16 answers the remote like a guide streamed from the cable company: in the guide and menus each button takes a moment (200 ms to start). Set it from 0 to 500 ms under SYSTEM › KEYS; changing channels and volume stay instant.
+- The channel card after tuning can now stay up to 15 seconds, and starts at 3 seconds on a new setup, the range the cable boxes had. It is also in the TV menu as FLIP BAR TIME.
+
 ## 2026-12-09
 
 - Recordings in IMPORT: a tape or rip with shows, commercials and bumpers back to back is spotted when you import it and split into its pieces, nothing cut or re-encoded. The episode’s acts join its show’s channel, the ads and bumpers join the pool, and the whole tape can air as recorded, with fresh ads in its own breaks, or as the program alone.

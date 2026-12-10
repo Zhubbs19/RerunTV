@@ -183,7 +183,7 @@ Design: [docs/design/21-mcp-server.md](docs/design/21-mcp-server.md).
 | Key | Action |
 |---|---|
 | `↑` `↓` / PgUp PgDn | Change channel |
-| `0`–`9` | Type a channel number directly (auto-tunes after ~1.4s) |
+| `0`–`9` | Type a channel number directly (auto-tunes after a short wait you can set, or on the third digit with Tune after the wait off) |
 | `.` | Sub-channel separator while typing a number (`7` `.` `1` → CH 7.1), when enabled |
 | `Enter` | Confirm number entry, or show the guide banner |
 | `G` | Open/close the full time-grid guide |

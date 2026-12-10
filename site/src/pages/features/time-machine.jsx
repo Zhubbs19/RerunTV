@@ -19,7 +19,7 @@ export default function TimeMachinePage() {
 
       <section>
         <h2>Shuttle like a tape</h2>
-        <p>Press <kbd>T</kbd>, then <kbd>←</kbd> or <kbd>→</kbd> to rewind or fast-forward. Tap the same direction again to step up through ×60, ×300, ×1800 and ×7200, in broadcast seconds per real second. The picture scrubs under head-switching noise like a VCR, and the readout names the program you'd land on.</p>
+        <p>Press <kbd>T</kbd>, then <kbd>←</kbd> or <kbd>→</kbd> to rewind or fast-forward. Tap the same direction again to step up through ×60, ×300, ×1800 and ×7200, in broadcast seconds per real second. The picture scrubs under head-switching noise like a VCR, and the readout names the program you'd land on. On the Classic and HD skins that readout is the guide's own DVR status bar: the show's title, a green bar for what has aired, where you are and ▶ LIVE.</p>
         <ul>
           <li><kbd>Enter</kbd> plays from that point.</li>
           <li><kbd>[</kbd> and <kbd>]</kbd> jump to the previous or next commercial break.</li>
