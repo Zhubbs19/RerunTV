@@ -13,8 +13,8 @@ export default function LookPage() {
     <FeatureLayout page={PAGE}>
       <section>
         <Shot src={SHOTS.guideHd} alt="The program guide in the HD cable-box skin: black, square cells with a blue focus bar" caption="The HD skin, which new installs start on." />
-        <h2>A cable-box layout in two skins</h2>
-        <p>Two themes change more than colors: they switch the whole box to a layout modelled on a mid-2000s digital cable box. <strong>HD</strong> is black and square with a blue focus bar; <strong>Classic</strong> is royal blue and rounded with a pale-yellow one.</p>
+        <h2>One cable-box layout, three skins</h2>
+        <p>The whole box uses one layout, modelled on digital cable boxes from the mid-2000s to the mid-2010s, in three skins. <strong>Classic '05</strong> is royal blue and rounded with a pale-yellow focus. <strong>HD '15</strong> is black and square with a blue focus bar. <strong>Cloud Guide '16</strong> is dark navy, with tabs along the top, posters beside the listings and On Demand shelves, and rounded cells.</p>
         <ul>
           <li>The guide keeps live TV playing in its corner.</li>
           <li>A channel banner and mini guide sit over the picture.</li>
@@ -27,9 +27,9 @@ export default function LookPage() {
       </section>
 
       <section>
-        <h2>13 themes, five decades</h2>
-        <p>A theme changes the whole feel of the box at once: the channel-change animation, the idle screensaver, the sound effects, the guide and the picture's color. The packs run from a 1970s wood-console set through an '80s public-access look, a '94 scrolling guide, '90s network and early-2000s satellite menus and the two cable-box skins, to a 2016-style cloud guide. Where it suits the era, a theme can frame the picture in a bezel.</p>
-        <p>A single channel can override the box theme, its tune sound, static style and accent colors through its <span className="menu-path">Identity</span> settings. Anything left on <span className="menu-path">Inherit</span> follows the box.</p>
+        <h2>Each skin, its own era</h2>
+        <p>A skin sets the screen shape (4:3 for Classic, 16:9 for HD and Cloud), the fonts and colours, and how every control looks, from the guide to setup's switches. Pick one from three cards on <span className="menu-path">Setup › Look › Theme</span>, and give the guide and menus their own size at a desk and in TV mode on <span className="menu-path">Look › Sizes</span>.</p>
+        <p>The look stays the same while you surf. A channel's <span className="menu-path">Identity</span> sets its own accent colour, which tints its number, logo plate and station ID, along with its tune sound and static style. Anything left on <span className="menu-path">Inherit</span> follows the box.</p>
       </section>
 
       <section>
@@ -60,7 +60,7 @@ export default function LookPage() {
         <h2>Where to find it</h2>
         <ul>
           <li>Themes: <span className="menu-path">Setup › Look › Theme</span>.</li>
-          <li>The logo bug and program cards: their pages under <span className="menu-path">Setup › On screen</span>.</li>
+          <li>The logo bug, program cards and sizes: their pages under <span className="menu-path">Setup › Look</span>.</li>
           <li>CRT sliders, picture and aspect: <span className="menu-path">Setup › Picture &amp; sound › Picture</span>.</li>
           <li>Logo and identity: a channel's <span className="menu-path">Look</span> page.</li>
         </ul>

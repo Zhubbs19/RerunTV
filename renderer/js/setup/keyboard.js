@@ -302,7 +302,7 @@ function enableRovingList(containerEl, rowSelector, activateSelector, deleteSele
 // ---------- Section jumps, J/K and Esc (docs/design/03 §7) ----------
 // G then a letter opens a section. The letter lives on the sidebar button as
 // data-go-key so the tooltip and this map can't disagree.
-const GO_KEYS = { channels: 'c', programming: 'p', library: 'l', display: 's', guide: 'g', guidetm: 't', household: 'h', audio: 'y', plugins: 'u', help: '?' };
+const GO_KEYS = { channels: 'c', programming: 'p', library: 'l', display: 's', guide: 'g', guidetm: 't', ondemand: 'o', household: 'h', audio: 'y', plugins: 'u', help: '?' };
 document.querySelectorAll('.setup-tab-btn').forEach((btn) => {
   const key = GO_KEYS[btn.dataset.tab];
   if (!key) return;
