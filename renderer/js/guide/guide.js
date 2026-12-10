@@ -587,6 +587,8 @@ export function openGuideGrid({ full = false, docked = false } = {}) {
 export function closeGuideGrid() {
   closeGuidePopover();
   if (guideGrid.classList.contains('hidden')) return;
+  guideBarFocus = null;
+  syncGuideBarFocus();
   sfxGuideToggle(false);
   clearInterval(S.guideTickTimer);
   hideProgramResults();
@@ -1498,19 +1500,102 @@ function refreshPastClasses() {
   });
 }
 
+// Remote focus on a bar outside the grid: Cloud's tab row ({ kind: 'tabs', index }) or Classic's
+// promotion strip ({ kind: 'promo' }); null while the grid has it.
+let guideBarFocus = null;
+// A click in the grid gives it the focus back.
+guideRowsEl?.addEventListener('pointerdown', () => { if (guideBarFocus) { guideBarFocus = null; syncGuideBarFocus(); } });
+
+/**
+ * Paints the bar focus: the focused tab or the strip takes the focus fill, and the grid's selected
+ * cell drops its own so only one thing reads as focused.
+ */
+function syncGuideBarFocus() {
+  const tabs = guideGrid.querySelectorAll('.cg-guide-tab');
+  if (guideBarFocus && guideBarFocus.kind === 'tabs' && !tabs.length) guideBarFocus = null;
+  const promo = guideGrid.querySelector(':scope > .cg-guide-promo .cg-promo-panel');
+  if (guideBarFocus && guideBarFocus.kind === 'promo' && !promo) guideBarFocus = null;
+  tabs.forEach((tab, i) => tab.classList.toggle('focus', !!guideBarFocus && guideBarFocus.kind === 'tabs' && guideBarFocus.index === i));
+  promo?.classList.toggle('focus', !!guideBarFocus && guideBarFocus.kind === 'promo');
+  guideGrid.classList.toggle('cg-bar-focus', !!guideBarFocus);
+}
+
+/**
+ * Moves the remote's focus onto a bar from the grid's edge: up from the first row to Cloud's tabs
+ * (its Guide tab), down from the last row to Classic's promotion strip. Elsewhere, and in the Mini
+ * Guide, the arrow keeps its usual job.
+ * @param {number} direction -1 for up, 1 for down.
+ * @returns {boolean} True when focus moved onto a bar.
+ */
+function enterGuideBar(direction) {
+  if (guideGrid.classList.contains('docked')) return false;
+  const rows = currentGuideRows();
+  if (!rows.length) return false;
+  const idx = selectedIndex(rows, S.guideSelNumber);
+  const layout = document.documentElement.dataset.guideLayout;
+  if (direction < 0 && idx === 0 && layout === 'cloud') {
+    const tabs = [...guideGrid.querySelectorAll('.cg-guide-tab')];
+    if (!tabs.length) return false;
+    guideBarFocus = { kind: 'tabs', index: Math.max(0, tabs.findIndex((t) => t.classList.contains('current'))) };
+  } else if (direction > 0 && idx === rows.length - 1 && layout === 'classic') {
+    const promo = guideGrid.querySelector(':scope > .cg-guide-promo .cg-promo-panel');
+    if (!promo || !promo.offsetParent) return false;
+    guideBarFocus = { kind: 'promo' };
+  } else {
+    return false;
+  }
+  syncGuideBarFocus();
+  return true;
+}
+
+/**
+ * Keys while a bar has the remote's focus. Tabs: ◀▶ walk them, OK opens one, ▼ or Back returns to
+ * the grid. Strip: OK opens the feature, ▲ returns to the last row, ▼ wraps to the first, Back
+ * returns to the grid. Any other key gives the grid its focus back and keeps its usual job.
+ * @param {KeyboardEvent} e The key event.
+ * @returns {boolean} True when the key was used here.
+ */
+function handleGuideBarKey(e) {
+  const focus = guideBarFocus;
+  const back = () => { guideBarFocus = null; syncGuideBarFocus(); };
+  if (focus.kind === 'tabs') {
+    const count = guideGrid.querySelectorAll('.cg-guide-tab').length;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      focus.index = Math.min(count - 1, Math.max(0, focus.index + (e.key === 'ArrowLeft' ? -1 : 1)));
+      syncGuideBarFocus();
+      return true;
+    }
+    if (e.key === 'Enter') { const i = focus.index; back(); runCloudTab(i); return true; }
+    if (e.key === 'ArrowDown' || e.key === 'Escape') { back(); return true; }
+    if (e.key === 'ArrowUp') return true;
+  } else {
+    if (e.key === 'Enter') {
+      const panel = guideGrid.querySelector(':scope > .cg-guide-promo .cg-promo-panel');
+      back();
+      if (panel) runGuidePromo(Number(panel.dataset.index));
+      return true;
+    }
+    if (e.key === 'ArrowUp' || e.key === 'Escape') { back(); return true; }
+    if (e.key === 'ArrowDown') { back(); moveGuideSelectionRow(1); return true; }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return true;
+  }
+  back();
+  return false;
+}
+
 /**
  * The Cloud skin's tab row in the guide's header (its top bar carried the tabs, the current one
  * outlined): built once per open from the same tabs the Quick Menu shows, and dropped in the other
- * skins. A click runs the tab; the remote reaches the same tabs through the Quick Menu.
+ * skins. A click runs the tab; the remote reaches them with ▲ from the first row (enterGuideBar).
  */
 function renderCloudGuideTabs() {
   const brand = guideGrid.querySelector('.guide-brand');
   if (!brand) return;
   let row = brand.querySelector('.cg-guide-tabs');
-  if (document.documentElement.dataset.guideLayout !== 'cloud') { row?.remove(); return; }
+  if (document.documentElement.dataset.guideLayout !== 'cloud') { row?.remove(); syncGuideBarFocus(); return; }
   const tabs = cloudTabItems();
   const sig = tabs.map((t) => t.label).join('|');
-  if (row && row.dataset.sig === sig) return;
+  if (row && row.dataset.sig === sig) { syncGuideBarFocus(); return; }
   if (!row) {
     row = document.createElement('div');
     row.className = 'cg-guide-tabs';
@@ -1522,6 +1607,7 @@ function renderCloudGuideTabs() {
   }
   row.dataset.sig = sig;
   row.innerHTML = tabs.map((t, i) => `<button type="button" tabindex="-1" class="cg-guide-tab${t.guide ? ' current' : ''}" data-tab="${i}">${escapeHtml(t.label)}</button>`).join('');
+  syncGuideBarFocus();
 }
 
 // How long each of Classic's guide promotions stays up before the next takes its turn.
@@ -1530,16 +1616,17 @@ const PROMO_TURN_MS = 5 * 60 * 1000;
 /**
  * Classic's promotion strip under the full guide (the SD-era box kept one there): a white panel with
  * a red icon block, two lines and a red pill naming where the feature lives. One promotion per
- * five minutes of the clock, so reopening the guide doesn't flip it; a click opens the feature.
+ * five minutes of the clock, so reopening the guide doesn't flip it; a click, or OK once ▼ from the
+ * last row has focused it (enterGuideBar), opens the feature.
  * Dropped in the other skins.
  */
 function renderGuidePromo() {
   let strip = guideGrid.querySelector(':scope > .cg-guide-promo');
-  if (document.documentElement.dataset.guideLayout !== 'classic') { strip?.remove(); return; }
+  if (document.documentElement.dataset.guideLayout !== 'classic') { strip?.remove(); syncGuideBarFocus(); return; }
   const promos = guidePromos();
   const index = Math.floor(Date.now() / PROMO_TURN_MS) % promos.length; // real-time: a UI rotation, not schedule state
   const promo = promos[index];
-  if (strip && strip.dataset.promo === promo.name) return;
+  if (strip && strip.dataset.promo === promo.name) { syncGuideBarFocus(); return; }
   if (!strip) {
     strip = document.createElement('div');
     strip.className = 'cg-guide-promo';
@@ -1554,6 +1641,7 @@ function renderGuidePromo() {
     + `<span class="cg-promo-icon">${iconSvg(promo.icon)}</span>`
     + `<span class="cg-promo-text">${escapeHtml(promo.lead)}<br>with <em>${escapeHtml(promo.name)}</em></span>`
     + `<span class="cg-promo-pill">${escapeHtml(promo.where)} ›</span></button>`;
+  syncGuideBarFocus();
 }
 
 /**
@@ -1944,6 +2032,11 @@ export function handleGuideGridKey(e) {
     return;
   }
 
+  if (guideBarFocus && handleGuideBarKey(e)) {
+    e.preventDefault();
+    return;
+  }
+
   if (e.key === '/') {
     focusGuideSearch();
     e.preventDefault();
@@ -1951,8 +2044,8 @@ export function handleGuideGridKey(e) {
   }
 
   switch (e.key) {
-    case 'ArrowUp': moveGuideSelectionRow(-1); break;
-    case 'ArrowDown': moveGuideSelectionRow(1); break;
+    case 'ArrowUp': if (!enterGuideBar(-1)) moveGuideSelectionRow(-1); break;
+    case 'ArrowDown': if (!enterGuideBar(1)) moveGuideSelectionRow(1); break;
     case 'ArrowLeft': moveGuideSelectionTime(-1); break;
     case 'ArrowRight': moveGuideSelectionTime(1); break;
     case 'Enter': {

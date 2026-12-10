@@ -3524,3 +3524,15 @@ html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .cg-promo-p
 }
 /* The legacy floor under the rows would outweigh the whole-row fit once the strip takes its room. */
 html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid.full:not(.docked):has(> .cg-guide-promo) .guide-rows { min-height: 0; }
+/* Remote focus on a bar (guide.js enterGuideBar): the tab or the strip takes the skin's focus fill,
+   and the grid's selected cell goes back to a plain cell meanwhile. */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .cg-guide-tab.focus {
+  background: var(--cg-focus);
+  color: var(--cg-focus-text);
+}
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .cg-promo-panel.focus { box-shadow: 0 0 0 .2em var(--cg-focus); }
+html[data-ui="cable-guide"] .guide-grid.cg-bar-focus .guide-entry.sel {
+  background: var(--cg-cell);
+  color: var(--cg-cell-text);
+}
+html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid.cg-bar-focus .guide-entry.sel.guide-entry-genre { background: var(--category-color); color: #ffffff; }
