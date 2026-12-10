@@ -1504,7 +1504,8 @@ function refreshPastClasses() {
  */
 export function renderGuideGrid() {
   if (sortedChannels().length === 0) { closeGuideGrid(); return; }
-  guideBrandClockEl.textContent = guideClock(new Date(viewNow()), !!(S.config.display && S.config.display.clock24));
+  // The top bar's clock is 12-hour with am/pm, like every page header's (header.js).
+  guideBrandClockEl.textContent = guideClock(new Date(viewNow()));
   document.getElementById('guide-brand-messages')?.classList.toggle('hidden', !(currentMessageCount() > 0));
   // Rail logos are opt-in on the cable-guide layout (cable-guide.css).
   guideGrid.classList.toggle('cg-rail-logos', !!(S.config.display && S.config.display.guideRailLogos));

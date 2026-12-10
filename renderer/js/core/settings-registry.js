@@ -2696,7 +2696,7 @@ export const SETTINGS = [
     id: 'clock24',
     path: ['display', 'clock24'],
     label: '24-hour clock',
-    help: 'Show 18:30 instead of 6:30 PM.',
+    help: 'Show 18:30 instead of 6:30 PM in the guide and on cards. The clock at the top stays 6:30pm.',
     type: 'switch',
     default: false,
     home: 'guide/guideonscreen',

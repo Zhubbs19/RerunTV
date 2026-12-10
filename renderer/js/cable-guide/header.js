@@ -5,7 +5,7 @@
 // here and nowhere else; pages call setFocus() as focus moves.
 //
 // The clock reads viewNow() so it matches the schedule under the time machine.
-import { S, viewNow } from '../core/state.js';
+import { viewNow } from '../core/state.js';
 import { escapeHtml } from '../core/util.js';
 import { isVideoMediaPath, resolveEffectiveIcon } from '../core/channels.js';
 import { guideClock } from './model.js';
@@ -62,7 +62,8 @@ export function createGuideHeader({ logo = 'RERUN TV', tagline = 'CABLE' } = {})
   };
 
   const tick = () => {
-    clockEl.textContent = guideClock(new Date(viewNow()), !!S.config?.display?.clock24);
+    // The corner clock is 12-hour with am/pm, as on the boxes, whatever the 24-hour setting.
+    clockEl.textContent = guideClock(new Date(viewNow()));
   };
   tick();
   const timer = setInterval(tick, 15000);

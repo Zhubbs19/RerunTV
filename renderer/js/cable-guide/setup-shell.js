@@ -10,7 +10,7 @@
 // - Section, page and channel-tab labels, buttons and choices read in title
 //   case ("PICTURE & SOUND" → "Picture & Sound"). The legacy text is kept and
 //   put back when a legacy theme is chosen.
-import { S, viewNow } from '../core/state.js';
+import { viewNow } from '../core/state.js';
 import { registerCoreHook } from '../plugin/host.js';
 import { guideClock, menuLabel, sentenceLabel } from './model.js';
 import { currentMessageCount } from './page.js';
@@ -183,7 +183,8 @@ export function installSetupShell() {
 
   const tick = () => {
     if (screen.classList.contains('hidden')) return;
-    clockEl.textContent = guideClock(new Date(viewNow()), !!S.config?.display?.clock24);
+    // 12-hour with am/pm, like every page header's clock (header.js).
+    clockEl.textContent = guideClock(new Date(viewNow()));
     const count = currentMessageCount();
     mailEl.classList.toggle('hidden', !(count > 0));
     mailEl.title = count > 0 ? `${count} message${count === 1 ? '' : 's'}` : 'Messages';
