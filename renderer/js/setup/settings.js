@@ -296,7 +296,7 @@ export function renderSettingsPanels() {
   const programInfoCreditsEl = document.getElementById('program-info-credits-enabled');
   if (programInfoCreditsEl) programInfoCreditsEl.checked = S.config.display.programInfoCredits !== false;
   if (guideCardDurationSlider) {
-    guideCardDurationSlider.value = S.config.display.guideCardDuration != null ? S.config.display.guideCardDuration : 4000;
+    guideCardDurationSlider.value = S.config.display.guideCardDuration != null ? S.config.display.guideCardDuration : 3000;
   }
   if (reminderLeadMinutesSlider) {
     reminderLeadMinutesSlider.value = S.config.reminderLeadMinutes != null ? S.config.reminderLeadMinutes : 1;

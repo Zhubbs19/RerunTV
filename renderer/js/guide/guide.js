@@ -149,7 +149,7 @@ export function showGuideOverlay(number, ch) {
   guideOverlay.classList.remove('hidden');
   startGuideNowTick();
   playConfiguredSound('card', number);
-  const cardDuration = S.config.display?.guideCardDuration ?? 4000;
+  const cardDuration = S.config.display?.guideCardDuration ?? 3000;
   S.guideHideTimer = autoHideAfter(S.guideHideTimer, cardDuration, () => guideOverlay.classList.add('hidden'));
 }
 

@@ -626,3 +626,13 @@ export function compareAppVersions(a, b) {
 export function highlightsSince(fromVersion, list) {
   return list.filter((h) => h.since && (!fromVersion || compareAppVersions(h.since, fromVersion) > 0));
 }
+
+/**
+ * Whether a key event came from a real key press: trusted, or a press the Cloud '16 response
+ * delay held and sent on (app.js marks those `cloudReplay`), which must act like the press it was.
+ * @param {KeyboardEvent} e The key event.
+ * @returns {boolean} True for a real press.
+ */
+export function isRealKeyPress(e) {
+  return !!(e && (e.isTrusted || e.cloudReplay === true));
+}

@@ -175,8 +175,35 @@ export function pushDigit(d) {
   void channelEntryEl.offsetWidth;
   channelEntryEl.classList.add('digit-flash');
   clearTimeout(S.entryTimer);
+  if (!entryAutoTune()) {
+    // Auto-Tune off (the boxes' "No Auto Tune"): three digits, or a sub-channel digit, tune;
+    // otherwise Enter does. A forgotten entry clears itself rather than staying up for good.
+    const [main, sub] = S.entryBuffer.split('.');
+    if (sub || (sub === undefined && main.length >= 3)) commitEntry();
+    else S.entryTimer = setTimeout(clearEntry, ENTRY_ABANDON_MS);
+    return;
+  }
   const entryDelay = settingNumber(S.config.controls && S.config.controls.entryDelayMs);
   S.entryTimer = setTimeout(commitEntry, entryDelay != null ? Math.min(3000, Math.max(0, entryDelay)) : 800);
+}
+
+// How long a part-typed number stays up with Auto-Tune off before it clears untuned.
+const ENTRY_ABANDON_MS = 6000;
+
+/**
+ * Whether typed channel numbers tune on their own after the wait (`controls.entryAutoTune`).
+ * @returns {boolean} False only when the setting is off.
+ */
+function entryAutoTune() {
+  return !(S.config.controls && S.config.controls.entryAutoTune === false);
+}
+
+/**
+ * Drops a part-typed channel number without tuning.
+ */
+function clearEntry() {
+  S.entryBuffer = '';
+  channelEntryEl.classList.add('hidden');
 }
 
 /**
@@ -545,6 +572,66 @@ export function handleKey(e) {
     }
   }
 }
+
+// ---------- Cloud guide response (Cloud '16) ----------
+// The 2016 cloud guide was drawn in the headend and streamed to the box, so every button
+// press in the guide and menus made a round trip before the screen changed (under 200 ms
+// by the vendor's own claim). On that look, while a guide or
+// menu is up, navigation keys are held for `controls.cloudResponseMs` and then sent on,
+// in order. Tuning and volume stay instant: the box did those itself.
+const CLOUD_DELAYED_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'PageUp', 'PageDown', 'Escape', 'Backspace']);
+const cloudReplayed = new WeakSet();
+
+/**
+ * How long a navigation key should wait on the current screen, in ms.
+ * @param {KeyboardEvent} e The key press.
+ * @returns {number} The delay, or 0 to handle the key right away.
+ */
+function cloudResponseDelay(e) {
+  const root = document.documentElement;
+  if (root.dataset.guideLayout !== 'cloud' || !root.dataset.uiOverlay) return 0;
+  if (!CLOUD_DELAYED_KEYS.has(e.key) || e.ctrlKey || e.altKey || e.metaKey) return 0;
+  if (e.target && e.target.matches && e.target.matches('input, textarea, select, [contenteditable="true"]')) return 0;
+  if (!document.getElementById('setup-screen')?.classList.contains('hidden')) return 0;
+  const ms = settingNumber(S.config.controls && S.config.controls.cloudResponseMs);
+  return Math.min(500, Math.max(0, ms != null ? ms : 200));
+}
+
+const cloudHeldKeys = new Map(); // key -> delay its keydown got, so its keyup keeps the order
+
+/**
+ * Sends a held key event on after `ms`, marked so it counts as the real press it was
+ * (`isRealKeyPress`) and isn't held a second time.
+ * @param {KeyboardEvent} e The original event.
+ * @param {number} ms The delay.
+ */
+function replayLater(e, ms) {
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const target = e.target && e.target.isConnected ? e.target : document.activeElement || document.body;
+  const init = { key: e.key, code: e.code, keyCode: e.keyCode, shiftKey: e.shiftKey, repeat: e.repeat, bubbles: true, cancelable: true };
+  setTimeout(() => {
+    const replay = new KeyboardEvent(e.type, init);
+    Object.defineProperty(replay, 'cloudReplay', { value: true });
+    cloudReplayed.add(replay);
+    // The surface may have closed meanwhile: send it to whatever has focus now.
+    (target.isConnected ? target : document.activeElement || document.body).dispatchEvent(replay);
+  }, ms);
+}
+
+window.addEventListener('keydown', (e) => {
+  if (cloudReplayed.has(e)) return;
+  const ms = cloudResponseDelay(e);
+  if (!ms) return;
+  cloudHeldKeys.set(e.key, ms);
+  replayLater(e, ms);
+}, true);
+window.addEventListener('keyup', (e) => {
+  if (cloudReplayed.has(e) || !cloudHeldKeys.has(e.key)) return;
+  const ms = cloudHeldKeys.get(e.key);
+  cloudHeldKeys.delete(e.key);
+  replayLater(e, ms);
+}, true);
 
 // TV mode routes remote buttons to actions first (tv-input.js); whatever it
 // doesn't claim — and everything in desktop mode — reaches handleKey exactly as
@@ -1591,7 +1678,7 @@ export function applyConfigDefaults(config) {
   // 4000ms matches the original hardcoded value exactly, so a config that
   // never touches this slider keeps today's timing.
   const guideCardDuration = Number(config.display.guideCardDuration);
-  config.display.guideCardDuration = Number.isFinite(guideCardDuration) ? Math.min(8000, Math.max(1000, guideCardDuration)) : 4000;
+  config.display.guideCardDuration = Number.isFinite(guideCardDuration) ? Math.min(15000, Math.max(1000, guideCardDuration)) : 3000;
   // Scales the theme border's safe-area inset (how much the video shrinks
   // to clear the decorative bezel art) — 100 (default) reproduces each
   // theme's own safeAreaPct (or the DEFAULT_SAFE_AREA_PCT fallback,

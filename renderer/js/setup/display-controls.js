@@ -183,7 +183,7 @@ guideAnimSpeedSlider.addEventListener('input', () => {
   dispatch({ type: 'settings.set', path: ['display', 'guideOpenCloseAnimMs'], value: parseInt(guideAnimSpeedSlider.value, 10) }, { coalesce: 'settings:display.guideOpenCloseAnimMs' });
 });
 guideCardDurationSlider?.addEventListener('input', () => {
-  dispatch({ type: 'settings.set', path: ['display', 'guideCardDuration'], value: parseInt(guideCardDurationSlider.value, 10) || 4000 }, { coalesce: 'settings:display.guideCardDuration' });
+  dispatch({ type: 'settings.set', path: ['display', 'guideCardDuration'], value: parseInt(guideCardDurationSlider.value, 10) || 3000 }, { coalesce: 'settings:display.guideCardDuration' });
 });
 reminderLeadMinutesSlider?.addEventListener('input', () => {
   dispatch({ type: 'settings.set', path: ['reminderLeadMinutes'], value: parseInt(reminderLeadMinutesSlider.value, 10) || 1 }, { coalesce: 'settings:reminderLeadMinutes' });

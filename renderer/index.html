@@ -1980,10 +1980,10 @@
               <div class="setting-row-control"><input type="checkbox" id="program-info-credits-enabled" checked></div>
               <p class="setting-row-help">End a program's description with its cast and when and where it first aired, when a metadata match found them.</p>
             </div>
-            <div class="setting-row" data-setting="guide-card-duration" data-synonyms="banner duration">
+            <div class="setting-row" data-setting="guide-card-duration" data-synonyms="banner duration flip bar timeout">
               <label class="setting-row-label" for="guide-card-duration-slider">Channel card time</label>
-              <div class="setting-row-control"><input type="range" id="guide-card-duration-slider" min="1000" max="8000" step="250" value="4000"></div>
-              <p class="setting-row-help">How long the channel name and now-playing card stays up after tuning.</p>
+              <div class="setting-row-control"><input type="range" id="guide-card-duration-slider" min="1000" max="15000" step="250" value="3000"></div>
+              <p class="setting-row-help">How long the channel name and now-playing card stays up after tuning. The boxes allowed 2 to 15 seconds and started at 3.</p>
             </div>
           </div>
         </div>
@@ -2571,10 +2571,20 @@
               <div class="setting-row-control"><select id="startup-channel"></select></div>
               <p class="setting-row-help">Where the TV tunes when RerunTV opens.</p>
             </div>
-            <div class="setting-row" data-setting="entry-delay" data-synonyms="digits number remote typing wait commit">
+            <div class="setting-row" data-setting="entry-auto-tune" data-synonyms="auto tune autotune digits number entry three digits ok enter channel entry method">
+              <label class="setting-row-label" for="entry-auto-tune">Tune after the wait</label>
+              <div class="setting-row-control"><input type="checkbox" id="entry-auto-tune"></div>
+              <p class="setting-row-help">Off, type all three digits or press Enter to tune, the way a box with Auto-Tune off worked.</p>
+            </div>
+            <div class="setting-row" data-setting="entry-delay" data-depends-on="entry-auto-tune" data-synonyms="digits number remote typing wait commit">
               <label class="setting-row-label" for="entry-delay">Channel number delay</label>
               <div class="setting-row-control"><input type="number" id="entry-delay" min="0.2" max="3" step="0.1" value="0.8"> <span class="setting-row-unit">sec</span></div>
               <p class="setting-row-help">How long to wait after the last digit before tuning. Enter tunes right away.</p>
+            </div>
+            <div class="setting-row" data-setting="cloud-response-ms" data-synonyms="lag latency delay cloud streamed remote response slow feel 2016">
+              <label class="setting-row-label" for="cloud-response-ms">Cloud guide response time</label>
+              <div class="setting-row-control"><input type="number" id="cloud-response-ms" min="0" max="500" step="50" value="200"> <span class="setting-row-unit">ms</span></div>
+              <p class="setting-row-help">On the Cloud ’16 look, the guide and menus answer each button this much later, like a guide streamed from the cable company. 0 answers right away.</p>
             </div>
             <div class="setting-row" data-setting="scan-dwell" data-synonyms="scan channel surf auto flip">
               <label class="setting-row-label" for="scan-dwell">Scan stays on each channel</label>

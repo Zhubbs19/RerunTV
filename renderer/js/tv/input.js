@@ -42,6 +42,7 @@ import { bannerHubOpen, bannerKey, openBannerHub } from './banner-hub.js';
 import { moveFocusSpatially, registerModal, topModal } from '../ui/focus.js';
 import { REMOTE_NAV_CLASS, installSetupNav, markRemoteNav, remoteOnSetup, reportPickerContext, setupShowing } from './setup-nav.js';
 import { registerOverlaySurface } from '../display/overlay-signal.js';
+import { isRealKeyPress } from '../core/util.js';
 
 // app.js's keyboard handler, set by installTvInput; `key:` actions are sent to it.
 let keyboardHandler = null;
@@ -464,7 +465,7 @@ export function routeKeydown(event) {
   if (longPressable(context, remoteKey)) {
     // A synthetic event (the legacy Android bridge, touch controls) never
     // gets a keyup, so it can't be held: it acts as a short press now.
-    if (!event.isTrusted) return runShort(context, remoteKey, event);
+    if (!isRealKeyPress(event)) return runShort(context, remoteKey, event);
     event.preventDefault();
     if (event.repeat || longPress.isDown(remoteKey)) return true;
     beginHold(remoteKey);

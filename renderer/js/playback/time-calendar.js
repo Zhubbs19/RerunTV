@@ -26,7 +26,7 @@ import { h, isTvMode } from '../ui/kit-core.js';
 import { formatChannelNumber, getChannel, sortedChannels } from '../core/channels.js';
 import { computeSourcePosition, dateBlocksOn, getChannelSchedule, resolveActiveSource } from '../core/schedule.js';
 import { MONTHS, S, WEEKDAYS, viewNow } from '../core/state.js';
-import { formatSlotLabel, getDisplayTitle, guessSeriesName } from '../core/util.js';
+import { formatSlotLabel, getDisplayTitle, guessSeriesName, isRealKeyPress } from '../core/util.js';
 import { channelCallLetters, mergeMicroPrograms, runSeriesName } from '../guide/model.js';
 import {
   TIME_PRESETS, dateFromMs, dateTimeToMs, hourLabel, monthGrid, sameDate, shiftDays, shiftMonths, shiftYears,
@@ -398,7 +398,7 @@ export function openTimeCalendar(options = {}) {
       // A keyboard's Page Up is the month before. A remote's CH ▲ (RB on a
       // controller) arrives as a synthetic Page Up (tv/input.js dialog.pageUp)
       // and means later, like channel up, so it turns forward.
-      const later = (e.key === 'PageDown') === e.isTrusted;
+      const later = (e.key === 'PageDown') === isRealKeyPress(e);
       const n = later ? 1 : -1;
       setCursor(e.shiftKey ? shiftYears(cursor, n) : shiftMonths(cursor, n));
       return;
@@ -588,7 +588,7 @@ function openCouchGoTo(options) {
     }
     if (e.key === 'PageUp' || e.key === 'PageDown') {
       // A remote's CH ▲ (a synthetic Page Up) means later, as on the desk grid.
-      const later = (e.key === 'PageDown') === e.isTrusted;
+      const later = (e.key === 'PageDown') === isRealKeyPress(e);
       cursor = shiftMonths(cursor, later ? 1 : -1);
       exactMs = null;
       paint(key || 'day');
