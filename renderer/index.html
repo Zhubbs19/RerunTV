@@ -1867,7 +1867,7 @@
         </div>
 <div class="setup-subtab-panel" data-subtab-panel="guidegrid">
         <div class="settings-grid">
-<div class="panel" id="guide-settings-panel" data-card="grid" data-simple-settings data-reset-keys='[["display","guideSlots"],["display","guideSlotMinutes"],["display","guideChannelNames"],["display","guideRailLogos"],["display","cableGuideScaleDesktop"],["display","cableGuideScaleTv"],["display","guideSpecialsAtTop"],["display","guideLivePreview"]]'>
+<div class="panel" id="guide-settings-panel" data-card="grid" data-simple-settings data-reset-keys='[["display","guideSlots"],["display","guideSlotMinutes"],["display","guideChannelNames"],["display","guideRailLogos"],["display","cableGuideScaleDesktop"],["display","cableGuideScaleTv"],["display","guideSpecialsAtTop"],["display","guideLivePreview"],["display","cloudBackdrop"]]'>
           <div class="panel-toggle">GUIDE</div>
           <div class="panel-body setting-rows">
             <div class="setting-row" data-setting="guide-slots" data-synonyms="guide slots columns hours" data-simple-settings>
@@ -1931,6 +1931,14 @@
               <label class="setting-row-label" for="guide-live-preview-enabled">Live picture in the full guide</label>
               <div class="setting-row-control"><input type="checkbox" id="guide-live-preview-enabled" checked></div>
               <p class="setting-row-help">Shrink the picture into a corner box while the full-page guide is open.</p>
+            </div>
+            <div class="setting-row" data-setting="cloud-backdrop" data-synonyms="cloud guide 16 backdrop behind menus dim dimmed full screen picture corner background">
+              <label class="setting-row-label" for="cloud-backdrop">Behind Cloud Guide menus</label>
+              <div class="setting-row-control"><select id="cloud-backdrop">
+                <option value="picture">THE PICTURE IN THE CORNER</option>
+                <option value="dimmed">THE SHOW BEHIND, DIMMED</option>
+              </select></div>
+              <p class="setting-row-help">With the Cloud Guide ’16 theme: show the program in a corner window, or play it full screen, dimmed, behind the guide, menus and pages.</p>
             </div>
 
 
@@ -3274,6 +3282,7 @@
             <span class="guide-info-rating" id="gi-rating"></span>
             <div class="guide-info-desc" id="gi-desc"></div>
           </div>
+          <img class="guide-info-poster hidden" id="gi-poster" alt="">
         </div>
         <div class="guide-search-row">
           <input type="text" id="guide-search" class="guide-search" placeholder="/ SEARCH CHANNELS OR UPCOMING PROGRAMS…" aria-label="Search guide channels and upcoming programs">

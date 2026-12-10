@@ -98,6 +98,8 @@ export function toTitle(item, { nowMs, newReleaseDays = 30, showPrices = true, r
     durationS: Number(item.duration),
     description: String(item.description || ''),
     cast: Array.isArray(tmdb.cast) ? tmdb.cast.slice(0, 4).map(String) : [],
+    // A matched poster (TMDB), else the show's image (TVmaze); the Cloud skin's poster rows use it.
+    posterUrl: tmdb.posterUrl || (item.tvmaze && item.tvmaze.imageUrl) || null,
     rating: String(item.rating || tmdb.rating || ''),
     genres,
     collection: kind === 'movie' && root ? collectionName(root.ref, name) : null,
@@ -170,6 +172,27 @@ export function shelfTitles(catalog, shelf) {
   if (shelf === 'free') return catalog.filter((t) => t.free);
   if (shelf === 'kids') return catalog.filter(isKids);
   return catalog.slice();
+}
+
+/**
+ * A few titles to preview a Main Menu shelf with (the Cloud skin's poster row beside the menu,
+ * docs/design/22 §4): one per show for TV, titles with a poster first, at most `limit`.
+ * @param {Array<object>} catalog The catalogue.
+ * @param {string} shelf A shelf id from MENU_SHELVES; 'rentals' takes `rented` instead.
+ * @param {object} [opts] Options.
+ * @param {Array<object>} [opts.rented=[]] The profile's rented titles, for 'rentals'.
+ * @param {number} [opts.limit=8] The most titles to return.
+ * @returns {Array<object>} Titles.
+ */
+export function shelfPreview(catalog, shelf, { rented = [], limit = 8 } = {}) {
+  let titles;
+  if (shelf === 'rentals') titles = rented.slice();
+  else if (shelf === 'tv') titles = shelfGroups(catalog, 'tv').map((show) => show.titles[0]).filter(Boolean);
+  else if (shelf === 'categories') titles = catalog.filter((t) => t.genres.length);
+  else if (shelf === 'premium') titles = catalog.slice();
+  else titles = shelfTitles(catalog, shelf);
+  const withPoster = titles.filter((t) => t.posterUrl);
+  return [...withPoster, ...titles.filter((t) => !t.posterUrl)].slice(0, limit);
 }
 
 /**

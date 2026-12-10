@@ -20,6 +20,24 @@ Status: proposed 2026-12-09. The bug fixes from the same audit are built (privat
 - Config migration 3 → 4 moves the old `cableGuideScale` to the desk size, raised to 75 %.
 - `applyGridScale` (`cable-guide/index.js`) uses the size for the usage mode and re-runs on a mode change.
 
+**Step 3 built (2026-12-09):** R1, Cloud '16 on the cable-guide layout.
+- The pack registers `ui: 'cable-guide'`, `guideLayout: 'cloud'`; its style.css is now only tokens, sampled
+  from the 2016 reference where the JPEG allows (page #111a29 → #0b1118, panels #1d2324, text #e6eaea,
+  poster rim #c2dced) and the focused cell's bright blue (#1a7bc0, 4.5:1 with white).
+- Structure in `cable-guide.css` under `[data-guide-layout="cloud"]`: the Quick Menu is a row of text
+  tabs at the top with the current one outlined (tiles now carry a `.cg-tile-label` the other skins hide);
+  the time row's corner is large; the focused row's other titles tint; menu items are plain text rows
+  with the focus bar; a menu page's header centres a large title over a small caps line; the Flip Bar
+  is a rounded, inset card; cells and the picture box round off.
+- Setup, dialogs and the pages use the shared cable-guide shell in Cloud's tokens.
+- Then the rest of step 3: the guide header shows the program's poster on its left (B; TMDB poster, else
+  the show's TVmaze image, else none). On Demand's Main Menu is a shelf column with a row of the focused
+  shelf's posters beside it (A; `shelfPreview` in `ondemand/catalog.js`, a title's `posterUrl`). The
+  tabs stay on one line and slide to keep the focused one in view (`revealFocusedTab`). PICTURE ›
+  "Behind Cloud Guide menus" (`display.cloudBackdrop`, TV menu item) picks the corner picture or the
+  show full screen and dimmed behind the guide, menus and pages (`dimmedBackdrop`,
+  `html[data-cg-backdrop]`). Live-checked in TV and desktop mode.
+
 Builds on doc 13 (the cable-guide layout), doc 03 (setup shell), doc 04 (theme contract), doc 10 (eras),
 doc 14 and 18 (settings registry and pages) and doc 15 (setup with a remote). Where this doc and those
 disagree, this one wins; §12 lists the changes to them.

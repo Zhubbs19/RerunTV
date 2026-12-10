@@ -10,11 +10,12 @@
 // and starts the title on the On Demand channel (ondemand/player.js). Stopping
 // it comes back here, to that title's information.
 import { S } from '../core/state.js';
+import { escapeHtml } from '../core/util.js';
 import { tuneToChannel } from '../playback/core.js';
 import { currentProfile, personalCommand } from '../personal/state.js';
 import {
   MENU_SHELVES, activeRentals, buildCatalog, formatLeft, formatLength, formatPrice, movieCategories, networkShelves, packageFor,
-  rentalState, rowName, shelfGroups, shelfTitles, showCategories,
+  rentalState, rowName, shelfGroups, shelfPreview, shelfTitles, showCategories,
 } from './catalog.js';
 import { openStackPage, renderInfo, renderList, renderMenu, setNote } from './page-kit.js';
 import { onDemandEnabled, playOnDemand, setOnDemandMenuOpener } from './player.js';
@@ -121,14 +122,49 @@ export function openOnDemand({ infoFor = null, order: orderNow = false } = {}) {
     if (!failure) loading.then(() => { if (stack.page.el.isConnected) stack.refresh(); });
   };
 
+  // The Cloud skin lays the menu out as its references do (docs/design/22 §4): the shelves as a
+  // column on the left and, beside them, a row of posters from the focused shelf.
+  const cloud = () => document.documentElement.dataset.guideLayout === 'cloud';
+  let previewShelf = null;
+  const paintPreview = (body, stack) => {
+    const box = body.querySelector('.vod-shelf');
+    if (!box || !previewShelf) return;
+    if (!catalog) {
+      box.innerHTML = `<div class="vod-shelf-title">${escapeHtml(previewShelf.label)}</div><div class="vod-empty">${failure ? escapeHtml(failure) : 'Loading On Demand…'}</div>`;
+      if (!failure) loading.then(() => { if (body.isConnected) paintPreview(body, stack); });
+      return;
+    }
+    const byId = new Map(catalog.map((t) => [t.id, t]));
+    const rented = activeRentals(currentProfile()?.state?.rentals, wallNow()).map((r) => byId.get(r.itemId)).filter(Boolean);
+    const titles = shelfPreview(catalog, previewShelf.id, { rented });
+    box.innerHTML = `<div class="vod-shelf-title">${escapeHtml(previewShelf.label)}</div>
+      <div class="vod-posters">${titles.map((t, i) => `<button type="button" class="vod-poster" data-index="${i}" tabindex="-1" title="${escapeHtml(rowName(t))}">${t.posterUrl
+    ? `<img src="${escapeHtml(t.posterUrl)}" alt="">`
+    : `<span class="vod-poster-name">${escapeHtml(rowName(t))}</span>`}</button>`).join('')}</div>
+      ${titles.length ? '' : '<div class="vod-empty">Nothing here yet.</div>'}`;
+    box.querySelectorAll('.vod-poster').forEach((el) => el.addEventListener('click', () => stack.push(infoView(titles[Number(el.dataset.index)]))));
+  };
   const menuView = {
     kind: 'menu',
     render: (body, stack) => {
       renderMenu(body, MENU_SHELVES.map((shelf) => ({ label: shelf.label, run: () => openShelf(stack, shelf) })));
+      if (cloud()) {
+        const box = document.createElement('div');
+        box.className = 'vod-shelf';
+        body.appendChild(box);
+        previewShelf = previewShelf || MENU_SHELVES[0];
+        paintPreview(body, stack);
+      }
     },
     onFocus: (i, stack) => {
       const shelf = MENU_SHELVES[i];
-      if (shelf) stack.page.header.setFocus({ where: 'On Demand Menu', name: shelf.label, help: shelf.help });
+      if (!shelf) return;
+      stack.page.header.setFocus({ where: 'On Demand Menu', name: shelf.label, help: shelf.help });
+      if (cloud() && shelf !== previewShelf) {
+        previewShelf = shelf;
+        const body = stack.page.el.querySelector('.vod-view-menu');
+        if (body) paintPreview(body, stack);
+      }
     },
   };
 

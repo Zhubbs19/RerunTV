@@ -10,7 +10,7 @@ const { pathToFileURL } = require('node:url');
 const h = require('./helpers/theme-resolve.js');
 
 const load = () => import(pathToFileURL(path.join(__dirname, '..', 'renderer', 'js', 'cable-guide/model.js')).href);
-const SKINS = { 'theme-cable-guide-hd-15': 'hd', 'theme-cable-guide-classic-05': 'classic' };
+const SKINS = { 'theme-cable-guide-hd-15': 'hd', 'theme-cable-guide-classic-05': 'classic', 'theme-cloud-guide-16': 'cloud' };
 
 test('a pack with ui "cable-guide" turns the layout on; anything else is legacy', async () => {
   const { uiModeForPack, CABLE_GUIDE_UI, LEGACY_UI } = await load();

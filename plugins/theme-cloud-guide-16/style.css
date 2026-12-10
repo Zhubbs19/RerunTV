@@ -1,114 +1,72 @@
-/* Cloud Guide '16 — flatter dark charcoal, blue interaction, green
-   recommendation accent: the modern cloud-rendered guide era (RDK
-   firmware, server-composited UI) that current cable boxes actually run.
-   See renderer.js for the registration call. */
+/* Cloud Guide '16: the cloud-era HD guide (docs/design/22 §4). The --cg-* tokens
+   are what the cable-guide layout reads (renderer/css/cable-guide.css), and its
+   structure is html[data-guide-layout="cloud"] there. Colours are sampled from
+   the 2016 references (design-refs/cloud-2016-notes.md): a navy page with a soft
+   vertical gradient, slate-teal panels, white text, one bright blue for focus,
+   a light-blue rim for posters; green marks what is new. Rounded, flat, no glow. */
 html[data-theme="cloud-guide-16"] {
-  --motion-control-duration: 180ms; --motion-control-ease: cubic-bezier(.16,1,.3,1); --motion-control-hover: translateY(-2px); --motion-control-active: translateY(0) scale(.98);
-  --motion-card-duration: 180ms; --motion-card-ease: cubic-bezier(.16,1,.3,1); --motion-card-from-y: 4px; --motion-card-from-scale: .95; --motion-digit-duration: 150ms; --motion-digit-ease: cubic-bezier(.16,1,.3,1); --motion-digit-from-scale: 1.08;
-  --setup-nav-bg: #0f1524;
-  --setup-overflow-shadow: rgba(47, 111, 237, 0.5);
-  --surface-1: #0f1524;
-  --surface-0: #080b12;
-  --surface-2: #171c2b;
-  --surface-3: #1c2236;
-  --accent: #4f83ff;
-  --accent-text: #06090f;
-  --accent-2: #48d17a;
-  --text: #e7ebf5;
-  --text-muted: #aab4cf;
-  --border: #242b3d;
-  --danger: #e54750; /* lightened from #e0212c: was 3.84:1 against --surface-1, below WCAG AA 4.5:1 for body text */
+  --cg-font: 'Barlow', 'Archivo Narrow', system-ui, sans-serif;
+  --cg-weight: 400;
+  --cg-weight-strong: 600;
+  --cg-text-shadow: none;
+  --cg-page: linear-gradient(180deg, #111a29 0%, #0b1118 100%);
+  --cg-header: #111a29;
+  --cg-header-rule: #1d2a3b;
+  --cg-text: #e6eaea;
+  --cg-text-dim: #9aa8b8;
+  --cg-hilite: #79bde9;
+  --cg-prompt: #c2dced;
+  --cg-cell: #15263a;
+  --cg-cell-text: #e6eaea;
+  --cg-chcol: #1d2324;
+  --cg-chcol-text: #e6eaea;
+  --cg-gap: #0b1118;
+  --cg-timerow: #0f1724;
+  --cg-btn: #1f3047;
+  --cg-btn-rim: transparent;
+  --cg-focus: #1a7bc0;
+  --cg-focus-text: #ffffff;
+  --cg-radius: .2em;
+  --cg-btn-radius: .35em;
+  --cg-video-rim: #c2dced;
+  --cg-cat-movie: #8f74c9;
+  --cg-cat-sports: #48d17a;
+  --cg-cat-kids: #5cc4e8;
+  --cg-cat-news: #d9a441;
+  --cg-rec: #f0525d;
+  --cg-dialog: #111a29;
+  --cg-dialog-rim: #2b3d55;
+  --cg-overlay: rgba(11, 17, 24, .9);
+  --cg-badge-bg: #c2dced;
+  --cg-badge-text: #0b1118;
+  --cg-sheen: none;
+  --cg-focus-sheen: none;
+  --cg-lift: none;
+  --cg-focus-glow: none;
 
-  --accent-rgb: 79, 131, 255;
-  --danger-rgb: 229, 71, 80;
-  --accent-2-rgb: 72, 209, 122;
-
-  --font-display: 'Barlow Condensed', 'Archivo Narrow', system-ui, sans-serif;
-  --font-ui: 'Barlow', system-ui, sans-serif;
-  --font-body: 'Barlow', system-ui, sans-serif;
-
-  --gradient-page: linear-gradient(180deg, #0f1524 0%, #0a0e18 100%);
-  --surface-panel: linear-gradient(180deg, #171c2b 0%, #131824 100%);
-  --gradient-cell: linear-gradient(180deg, #1c2236 0%, #171c2b 100%);
-  --control-bg: linear-gradient(180deg, #2f6fed 0%, #2559c4 100%);
-  --gradient-gold: linear-gradient(180deg, #5c8ff2 0%, #2f6fed 60%, #2559c4 100%);
-  --control-text: #ffffff;
-  --button-hover-fg: #ffffff;
-  --selected-bg: linear-gradient(180deg, #3f6fc9 0%, #315baa 60%, #274988 100%);
-  --selected-text: #ffffff;
-  --button-selected-border: #7ca3ff;
-  --gloss-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 50%);
-  --gloss-soft: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0) 55%);
-
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
-
-  --shadow-hard: 0 4px 14px rgba(0, 0, 0, 0.4);
-  --shadow-hard-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
-  --bevel-raised: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  --bevel-inset: inset 0 1px 3px rgba(0, 0, 0, 0.35);
-
-  /* Mid-2010s onward: a quieter, content-first grid with fewer hard rules,
-     larger remote targets, and a single unmistakable focus color. */
-  --guide-grid-bg: #080b12;
-  --guide-rail-bg: #121827;
-  --guide-rail-text: #f1f4fb;
-  --guide-rail-subtle: #8390ac;
-  --guide-cell-bg: #171c2b;
-  --guide-cell-alt-bg: #1c2236;
-  --guide-selected-bg: #436fd9; /* darkened from #4f83ff: white selection text was 3.49:1, below WCAG AA */
-  --guide-selected-text: #ffffff;
-  --guide-timebar-bg: #0f1524;
-  --guide-row-height: 48px;
-  --guide-row-gap: 3px;
-}
-
-html[data-theme="cloud-guide-16"] [data-slot="guide-rail"],
-html[data-theme="cloud-guide-16"] [data-slot="guide-cell"] { border-color: rgba(255, 255, 255, 0.06); }
-html[data-theme="cloud-guide-16"] [data-slot="guide-cell"].sel { outline: 3px solid #dce6ff; outline-offset: -3px; box-shadow: none; animation: none; }
-
-/* Cloud-era interaction: spacious content cards, soft focus enlargement,
-   centered metadata, and short opacity/scale transitions rather than
-   simulated set-top-box scan or stepped movement. */
-html[data-theme="cloud-guide-16"] [data-slot="guide-topbar"] { gap: 14px; border-bottom: 0; }
-html[data-theme="cloud-guide-16"] [data-slot="guide-info-number"] { color: #fff; background: #2f6fed; border-radius: 8px; padding: 8px 12px; }
-html[data-theme="cloud-guide-16"] [data-slot="guide-banner"] { transform: translateX(-50%); border: 0; border-radius: 12px; background: rgba(15,21,36,.93); box-shadow: 0 10px 34px rgba(0,0,0,.55); backdrop-filter: blur(8px); animation: cloud-card-in 180ms cubic-bezier(.16,1,.3,1); }
-html[data-theme="cloud-guide-16"] [data-slot="guide-banner-number"] { color: #fff; border-right-color: #2f6fed; text-shadow: none; }
-html[data-theme="cloud-guide-16"] [data-slot="channel-entry"] { color: #fff; background: rgba(15,21,36,.9); border: 2px solid #4f83ff; border-radius: 10px; padding: 4px 14px; text-shadow: none; }
-html[data-theme="cloud-guide-16"] [data-slot="tv-menu-button"] { border: 0; border-radius: 10px; background: #171c2b; box-shadow: none; }
-html[data-theme="cloud-guide-16"] [data-slot="tv-menu-button"]:focus-visible { color: #fff; background: #2f6fed; outline: 3px solid #dce6ff; transform: scale(1.035); }
-@keyframes cloud-card-in { from { opacity: 0; transform: translateX(-50%) scale(.95); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
-
-
-/* Modern controls are spacious, flat cards with a unified accessible focus halo. */
-html[data-theme="cloud-guide-16"] {
-  --control-min-h: 38px; --control-border-width: 0; --control-radius: 9px; --control-bg: #1c2236; --control-shadow: none;
-  --control-hover-bg: #273352; --button-hover-fg: #fff; --motion-control-active: scale(.98); --tab-active-transform: scale(.98);
-  --selected-text: #fff; --selected-bg: #2f6fed; --toggle-radius: 999px;
-}
-html[data-theme="cloud-guide-16"] :is(input, select, textarea) { border-radius: 9px; background: #080b12; }
-html[data-theme="cloud-guide-16"] :is(input, select, textarea):focus { border-color: #4f83ff; outline: 3px solid rgba(79,131,255,.35); }
-
-
-/* A modern panel booting a cloud-composited UI — a clean, slightly slower
-   cross-fade rather than any CRT-style sweep or collapse. */
-html[data-theme="cloud-guide-16"] { --power-off-animation: crt-fx-off-line-cloud-guide-16; }
-html[data-theme="cloud-guide-16"] { --power-on-animation: crt-fx-on-line-cloud-guide-16; }
-@keyframes crt-fx-off-line-cloud-guide-16 {
-  0% { transform: scaleY(1) scaleX(1); opacity: 1; }
-  100% { transform: scaleY(1) scaleX(0.02); opacity: 0; }
-}
-@keyframes crt-fx-on-line-cloud-guide-16 {
-  0% { transform: scaleY(1) scaleX(0.02); opacity: 0; }
-  50% { transform: scaleY(1) scaleX(1); opacity: 0.5; }
-  100% { transform: scaleY(1) scaleX(1); opacity: 0; }
-}
-
-
-html[data-theme="cloud-guide-16"] {
-  --banner-left: 50%;
-  --banner-bottom: 6%;
-  --banner-min-width: 52%;
-  --tv-menu-min-h: 64px;
+  --surface-0: #0b1118; --surface-1: #111a29; --surface-2: #15263a; --surface-3: #1f3047;
+  --surface-panel: #15263a;
+  --text: #e6eaea; --text-muted: #9aa8b8; --border: #2b3d55;
+  --accent: #79bde9; --accent-rgb: 121, 189, 233; --accent-text: #0b1118;
+  --accent-2: #48d17a; --accent-2-rgb: 72, 209, 122;
+  --danger: #f0525d; --danger-rgb: 240, 82, 93;
+  --focus-ring: #c2dced; --focus-halo: #0b1118;
+  --control-bg: #1f3047; --control-text: #e6eaea;
+  --selected-bg: #1a7bc0; --selected-text: #ffffff;
+  --font-display: 'Barlow', 'Archivo Narrow', system-ui, sans-serif;
+  --font-ui: 'Barlow', 'Archivo Narrow', system-ui, sans-serif;
+  --font-body: 'Barlow', 'Archivo Narrow', system-ui, sans-serif;
+  --gradient-page: linear-gradient(180deg, #111a29 0%, #0b1118 100%);
+  --gradient-cell: #15263a; --gradient-gold: #1a7bc0;
+  --gloss-strong: none; --gloss-soft: none;
+  --radius-sm: 4px; --radius-md: 6px; --radius-lg: 10px;
+  --shadow-hard: none; --shadow-hard-sm: none; --shadow-hard-lg: none; --shadow-soft: none;
+  --bevel-raised: none; --bevel-inset: none;
+  --motion-control-hover: none; --motion-control-active: none;
+  --guide-grid-bg: #0b1118;
+  --guide-rail-bg: #1d2324; --guide-rail-text: #e6eaea; --guide-rail-subtle: #9aa8b8;
+  --guide-cell-bg: #15263a; --guide-cell-alt-bg: #15263a; --guide-cell-text: #e6eaea;
+  --guide-selected-bg: #1a7bc0; --guide-selected-text: #ffffff;
+  --guide-timebar-bg: #0f1724;
+  --setup-nav-bg: #1d2324; --setup-overflow-shadow: rgba(0, 0, 0, .7);
 }

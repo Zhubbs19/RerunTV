@@ -1119,3 +1119,7 @@ body.is-fullscreen .hint-bar {
   white-space: nowrap;
 }
 .banner-browse-cue.is-away { background: var(--accent); border-color: var(--accent); color: #111; }
+
+/* The guide header's program poster is drawn only by the Cloud '16 skin
+   (cable-guide.css); the legacy layout never shows it. */
+.guide-info-poster { display: none; }

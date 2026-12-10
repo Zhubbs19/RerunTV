@@ -287,6 +287,7 @@ export const giChannelEl = document.getElementById('gi-channel');
 export const giTitleEl = document.getElementById('gi-title');
 export const giTimeEl = document.getElementById('gi-time');
 export const giRatingEl = document.getElementById('gi-rating');
+export const giPosterEl = document.getElementById('gi-poster');
 export const giDescEl = document.getElementById('gi-desc');
 export const guideBrandClockEl = document.getElementById('guide-brand-clock');
 export const crtContainer = document.querySelector('.crt');

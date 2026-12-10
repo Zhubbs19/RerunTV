@@ -112,3 +112,20 @@ test('premium channels group each channel\'s library titles; a show is a package
   const big = buildCatalog(many, opts);
   assert.equal(formatPrice(packageFor(big, big[0]).priceCents), '$29.99', 'a long show is capped at a season pack price');
 });
+
+test('a title carries its poster, and a shelf preview puts titles with posters first (Cloud skin)', async () => {
+  const { buildCatalog, shelfPreview } = await load();
+  const withArt = {
+    ...items,
+    m3: { id: 'm3', ref: '/m/Poster Film (1990).mp4', kind: 'movie', duration: 5000, addedAt: NOW - 90 * DAY, tmdb: { posterUrl: 'https://img/p.jpg' } },
+    e2: { id: 'e2', ref: '/tv/Show/s01e03.mp4', title: 'Three', kind: 'episode', series: { name: 'The Show', season: 1, episode: 3 }, duration: 1320, addedAt: NOW - 40 * DAY, tvmaze: { imageUrl: 'https://img/show.jpg' } },
+  };
+  const catalog = buildCatalog(withArt, opts);
+  assert.equal(catalog.find((t) => t.id === 'm3').posterUrl, 'https://img/p.jpg');
+  assert.equal(catalog.find((t) => t.id === 'e2').posterUrl, 'https://img/show.jpg');
+  assert.equal(catalog.find((t) => t.id === 'm1').posterUrl, null);
+  assert.deepEqual(shelfPreview(catalog, 'movies').map((t) => t.id), ['m3', 'm1', 'm2']);
+  assert.equal(shelfPreview(catalog, 'tv').length, 1, 'one title per show');
+  assert.deepEqual(shelfPreview(catalog, 'rentals', { rented: [catalog[0]] }), [catalog[0]]);
+  assert.equal(shelfPreview(catalog, 'az', { limit: 2 }).length, 2);
+});

@@ -98,3 +98,10 @@ test('the two guide sizes default to 140 % at a desk and 100 % in TV mode', asyn
   assert.equal(registryDefaultForPath(['display', 'cableGuideScaleTv']), 100);
   assert.equal(registryDefaultForPath(['display', 'cableGuideScale']), undefined);
 });
+
+test('Behind Cloud Guide menus defaults to the picture in the corner', async () => {
+  const { registryDefaultForPath, settingById } = await load('core/settings-registry.js');
+  assert.equal(registryDefaultForPath(['display', 'cloudBackdrop']), 'picture');
+  assert.deepEqual(settingById('cloud-backdrop').choices.map(([value]) => value), ['picture', 'dimmed']);
+});
+

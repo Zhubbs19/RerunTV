@@ -2720,3 +2720,164 @@ html[data-ui="cable-guide"] .format-bar-part.is-program {
 html[data-ui="cable-guide"] .format-bar-part.is-break {
   background: var(--cg-cell);
 }
+
+/* ======================================================================
+   Cloud '16 (docs/design/22 §4): the cloud-era HD guide, from the 2013 and
+   2016 reference screens (design-refs/cloud-2016-notes.md). It keeps the
+   shared structure and changes only what the references show differently:
+   the Quick Menu is a row of text tabs at the top (reference A), the grid's
+   corner holds a large clock and the focused row's other titles tint
+   (reference B), the first header line is the page's large title (B), and
+   the Flip Bar is a rounded card. Colours are the pack's tokens.
+   ====================================================================== */
+/* A Quick Menu tile's label is text only in Cloud; the other skins keep the icon tiles. */
+html[data-ui="cable-guide"] .cg-tile-label { display: none; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-quick {
+  top: 0;
+  bottom: auto;
+  padding: .7em 2.8em .6em;
+  border-top: 0;
+  border-bottom: .08em solid var(--cg-header-rule);
+  text-align: left;
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-quick-title { display: none; }
+/* One line, like reference A's tabs; it slides to keep the focused tab in view
+   (main-menu.js revealFocusedTab) instead of wrapping. */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-quick-tiles {
+  position: relative;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 1.2em;
+  overflow: hidden;
+  padding: .12em;
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-quick .cg-tile { flex: 0 0 auto; white-space: nowrap; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-quick .cg-tile {
+  width: auto;
+  height: auto;
+  padding: .2em .55em;
+  background: none;
+  color: var(--cg-text);
+  box-shadow: inset 0 0 0 .1em transparent;
+  border-radius: var(--cg-btn-radius);
+  font-size: 1.12em;
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-quick .cg-tile svg { display: none; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-quick .cg-tile-label { display: inline; }
+/* The current tab is outlined, not filled (reference A). */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-quick .cg-tile.focus {
+  background: none;
+  color: var(--cg-text);
+  box-shadow: inset 0 0 0 .1em var(--cg-video-rim);
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-quick-line { margin-top: .35em; color: var(--cg-text-dim); }
+
+/* Guide: the corner of the time row is a large clock (reference B). */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-timeheader { --time-row-scale: 1.2; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-timeheader > :first-child {
+  font-size: calc(1.35em * var(--time-row-scale));
+  font-weight: var(--cg-weight);
+}
+/* The focused row's other titles take the highlight colour (reference B). */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-row.active-row .guide-entry:not(.sel) { color: var(--cg-hilite); }
+
+/* Header: the first line is the page's own large title (reference B). */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-line:first-child { font-size: 1.35em; min-height: 1.2em; line-height: 1.2; }
+
+/* Flip Bar: a rounded card that floats above the bottom edge. */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-flip {
+  margin: 0 2em 1.4em;
+  border-top: 0;
+  border-radius: .5em;
+}
+
+/* The picture box and the guide's cells round off a little. */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-picture { border-radius: .35em; overflow: hidden; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-entry { border-radius: var(--cg-radius); }
+/* Menu items are plain text rows, as the references list them (A's category
+   list, B's menu column); the focused one takes the solid focus bar. */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-menu-btn:not(.focus, :focus-visible) { background: none; box-shadow: none; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-menu-btn { justify-content: flex-start; padding: 0 .8em; }
+/* A menu page's header centres its title, large, over a small caps line
+   (reference B). A program's header keeps B's left-aligned title and text. */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-header:not(.cg-program) .cg-lines { text-align: center; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-header:not(.cg-program) .cg-line:first-child { font-size: 1.8em; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .cg-header:not(.cg-program) .cg-line:last-child {
+  color: var(--cg-text-dim);
+  font-size: .8em;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+/* The guide header shows the selected program's poster at its left when it
+   has one (reference B); the text moves over beside it. */
+html[data-ui="cable-guide"] .guide-grid .guide-info-poster { display: none; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-info-panel:has(.guide-info-poster:not(.hidden)) {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "poster title num chan"
+    "poster time time rating"
+    "poster desc desc desc";
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .guide-grid .guide-info-poster:not(.hidden) {
+  grid-area: poster;
+  display: block;
+  align-self: start;
+  height: 5em;
+  aspect-ratio: 2 / 3;
+  margin-right: .5em;
+  object-fit: cover;
+  border-radius: var(--cg-radius);
+}
+/* On Demand's menu in Cloud: the shelves as a column on the left, a row of
+   the focused shelf's posters beside them (reference A's category list and
+   poster rows). */
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .vod-view-menu { display: grid; grid-template-columns: 16em minmax(0, 1fr); column-gap: 1.6em; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .vod-view-menu .vod-menu {
+  grid-template-columns: 1fr;
+  grid-template-rows: none;
+  grid-auto-flow: row;
+  grid-auto-rows: 1.9em;
+  align-content: start;
+}
+html[data-ui="cable-guide"] .vod-shelf { display: none; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .vod-shelf { display: block; min-width: 0; margin-top: 1.3em; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .vod-shelf-title { margin-bottom: .5em; font-size: 1.12em; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .vod-posters { display: flex; flex-wrap: nowrap; gap: .8em; overflow: hidden; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .vod-poster {
+  display: flex;
+  align-items: flex-end;
+  width: 6.4em;
+  aspect-ratio: 2 / 3;
+  padding: 0;
+  border: 0;
+  border-radius: var(--cg-radius);
+  background: var(--cg-cell);
+  color: var(--cg-cell-text);
+  font: inherit;
+  overflow: hidden;
+  cursor: pointer;
+}
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .vod-poster img { width: 100%; height: 100%; object-fit: cover; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .vod-poster-name { padding: .4em; font-size: .8em; line-height: 1.2; text-align: left; }
+html[data-ui="cable-guide"][data-guide-layout="cloud"] .vod-poster:hover { box-shadow: 0 0 0 .12em var(--cg-video-rim); }
+/* Behind Cloud Guide menus: dimmed (cable-guide/picture-box.js dimmedBackdrop).
+   The show plays full screen and the guide, menus and pages draw over it,
+   dark enough to read on, as reference A's 2014 guide did. */
+html[data-ui="cable-guide"][data-guide-layout="cloud"][data-cg-backdrop="dimmed"] {
+  --cg-page: rgba(11, 17, 24, .88);
+  --cg-header: rgba(17, 26, 41, .55);
+}
+/* The full guide's own corner-preview rule (guide.css) would still shrink the
+   picture; with the dimmed backdrop it stays full screen behind the guide. */
+html[data-ui="cable-guide"][data-cg-backdrop="dimmed"] #tv-screen .crt.guide-active.guide-full #player {
+  left: 0 !important;
+  top: 0 !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}

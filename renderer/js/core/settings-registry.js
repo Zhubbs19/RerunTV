@@ -2585,6 +2585,22 @@ export const SETTINGS = [
     level: 'advanced',
     synonyms: 'picture in picture pip preview',
   },
+  // The Cloud '16 skin only (docs/design/22 §4): reference A's 2014 guide played the show full
+  // screen and dimmed behind itself; its 2013 photos and reference B keep it in a corner window.
+  {
+    id: 'cloud-backdrop',
+    path: ['display', 'cloudBackdrop'],
+    label: 'Behind Cloud Guide menus',
+    help: 'With the Cloud Guide ’16 theme: show the program in a corner window, or play it full screen, dimmed, behind the guide, menus and pages.',
+    type: 'choice',
+    choices: [['picture', 'The picture in the corner'], ['dimmed', 'The show behind, dimmed']],
+    default: 'picture',
+    home: 'guidetm/guidegrid',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'cloud guide 16 backdrop behind menus dim dimmed full screen picture corner background',
+    tv: { section: 'guide', label: 'BEHIND CLOUD MENUS' },
+  },
   {
     id: 'program-info-credits',
     path: ['display', 'programInfoCredits'],
@@ -4431,7 +4447,7 @@ const CARD_LISTS = {
     ['static', 'Channel static', ['static-enabled', 'static-intensity', 'static-duration']],
   ],
   'guidetm/guidegrid': [
-    ['grid', 'Guide', ['guide-slots', 'guide-slot-minutes', 'guide-channel-names', 'guide-rail-logos', 'cable-guide-scale-desktop', 'cable-guide-scale-tv', 'guide-specials-top', 'guide-opens-as', 'guide-live-preview']],
+    ['grid', 'Guide', ['guide-slots', 'guide-slot-minutes', 'guide-channel-names', 'guide-rail-logos', 'cable-guide-scale-desktop', 'cable-guide-scale-tv', 'guide-specials-top', 'guide-opens-as', 'guide-live-preview', 'cloud-backdrop']],
     ['search', 'Search & shorts', ['guide-merge-shorts', 'search-group-by-title']],
     ['info', 'Program info', ['program-info-credits', 'guide-card-duration']],
     ['ondemand', 'On demand', ['ondemand-enabled', 'ondemand-rental-hours', 'ondemand-show-prices', 'ondemand-new-days', 'ondemand-preview-seconds']],

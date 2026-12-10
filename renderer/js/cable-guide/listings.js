@@ -8,7 +8,7 @@
 // .crt's local pixels), which also tells overlay plugins to keep clear.
 import { CABLE_GUIDE_UI, listingsPictureBox } from './model.js';
 import { currentUiMode } from './mode.js';
-import { gridUnits, pictureBox, setPictureBox } from './picture-box.js';
+import { dimmedBackdrop, gridUnits, pictureBox, setPictureBox } from './picture-box.js';
 
 // The sides of the picture hole, as CSS custom property suffixes.
 const HOLE_VARS = ['left', 'top', 'width', 'height'];
@@ -45,12 +45,15 @@ export function syncListingsPicture(grid, crt) {
   if (!grid || !crt) return;
   if (!listingsShowPicture(grid, crt)) {
     clearHole(grid);
-    if (pictureBox()) setPictureBox(null);
+    // The dimmed backdrop publishes no box, but its flag still has to come off.
+    if (pictureBox() || document.documentElement.dataset.cgBackdrop) setPictureBox(null);
     return;
   }
   const box = listingsPictureBox(grid.getBoundingClientRect(), crt.getBoundingClientRect(), crt.offsetWidth,
     document.documentElement.dataset.guideLayout, gridUnits());
   if (!box) return;
-  HOLE_VARS.forEach((key) => grid.style.setProperty(`--listings-hole-${key}`, `${box.hole[key]}px`));
+  // With the dimmed backdrop the guide has no hole: the picture plays behind all of it.
+  if (dimmedBackdrop()) clearHole(grid);
+  else HOLE_VARS.forEach((key) => grid.style.setProperty(`--listings-hole-${key}`, `${box.hole[key]}px`));
   setPictureBox(box.picture);
 }

@@ -83,14 +83,31 @@ export function openQuickMenu(overlay, quickTiles, cb) {
 }
 
 /**
- * Redraws the Quick Menu tiles and the focused tile's line.
+ * Keeps the focused tab in view when the tabs are one line wider than the screen (the Cloud
+ * skin's tab bar, which doesn't wrap): the row slides just far enough to show it whole.
+ */
+function revealFocusedTab() {
+  const row = quickEl && quickEl.querySelector('.cg-quick-tiles');
+  const tab = row && row.querySelector('.cg-tile.focus');
+  if (!row || !tab || row.scrollWidth <= row.clientWidth) return;
+  // The row is the tab's positioned parent (cable-guide.css), so offsetLeft is within the row.
+  const left = tab.offsetLeft;
+  const right = left + tab.offsetWidth;
+  if (left < row.scrollLeft) row.scrollLeft = left;
+  else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = right - row.clientWidth;
+}
+
+/**
+ * Redraws the Quick Menu tiles and the focused tile's line. Each tile carries its label too: the
+ * Cloud skin draws the Quick Menu as a row of text tabs (docs/design/22 §4); the others hide it.
  */
 function paintQuick() {
   const current = tiles[focus] || {};
   quickEl.innerHTML = `
     <div class="cg-quick-title">Quick Menu</div>
-    <div class="cg-quick-tiles">${tiles.map((t, i) => `<button type="button" class="cg-tile${i === focus ? ' focus' : ''}${t.disabled ? ' cg-tile-muted' : ''}" data-index="${i}" aria-label="${escapeHtml(t.label)}">${iconSvg(t.icon)}</button>`).join('')}</div>
+    <div class="cg-quick-tiles">${tiles.map((t, i) => `<button type="button" class="cg-tile${i === focus ? ' focus' : ''}${t.disabled ? ' cg-tile-muted' : ''}" data-index="${i}" aria-label="${escapeHtml(t.label)}">${iconSvg(t.icon)}<span class="cg-tile-label" aria-hidden="true">${escapeHtml(t.label)}</span></button>`).join('')}</div>
     <div class="cg-quick-line"><span class="cg-quick-name">${escapeHtml(current.label || '')}</span>${current.help ? ` - ${escapeHtml(current.help)}` : ''}</div>`;
+  revealFocusedTab();
   quickEl.querySelectorAll('.cg-tile').forEach((tile) => {
     const i = Number(tile.dataset.index);
     tile.addEventListener('pointermove', (e) => {

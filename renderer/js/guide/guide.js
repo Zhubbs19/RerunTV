@@ -7,7 +7,7 @@ import { flashMessage, refreshPictureArea, toggleCrt } from '../playback/power.j
 import { playConfiguredSound, sfxGuideToggle } from '../core/audio.js';
 import { buildChannelBadge, channelColor, filteredChannels, formatChannelNumber, getChannel, guideSlots, setIconSrc, sortedChannels } from '../core/channels.js';
 import {
-  crtContainer, giChannelEl, giDescEl, giNumberEl, giRatingEl, giTimeEl, giTitleEl, guideBarFillEl, guideBrandClockEl, guideDateRangeEl, guideGrid,
+  crtContainer, giChannelEl, giDescEl, giNumberEl, giPosterEl, giRatingEl, giTimeEl, giTitleEl, guideBarFillEl, guideBrandClockEl, guideDateRangeEl, guideGrid,
   guideGridlinesEl, guideLogoEl, guideMuteEl, guideNameEl, guideNowEl, guideNowLineEl, guideNumberEl, guideOverlay,
   guideRowsEl, guideSearchEl, guideTimeHeaderEl, guideViewBtnEl, player,
 } from '../core/dom.js';
@@ -35,6 +35,7 @@ import { effectiveThemeId } from '../display/identity.js';
 import { getThemePack, runCoreHooks } from '../plugin/host.js';
 import { currentUiMode } from '../cable-guide/mode.js';
 import { CABLE_GUIDE_UI, guideClock, guideDayLabel, guideRange, menuLabel, programDescription, programHeading } from '../cable-guide/model.js';
+import { programDetails } from '../library/program-details.js';
 import { syncListingsPicture } from '../cable-guide/listings.js';
 import { openProgramInfo } from '../cable-guide/program-info.js';
 import { fillFlipBar, flipBarProgram, installFlipBar } from '../cable-guide/flip-bar.js';
@@ -1700,6 +1701,31 @@ export function positionNowLine(windowEnd) {
   guideNowLineEl.classList.remove('hidden');
 }
 
+// Bumped on every poster request, so a slow local poster lookup can't land on a later program.
+let guidePosterToken = 0;
+
+/**
+ * Shows the selected program's poster in the guide header (only the Cloud skin draws it,
+ * docs/design/22 §4): its matched online poster, else a poster file beside the media; hidden
+ * when it has neither.
+ * @param {?object} file The selected program's playlist file, or null.
+ */
+function showGuidePoster(file) {
+  if (!giPosterEl) return;
+  const token = ++guidePosterToken;
+  const info = file ? programDetails(file) : null;
+  const hide = () => { giPosterEl.classList.add('hidden'); giPosterEl.removeAttribute('src'); };
+  if (info && info.imageUrl) {
+    giPosterEl.src = info.imageUrl;
+    giPosterEl.classList.remove('hidden');
+  } else if (info && info.posterPath && window.api && typeof window.api.toFileUrl === 'function') {
+    Promise.resolve(window.api.toFileUrl(info.posterPath)).then((url) => {
+      if (token !== guidePosterToken) return;
+      if (url) { giPosterEl.src = url; giPosterEl.classList.remove('hidden'); } else hide();
+    }).catch(() => { if (token === guidePosterToken) hide(); });
+  } else hide();
+}
+
 /**
  * row: a guideRows() entry (guide-model.js).
  * Fills the guide's info panel for the selected row.
@@ -1742,6 +1768,7 @@ export function updateGuideInfoPanel(row, selectedInfo) {
   const note = file ? listingNote(listingOf(selectedInfo.entry, getDisplayTitle)) : '';
   const described = file ? programDescription(file.description, file, { credits: false }) : '';
   giDescEl.textContent = [note, described].filter(Boolean).join(' ');
+  showGuidePoster(file);
   // Restart the crossfade on every update: remove the class, force a
   // reflow read, then re-add it — plain re-adding an already-present class
   // is a no-op and wouldn't replay the animation.

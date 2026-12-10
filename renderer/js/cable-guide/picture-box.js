@@ -8,6 +8,7 @@
 // Pages call showPictureBox() when they open and hidePictureBox() when they
 // close; moving #player into the box is the page's job (step 2 onward).
 import { runCoreHooks } from '../plugin/host.js';
+import { S } from '../core/state.js';
 import { GRID_UNITS, pictureBoxRect, sameRect } from './model.js';
 
 // The published picture box in `.crt` local pixels, or null while the picture is full screen.
@@ -27,10 +28,29 @@ export function gridUnits() {
 }
 
 /**
- * Publishes a picture box as CSS variables and the 'picture-box-change' hook, if it changed.
+ * Whether pages show the program full screen and dimmed behind them instead of in the corner:
+ * the Cloud '16 skin with Behind Cloud Guide menus set to dimmed (docs/design/22 §4, reference
+ * A's 2014 guide).
+ * @returns {boolean} True for the dimmed backdrop.
+ */
+export function dimmedBackdrop() {
+  return document.documentElement.dataset.guideLayout === 'cloud'
+    && !!(S.config && S.config.display && S.config.display.cloudBackdrop === 'dimmed');
+}
+
+/**
+ * Publishes a picture box as CSS variables and the 'picture-box-change' hook, if it changed. With
+ * the dimmed backdrop a requested box becomes `html[data-cg-backdrop="dimmed"]` instead: the
+ * picture stays full screen and the page draws translucent over it (cable-guide.css).
  * @param {?object} rect `{ left, top, width, height }` in `.crt` local pixels, or null to clear.
  */
 function write(rect) {
+  if (rect && dimmedBackdrop()) {
+    document.documentElement.dataset.cgBackdrop = 'dimmed';
+    rect = null;
+  } else {
+    delete document.documentElement.dataset.cgBackdrop;
+  }
   if (sameRect(rect, current)) return;
   current = rect;
   const root = document.documentElement;
