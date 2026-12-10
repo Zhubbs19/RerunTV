@@ -161,17 +161,24 @@ html[data-ui="cable-guide"] .cg-header {
   box-shadow: var(--cg-lift);
   z-index: 1;
 }
-/* Two compact lines in the top-left corner, as the operator logo sat on the
-   boxes, so the header's text can start right under it. */
+/* The app's mark and two compact lines in the top-left corner, as the
+   operator logo sat on the boxes, so the header's text can start right under
+   it. The mark is as tall as the two lines, so it ends above the first info
+   line (3.5 units down on HD and Cloud). */
 html[data-ui="cable-guide"] .cg-logo {
   position: absolute;
   left: 2.6em;
   top: .9em;
+  display: flex;
+  align-items: center;
+  gap: .45em;
   font-weight: var(--cg-weight-strong);
   font-size: 1.15em;
   letter-spacing: .32em;
   line-height: 1;
 }
+html[data-ui="cable-guide"] .cg-logo-mark { display: block; flex: none; width: auto; height: 1.8em; }
+html[data-ui="cable-guide"] .cg-logo-text { display: block; }
 html[data-ui="cable-guide"] .cg-logo small {
   display: block;
   margin-top: .25em;
@@ -295,7 +302,7 @@ html[data-ui="cable-guide"] .guide-grid * {
   transition: none;
 }
 /* The logo is the one spaced word; the reset above would flatten it. */
-html[data-ui="cable-guide"] .guide-grid .cg-logo { letter-spacing: .32em; }
+html[data-ui="cable-guide"] .guide-grid :is(.cg-logo, .cg-logo-text) { letter-spacing: .32em; }
 html[data-ui="cable-guide"] .guide-grid .cg-logo small { letter-spacing: .9em; }
 /* Children resolve 1em = 1/60 of the grid's width (#guide-grid is a size
    container, so its children's cqw read its box). */

@@ -42,7 +42,7 @@ export function createGuideHeader({ logo = 'RERUN TV', tagline = 'CABLE' } = {})
   const el = document.createElement('header');
   el.className = 'cg-header';
   el.innerHTML = `
-    <div class="cg-logo">${escapeHtml(logo)}<small>${escapeHtml(tagline)}</small></div>
+    <div class="cg-logo"><img class="cg-logo-mark" src="img/logo.png" alt=""><span class="cg-logo-text">${escapeHtml(logo)}<small>${escapeHtml(tagline)}</small></span></div>
     <div class="cg-status">
       <span class="cg-messages hidden" title="Messages">${ENVELOPE}</span>
       <span class="cg-clock"></span>
