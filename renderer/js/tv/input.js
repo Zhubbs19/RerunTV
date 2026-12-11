@@ -21,8 +21,8 @@ import {
 import { getChannel } from '../core/channels.js';
 import { showDetailsForCurrentChannel } from './details.js';
 import {
-  focusGuideSearch, openGuideGrid, openGuideProgramActions, openGuideReminders, pageGuideSelection,
-  shiftGuideDay, showGuideOverlay,
+  closeGuideGrid, focusGuideSearch, openGuideGrid, openGuideProgramActions, openGuideReminders, pageGuideSelection,
+  shiftGuideDay, showGuideOverlay, toggleGuideDockMode,
 } from '../guide/guide.js';
 import { powerOff } from '../playback/power.js';
 import {
@@ -33,7 +33,7 @@ import { createRemoteProfile } from '../remote/profile.js';
 import { S } from '../core/state.js';
 import { sfxRemoteBeep } from '../core/audio.js';
 import { KEY_ACTIONS } from '../core/keymap.js';
-import { gamepadSettings } from './gamepad.js';
+import { GUIDE_TARGETS, gamepadSettings } from './gamepad.js';
 import { closeTimeMachine, enterTimeMachine, exitTimeMachine, returnToLive, scrubProgramBoundary, scrubStep } from '../playback/timemachine.js';
 import { closeTvMenu, openTvMenu } from './menu.js';
 import { isTvMode, onUsageModeChange } from './usage-mode.js';
@@ -788,6 +788,8 @@ export function gamepadInput(evt) {
     return 'handled';
   }
 
+  if (GUIDE_TARGETS[remoteKey]) return raw.repeat ? 'handled' : padGuide(GUIDE_TARGETS[remoteKey] === 'full', context);
+
   // A press on a text box opens the on-screen keyboard for it, wherever it is.
   if (remoteKey === 'ok' && !raw.repeat && editWithKeyboard(document.activeElement)) return 'handled';
   // The setup screen: the D-pad moves between its controls and A presses them.
@@ -812,6 +814,26 @@ export function gamepadInput(evt) {
     }
   }
   return pressRemoteKey(remoteKey, { repeat: raw.repeat });
+}
+
+/**
+ * A controller's Mini guide or Full page guide button: opens the guide as that
+ * one whatever GUIDE opens as says. With the guide already up it switches to
+ * that view, or closes the guide when it is already showing it.
+ * @param {boolean} full True for the full page, false for the mini guide.
+ * @param {string} context The routing context from `currentContext`.
+ * @returns {string} `handled` or `ignored`.
+ */
+function padGuide(full, context) {
+  if (setupShowing() || exitPromptOpen() || openModal()) return 'ignored';
+  if (context === 'guide') {
+    if (S.guideDocked === !full) closeGuideGrid();
+    else toggleGuideDockMode();
+    return 'handled';
+  }
+  if (context !== 'watching' && context !== 'banner' && context !== 'timeMachine' && context !== 'plugin') return 'ignored';
+  openGuideGrid(full ? { full: true } : { docked: true });
+  return 'handled';
 }
 
 /**

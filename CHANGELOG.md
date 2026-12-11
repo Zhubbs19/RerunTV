@@ -4,6 +4,10 @@ What changed in RerunTV, newest first. This is the list the app shows under HELP
 It is generated from `renderer/js/setup/help.js` by `node scripts/release-notes.js --changelog`, so edit it there.
 Each GitHub release lists the entries that are new since the release before it.
 
+## 2026-12-11
+
+- A game controller button can now open the Mini guide or the Full page guide, whatever GUIDE opens as says, so a pad can have a button for each. Pick them under SYSTEM › REMOTE & KEYS › GAME CONTROLLER. With the guide up, the other button switches to that view and the same button closes it. The Guide choice still follows GUIDE opens as.
+
 ## 2026-12-10
 
 - The time machine on Classic ’05 and HD ’15 now shows the guide’s DVR status bar: the show’s title and channel, a green bar for what has aired so far with a marker where you are, and the time with ▶ LIVE or a pause mark, red while the DVR is recording that show. Cloud Guide ’16 keeps the VCR display. Switch it off under GUIDE & TIME MACHINE › TIME MACHINE.

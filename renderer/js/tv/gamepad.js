@@ -57,12 +57,16 @@ const DEFAULT_TARGETS = Object.fromEntries(GAMEPAD_CONTROLS.map((control) => [co
 // (core/keymap.js), for things a remote has no button for.
 const REMOTE_TARGETS = [
   ['ok', 'OK / Select'], ['back', 'Back'], ['live', 'Back to live'], ['up', 'Up'], ['down', 'Down'], ['left', 'Left'], ['right', 'Right'],
-  ['menu', 'TV menu'], ['guide', 'Guide'], ['info', 'Info'],
+  ['menu', 'TV menu'], ['guide', 'Guide'], ['guideMini', 'Mini guide'], ['guideFull', 'Full page guide'], ['info', 'Info'],
   ['chUp', 'Channel up'], ['chDown', 'Channel down'], ['last', 'Last channel'],
   ['volUp', 'Volume up'], ['volDown', 'Volume down'], ['mute', 'Mute'],
   ['rewind', 'Rewind'], ['fastForward', 'Fast-forward'], ['record', 'Record'],
   ['captions', 'Captions'], ['audioTrack', 'Audio track'],
 ];
+// `guide` opens the guide the way GUIDE opens as (Look › Guide) says; `guideMini`
+// and `guideFull` always open that one, so a pad can have a button for each.
+// Like `live`, they are controller-only targets (tv/input.js's gamepadInput).
+export const GUIDE_TARGETS = { guideMini: 'mini', guideFull: 'full' };
 // Shortcuts a RemoteKey above already covers.
 const COVERED_ACTIONS = new Set(['guide', 'mute', 'details', 'live']);
 // Saved targets that were renamed: the Back to live shortcut became the `live` target.

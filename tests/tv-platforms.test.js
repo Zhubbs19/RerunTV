@@ -74,10 +74,13 @@ test('controller buttons can be reassigned, to a remote button, a shortcut or no
   assert.deepEqual(update(pad([3, 4]), 450).map((e) => [e.key, e.repeat]), [['volDown', true]], 'repeating follows the assignment, not the button');
   // A settings change applies on the next frame, without rebuilding the mapper.
   assert.deepEqual(presses(update(pad([0]), 500, { bindings: { 0: 'guide' } })).map((e) => e.key), ['guide']);
+  assert.equal(gamepadTarget({ 3: 'guideMini', 16: 'guideFull' }, '3'), 'guideMini', 'the mini guide has its own target');
+  assert.equal(gamepadTarget({ 3: 'guideMini', 16: 'guideFull' }, '16'), 'guideFull', 'so does the full page');
 
   // Every default and every choice is something the input layer understands.
   // `live` (Back to live) is the one target only a controller has; tv/input.js's gamepadInput handles it.
-  const known = (id) => id === 'none' || id === 'live' || REMOTE_KEYS.includes(id) || KEY_ACTIONS.some((a) => `action:${a.id}` === id);
+  // So are `guideMini` and `guideFull` (the guide as the mini guide or the full page, whatever GUIDE opens as says).
+  const known = (id) => id === 'none' || id === 'live' || id === 'guideMini' || id === 'guideFull' || REMOTE_KEYS.includes(id) || KEY_ACTIONS.some((a) => `action:${a.id}` === id);
   GAMEPAD_CONTROLS.forEach((control) => assert.ok(GAMEPAD_TARGETS.some((t) => t.id === control.target), `${control.label} defaults to a listed target`));
   GAMEPAD_TARGETS.forEach((target) => assert.ok(known(target.id), `${target.id} is a remote key or a shortcut`));
   assert.equal(new Set(GAMEPAD_CONTROLS.map((c) => c.id)).size, GAMEPAD_CONTROLS.length, 'control ids are unique');

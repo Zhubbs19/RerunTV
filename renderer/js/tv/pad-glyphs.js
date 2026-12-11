@@ -9,7 +9,7 @@
 // (`config.gamepad.buttons`, tv/gamepad.js), so a reassigned button shows
 // where it now is. The parsing is pure (node:test covers it); installPadGlyphs
 // is the DOM half.
-import { GAMEPAD_CONTROLS, gamepadSettings, gamepadTarget, onGamepadActivity } from './gamepad.js';
+import { GAMEPAD_CONTROLS, GUIDE_TARGETS, gamepadSettings, gamepadTarget, onGamepadActivity } from './gamepad.js';
 
 /**
  * @typedef {object} PadGlyph One button icon.
@@ -65,7 +65,9 @@ export function glyphFor(control) {
  * @returns {?string} The control id, or null when no control does it.
  */
 export function controlFor(bindings, target) {
-  const hit = GAMEPAD_CONTROLS.find((control) => gamepadTarget(bindings, control.id) === target);
+  const hit = GAMEPAD_CONTROLS.find((control) => gamepadTarget(bindings, control.id) === target)
+    // A GUIDE hint still gets an icon when the pad only has Mini guide / Full page guide buttons.
+    || (target === 'guide' && GAMEPAD_CONTROLS.find((control) => GUIDE_TARGETS[gamepadTarget(bindings, control.id)]));
   return hit ? hit.id : null;
 }
 

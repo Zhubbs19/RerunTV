@@ -634,6 +634,9 @@ if (helpPrintManualBtn) {
 }
 
 const CHANGELOG = [
+  { date: '2026-12-11', items: [
+    'A game controller button can now open the Mini guide or the Full page guide, whatever GUIDE opens as says, so a pad can have a button for each. Pick them under SYSTEM › REMOTE & KEYS › GAME CONTROLLER. With the guide up, the other button switches to that view and the same button closes it. The Guide choice still follows GUIDE opens as.',
+  ] },
   { date: '2026-12-10', items: [
     'The time machine on Classic ’05 and HD ’15 now shows the guide’s DVR status bar: the show’s title and channel, a green bar for what has aired so far with a marker where you are, and the time with ▶ LIVE or a pause mark, red while the DVR is recording that show. Cloud Guide ’16 keeps the VCR display. Switch it off under GUIDE & TIME MACHINE › TIME MACHINE.',
     'Tune after the wait (SYSTEM › KEYS): switch it off and a typed channel number tunes on its third digit or when you press Enter, like a cable box with Auto-Tune off.',
