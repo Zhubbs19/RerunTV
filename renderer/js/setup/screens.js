@@ -5,7 +5,7 @@ import { S, dispatch } from '../core/state.js';
 import { getAudioOutputChoice, isAudioOutputPresent, listAudioOutputs, setAudioOutput } from '../display/audio-output.js';
 import { getTvModeScreen, setTvModeScreen, getUsageModePreference, onUsageModeChange, setTvPreview, setUsageModePreference, usageMode, usageModeSource } from '../tv/usage-mode.js';
 import { flashScreenEdgeGuide, getCurrentScreen, getScreenEdge, getScreenOffAction, onCurrentScreenChange, setScreenEdge, setScreenOffAction } from '../display/tv-screen.js';
-import { applyLeveler } from '../playback/leveler.js';
+import { applyLeveler, levelerHouseLevel } from '../playback/leveler.js';
 
 // Usage mode is per device (usage-mode.js), not config: a laptop and the
 // living-room box sharing one channels.json can be in different modes.
@@ -216,10 +216,10 @@ audioLevelerSelect?.addEventListener('change', () => {
   setTimeout(renderAudioLeveler, 500);
 });
 
-const LEVELER_HELP = 'Evens out loud and quiet shows and commercials. Each file is measured once in the background. CONSISTENT plays everything a little quieter so quiet shows never fall short at high volume.';
+const LEVELER_HELP = 'Plays shows, movies and commercials at one steady loudness. SMOOTH also evens out loud scenes inside a show.';
 
 /**
- * Shows the audio leveler choice and a help line with ffmpeg availability and measuring progress.
+ * Shows the audio leveler choice and a help line with ffmpeg availability, the house level and measuring progress.
  * @returns {Promise<void>} Resolves once the help line is set.
  */
 async function renderAudioLeveler() {
@@ -228,12 +228,15 @@ async function renderAudioLeveler() {
   const help = document.getElementById('audio-leveler-help');
   if (!help) return;
   const status = window.api && window.api.getLoudnessStatus ? await window.api.getLoudnessStatus().catch(() => null) : null;
+  const on = S.config.audioLeveler && S.config.audioLeveler !== 'off';
   if (!status) {
     help.textContent = window.__isViewer ? 'Levels the sound on the box itself, not on this device.' : LEVELER_HELP;
   } else if (!status.available) {
     help.textContent = 'Needs ffmpeg to measure files. Install it from Plug-ins › FFmpeg Transcode.';
-  } else if (S.config.audioLeveler && S.config.audioLeveler !== 'off' && status.queued) {
-    help.textContent = `${LEVELER_HELP} ${status.measured} measured, ${status.queued} to go.`;
+  } else if (on) {
+    const house = levelerHouseLevel();
+    const level = `Leveling to ${house.target} LUFS${house.auto ? ', picked from your shows' : ''}.`;
+    help.textContent = `${LEVELER_HELP} ${level}${status.queued ? ` ${status.queued} files still to measure.` : ''}`;
   } else {
     help.textContent = LEVELER_HELP;
   }

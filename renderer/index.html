@@ -1369,14 +1369,14 @@
               <div class="setting-row-control"><select id="audio-leveler-select">
                 <option value="off">OFF</option>
                 <option value="on">ON</option>
-                <option value="consistent">CONSISTENT</option>
+                <option value="consistent">SMOOTH</option>
               </select></div>
-              <p class="setting-row-help" id="audio-leveler-help">Evens out loud and quiet shows and commercials. Each file is measured once in the background.</p>
+              <p class="setting-row-help" id="audio-leveler-help">Plays shows, movies and commercials at one steady loudness. SMOOTH also evens out loud scenes inside a show.</p>
             </div>
-            <div class="setting-row" data-setting="leveler-target" data-synonyms="loudness lufs leveler normalize target">
-              <label class="setting-row-label" for="leveler-target">Leveler loudness</label>
-              <div class="setting-row-control"><input type="number" id="leveler-target" min="-30" max="-16" step="1" placeholder="Mode default"> <span class="setting-row-unit">LUFS</span></div>
-              <p class="setting-row-help">How loud the leveler aims to make everything. Higher is louder. Blank uses the mode’s own (−24 ON, −30 CONSISTENT).</p>
+            <div class="setting-row" data-setting="leveler-target" data-synonyms="loudness lufs leveler normalize target house level reference">
+              <label class="setting-row-label" for="leveler-target">House level</label>
+              <div class="setting-row-control"><input type="number" id="leveler-target" min="-36" max="-20" step="1" placeholder="Auto"> <span class="setting-row-unit">LUFS</span></div>
+              <p class="setting-row-help" id="leveler-target-help">The loudness everything is leveled to. Blank picks it from your shows. A higher level can’t lift quiet shows; turn the TV up instead.</p>
             </div>
           </div>
         </div>

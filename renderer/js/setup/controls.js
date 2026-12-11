@@ -2,6 +2,7 @@
 // buttons and "Tuning & controls". Split out of settings.js.
 import { updateLogoBug } from '../playback/broadcast-fx.js';
 import { applyAspectMode, applyPictureMode, applyCrtState, applyHintBarState, applyVolume, applyTvBezel } from '../playback/power.js';
+import { applyLeveler } from '../playback/leveler.js';
 import { S, commitInPlace, dispatch } from '../core/state.js';
 import { applyBakedBars } from '../playback/bars.js';
 import { KEY_ACTIONS, effectiveKey, keyProblem } from '../core/keymap.js';
@@ -298,8 +299,8 @@ PATH_ROWS.forEach((entry) => {
       el.value = value == null ? '' : String(value);
     }
     dispatch({ type: 'settings.set', path: entry.path, value });
-    // The leveler target changes the gain of what's playing now.
-    if (entry.id === 'leveler-target') applyVolume();
+    // The house level changes the gain of what's playing now.
+    if (entry.id === 'leveler-target') applyLeveler();
   });
 });
 

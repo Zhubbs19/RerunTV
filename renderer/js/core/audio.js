@@ -49,11 +49,23 @@ export function playConfiguredSound(slot, channelNumber = S.currentNumber) {
     const previous = customAudioBySlot.get(slot);
     if (previous) { previous.pause(); previous.currentTime = 0; }
     const audio = new Audio(url);
-    audio.volume = player.muted ? 0 : (typeof S.config.volume === 'number' ? S.config.volume : 1);
+    audio.volume = boxSoundVolume();
     customAudioBySlot.set(slot, audio);
     audio.play().catch(() => {});
   }).catch(() => {});
   return true;
+}
+
+/**
+ * The volume the box's own sounds play at: the master volume, scaled by the
+ * leveler's share (S.levelerUiGain, playback/leveler.js) so tuning static,
+ * chimes and speech sit with the leveled programs instead of above them.
+ * @returns {number} 0-1, 0 while muted.
+ */
+function boxSoundVolume() {
+  if (player.muted) return 0;
+  const master = typeof S.config.volume === 'number' ? S.config.volume : 1;
+  return master * (typeof S.levelerUiGain === 'number' ? S.levelerUiGain : 1);
 }
 
 /**
@@ -75,7 +87,7 @@ export function getAudioCtx() {
     applyAudioOutputToContext(S.audioCtx);
   }
   if (S.audioCtx.state === 'suspended') S.audioCtx.resume();
-  S.sfxGain.gain.value = player.muted ? 0 : (typeof S.config.volume === 'number' ? S.config.volume : 1);
+  S.sfxGain.gain.value = boxSoundVolume();
   return S.audioCtx;
 }
 
@@ -312,7 +324,7 @@ export function startSignOffTone({ pitch, gain }) {
   stopSignOffTone();
   const ctx = getAudioCtx();
   const out = ctx.createGain();
-  const volume = typeof S.config.volume === 'number' ? Math.max(0, Math.min(1, S.config.volume)) : 1;
+  const volume = Math.max(0, Math.min(1, boxSoundVolume()));
   const level = S.config.muted ? 0 : Math.min(0.251, Math.max(0, Number(gain) || 0.063)) * volume;
   out.gain.setValueAtTime(0.0001, ctx.currentTime);
   out.gain.linearRampToValueAtTime(level, ctx.currentTime + 0.05);
@@ -476,7 +488,7 @@ export function speakNewsMessage(text, onDone) {
   const utter = new SpeechSynthesisUtterance(text);
   utter.rate = 1.05;
   utter.pitch = 0.95;
-  utter.volume = player.muted ? 0 : (typeof S.config.volume === 'number' ? S.config.volume : 1);
+  utter.volume = boxSoundVolume();
   utter.onend = onDone || (() => {});
   utter.onerror = onDone || (() => {});
   window.speechSynthesis.speak(utter);

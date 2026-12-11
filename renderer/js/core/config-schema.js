@@ -23,7 +23,7 @@ import { randomInterstitialId } from './util.js';
 // The smallest guide and menu size either usage mode allows, in percent (settings registry).
 const MIN_GUIDE_SIZE = 75;
 
-export const CONFIG_SCHEMA_VERSION = 4;
+export const CONFIG_SCHEMA_VERSION = 5;
 
 // Per-channel reshapes (docs/design/19 G10), append-only: each one is idempotent and runs, in
 // order, on every channel when config loads (MIGRATIONS[1] below) and on every channel that
@@ -84,6 +84,13 @@ const MIGRATIONS = {
       display.cableGuideScaleDesktop = Math.min(200, Math.max(MIN_GUIDE_SIZE, Math.round(old / 5) * 5));
     }
     delete display.cableGuideScale;
+    return config;
+  },
+  // 4 -> 5: the volume leveler's target became the house level, which has to sit below most shows
+  // (playback/leveler-model.js). An old target (up to -16 LUFS) asked for shows to be raised past
+  // what the player can do and leveled almost nothing, so it goes back to Auto.
+  4: (config) => {
+    delete config.audioLevelerTarget;
     return config;
   },
 };

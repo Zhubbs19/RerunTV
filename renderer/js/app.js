@@ -1705,7 +1705,8 @@ export function applyConfigDefaults(config) {
   if (config.muted == null) config.muted = false;
   if (config.adVolume == null) config.adVolume = 1;
   if (config.contentVolume == null) config.contentVolume = 1;
-  if (!['off', 'on', 'consistent'].includes(config.audioLeveler)) config.audioLeveler = 'off';
+  // New boxes start with the leveler on (registry default); a value someone chose is kept.
+  if (!['off', 'on', 'consistent'].includes(config.audioLeveler)) config.audioLeveler = 'on';
   if (!config.ticker) config.ticker = { enabled: false, text: '' };
   if (config.ticker.speed == null) config.ticker.speed = 30;
   if (!config.staticEffect) config.staticEffect = { enabled: true, intensity: 100, durationMs: 150 };

@@ -157,6 +157,7 @@ export const S = {
   unplayableStandbyTimer: null, // "When a file won't play: stand by" (playback/core.js)
   creditsDuckGain: null, // "Credits sound: turned down" while sped-up credits run (broadcast-fx.js)
   stationIdDuckGain: null, // the show's sound under a covering generated station ID (playback/station-ident.js)
+  levelerUiGain: 1, // the box's own sounds' share of the master volume while the leveler is on (playback/leveler.js)
   creditsSpeedupRealStartMs: 0,
   creditsSpeedupScheduledRemainingMs: 0,
   // True while the speedup running is a fitted program's own credits

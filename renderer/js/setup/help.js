@@ -635,6 +635,7 @@ if (helpPrintManualBtn) {
 
 const CHANGELOG = [
   { date: '2026-12-11', items: [
+    'The volume leveler is rebuilt so shows, movies and commercials really do play at one loudness. Before, it aimed louder than most shows and couldn’t raise them, so ads stayed well above the programs. Now it turns everything down to a house level picked from your own shows (PICTURE & SOUND › SOUND › House level, blank for Auto): turn the TV up a little once and it stays even. Each file is measured end to end, an ad not measured yet starts at an ad’s level instead of full volume, and the box’s own sounds follow. The new SMOOTH mode also evens out loud scenes inside a show. New boxes start with the leveler on; an old leveler loudness goes back to Auto.',
     'A game controller button can now open the Mini guide or the Full page guide, whatever GUIDE opens as says, so a pad can have a button for each. Pick them under SYSTEM › REMOTE & KEYS › GAME CONTROLLER. With the guide up, the other button switches to that view and the same button closes it. The Guide choice still follows GUIDE opens as.',
   ] },
   { date: '2026-12-10', items: [

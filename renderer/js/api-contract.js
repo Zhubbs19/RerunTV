@@ -63,7 +63,7 @@
     // window on this PC; a desk window's previews play on the TV window.
     'deskSetupOpen', 'deskSetupClose', 'deskSetupStatus', 'onDeskSetupChanged', 'deskPreview', 'onDeskPreview',
     // Host-only: ffmpeg measures files on the host's own disk.
-    'getLoudness', 'prefetchLoudness', 'cancelLoudnessPrefetch', 'getLoudnessStatus',
+    'getLoudness', 'getLoudnessProfile', 'peekLoudness', 'prefetchLoudness', 'cancelLoudnessPrefetch', 'getLoudnessStatus',
     'getCrop', 'prefetchCrops', 'cancelCropPrefetch', 'getCropStatus',
     // Host-only: only the machine running RerunTV can shut itself down. A LAN
     // viewer never gets these; a paired companion remote goes through its own

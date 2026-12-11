@@ -8,6 +8,7 @@ import { sortedChannels } from '../core/channels.js';
 import { openHandoff } from './handoff.js';
 import { applyCrtState, applyDisplayWakeLock, applyVolume, cycleAspectMode, cyclePictureMode, refreshPictureArea, toggleCrt } from '../playback/power.js';
 import { applyBakedBars } from '../playback/bars.js';
+import { applyLeveler } from '../playback/leveler.js';
 import { pcShutdownAvailable, pcShutdownEnabled, setPcShutdownEnabled, setShutsDownPcWithBox, shutsDownPcWithBox } from '../playback/pc-power.js';
 import { themePackEntries } from '../plugin/host.js';
 import { S, commitConfigPatch, dispatch } from '../core/state.js';
@@ -217,7 +218,8 @@ function channelsThatDifferItems() {
 
 const APPLY = {
   crt: () => applyCrtState(),
-  volume: () => applyVolume(),
+  // The leveler's mode changes each element's gain and may start its sweep.
+  volume: () => applyLeveler(),
   pictureArea: () => refreshPictureArea(),
   bars: () => applyBakedBars(),
   wakeLock: () => applyDisplayWakeLock(),

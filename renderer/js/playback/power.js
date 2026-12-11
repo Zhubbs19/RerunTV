@@ -19,7 +19,8 @@ import { stopShuttle } from './timemachine.js';
 import { autoHideAfter, getDisplayTitle, settingNumber } from '../core/util.js';
 import { effectiveThemeId } from '../display/identity.js';
 import { Toast } from '../ui/toast.js';
-import { levelerGain } from './leveler.js';
+import { levelerGainFor } from './leveler.js';
+import { isAdBreakKind } from './leveler-model.js';
 import { currentBakedCrop, currentPictureCrop } from './bars.js';
 import { shutsDownPcWithBox, startPcShutdown } from './pc-power.js';
 import { hideStationId } from './station-ident.js';
@@ -125,38 +126,39 @@ export function pushRemoteState() {
 
 /**
  * Sets the player's volume from the master level, the channel's override, the content/ad multiplier, the leveler and any tune or sleep fade.
- * Also sets the credits-squeeze promo and overlay audio sources.
+ * Also sets the credits-squeeze promo and overlay audio sources, each with its own leveler gain.
  */
 export function applyVolume() {
   const master = typeof S.config.volume === 'number' ? S.config.volume : 1;
   const ch = getChannel(S.currentNumber);
   const chMult = (ch && typeof ch.volume === 'number') ? ch.volume : 1;
-  const isAdKind = ['commercial', 'adBreakIn', 'adBreakOut', 'upNext', 'channelId', 'signOff', 'signOn', 'promo'].includes(S.activeBreakKind);
-  const kindMult = isAdKind
-    ? (typeof S.config.adVolume === 'number' ? S.config.adVolume : 1)
+  const adMult = typeof S.config.adVolume === 'number' ? S.config.adVolume : 1;
+  const kindMult = isAdBreakKind(S.activeBreakKind)
+    ? adMult
     : (typeof S.config.contentVolume === 'number' ? S.config.contentVolume : 1);
   // A photo slideshow's own music volume, only while its music is on the player.
   const musicMult = S.slideshowMusicPath && S.slideshowMusicGain != null ? S.slideshowMusicGain : 1;
-  player.volume = Math.min(1, Math.max(0, master * chMult * kindMult * musicMult * levelerGain() * (S.tuneFadeGain == null ? 1 : S.tuneFadeGain) * (S.sleepFadeGain == null ? 1 : S.sleepFadeGain) * (S.creditsDuckGain == null ? 1 : S.creditsDuckGain) * (S.stationIdDuckGain == null ? 1 : S.stationIdDuckGain)));
+  player.volume = Math.min(1, Math.max(0, master * chMult * kindMult * musicMult * levelerGainFor(player) * (S.tuneFadeGain == null ? 1 : S.tuneFadeGain) * (S.sleepFadeGain == null ? 1 : S.sleepFadeGain) * (S.creditsDuckGain == null ? 1 : S.creditsDuckGain) * (S.stationIdDuckGain == null ? 1 : S.stationIdDuckGain)));
 
   // Credits-squeeze video mode (playback.js's startCreditsSpeedup) plays a
   // real upNext-pool promo with its own audio while #player is force-muted
   // for the sped-up credits — gets the same ad-kind layering `player`
-  // itself would get for an upNext bumper (upNext is already one of the
-  // isAdKind types above), applied here since applyVolume already re-runs
-  // on every volume-relevant event (+/-, mute, channel change) rather than
-  // needing its own separate event wiring.
+  // itself would get for an upNext bumper, leveled as the promo it is,
+  // applied here since applyVolume already re-runs on every volume-relevant
+  // event (+/-, mute, channel change) rather than needing its own separate
+  // event wiring.
   if (S.creditsSpeedupActive) {
-    creditsSqueezeVideoEl.volume = Math.min(1, Math.max(0, master * chMult * (typeof S.config.adVolume === 'number' ? S.config.adVolume : 1)));
+    creditsSqueezeVideoEl.volume = Math.min(1, Math.max(0, master * chMult * adMult * levelerGainFor(creditsSqueezeVideoEl)));
   }
 
   // A registered overlay audio source (registerOverlayAudioSource,
   // plugins.js) sits outside the channel/break-kind layering above — it's a
-  // background source, not whatever's on screen — so it only ever gets
-  // master volume × its own dedicated overlay-volume slider.
+  // background source, not whatever's on screen — so it gets master volume
+  // × its own dedicated overlay-volume slider, leveled like a program so the
+  // slider keeps meaning "this much of the show's loudness".
   overlayAudioEntries().forEach((src) => {
     const mult = typeof src.overlayVolume === 'function' ? src.overlayVolume() : 0.6;
-    src.el.volume = Math.min(1, Math.max(0, master * mult));
+    src.el.volume = Math.min(1, Math.max(0, master * mult * levelerGainFor(src.el)));
   });
   refreshSfxGainLevel();
 }

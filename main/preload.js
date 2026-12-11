@@ -171,6 +171,10 @@ contextBridge.exposeInMainWorld('api', {
   // Volume leveler (media/loudness.js): a local file's loudness in LUFS
   // (measured with ffmpeg on first ask, then cached), and a background sweep.
   getLoudness: (filePath, duration) => ipcRenderer.invoke('loudness:get', filePath, duration),
+  // { lufs, step, curve } for a file: its short-term loudness curve drives SMOOTH mode.
+  getLoudnessProfile: (filePath, duration) => ipcRenderer.invoke('loudness:profile', filePath, duration),
+  // Cached loudness for many paths at once ({ [path]: lufs }), never measuring.
+  peekLoudness: (paths) => ipcRenderer.invoke('loudness:peek', paths),
   prefetchLoudness: (items) => ipcRenderer.invoke('loudness:prefetch', items),
   cancelLoudnessPrefetch: () => ipcRenderer.invoke('loudness:cancelBackground'),
   getLoudnessStatus: () => ipcRenderer.invoke('loudness:status'),
