@@ -3,11 +3,11 @@
 // the video-only ASPECT RATIO setting (aspectMode, power.js) which only
 // affects object-fit on #player.
 import { getChannel } from '../core/channels.js';
-import { crtContainer, displayFrameEl, player, setupScreen } from '../core/dom.js';
+import { crtContainer, displayFrameEl, hintBarEl, player, setupScreen } from '../core/dom.js';
 import { getPluginChannelDisplaySettings, getPluginChannelEntryForNumber, getThemePack } from '../plugin/host.js';
 import { paintedBoxThemeId } from './identity.js';
 import { computeLivePosition } from '../core/schedule.js';
-import { S } from '../core/state.js';
+import { S, onHistoryChange } from '../core/state.js';
 
 // Per-channel RESOLUTION override (ch.resolutionOverride, setup-channels.js)
 // — same "inherit box default" shape as ch.aspectRatio (CHANNEL_ASPECT_OPTIONS,
@@ -734,6 +734,71 @@ export function applyDisplayMode() {
   window.dispatchEvent(new CustomEvent('reruntv:display-mode', { detail: { aspect } }));
 }
 
+// ---------- Full-width hint bar ----------
+// The hint bar normally sits under the picture inside #display-frame, so a 4:3
+// box (or a simulated resolution) makes it only as wide as the picture. With
+// Look › Clock & hint bar › "Hint bar spans the whole screen" on, it moves out
+// to the bottom of #app, edge to edge, and the frame is fitted into the space
+// above it (#app's padding-bottom), so it still pushes the picture up rather
+// than covering it.
+const hintBarHome = hintBarEl ? { parent: hintBarEl.parentElement, next: hintBarEl.nextSibling } : null;
+let hintBarFullWidthApplied = false;
+
+/**
+ * Whether the hint bar should span the whole window (display.hintBarFullWidth).
+ * @returns {boolean} True when the setting is on.
+ */
+function hintBarFullWidth() {
+  return !!(S.config && S.config.display && S.config.display.hintBarFullWidth === true);
+}
+
+/**
+ * Puts the hint bar where the setting says (under the picture, or along the
+ * bottom of the window) and reserves its height at the bottom of #app.
+ * @param {?HTMLElement} appEl The #app element.
+ * @param {boolean} setupShowing Whether the setup screen is up (the bar is hidden then).
+ * @returns {number} The height reserved for the bar, in pixels.
+ */
+function placeHintBar(appEl, setupShowing) {
+  if (!hintBarEl || !hintBarHome || !appEl) return 0;
+  const full = hintBarFullWidth();
+  hintBarFullWidthApplied = full;
+  if (full && hintBarEl.parentElement !== appEl) {
+    appEl.appendChild(hintBarEl);
+  } else if (!full && hintBarEl.parentElement !== hintBarHome.parent) {
+    const next = hintBarHome.next && hintBarHome.next.parentNode === hintBarHome.parent ? hintBarHome.next : null;
+    hintBarHome.parent.insertBefore(hintBarEl, next);
+  }
+  hintBarEl.classList.toggle('hint-bar-full-width', full);
+  const reserve = full && !setupShowing ? hintBarEl.offsetHeight : 0;
+  appEl.style.paddingBottom = reserve ? `${reserve}px` : '';
+  return reserve;
+}
+
+/**
+ * Re-applies the display mode when the full-width hint bar setting changed
+ * (from setup, the TV menu, undo or another window).
+ */
+function syncHintBarPlacement() {
+  if (hintBarFullWidth() !== hintBarFullWidthApplied) applyDisplayMode();
+}
+onHistoryChange(syncHintBarPlacement);
+window.addEventListener('reruntv:config-replaced', syncHintBarPlacement);
+
+// The bar's height changes as it slides in and out (H) or wraps to a second
+// line; the frame above it follows, one fit per frame at most.
+let hintBarFitQueued = false;
+if (hintBarEl && typeof ResizeObserver === 'function') {
+  new ResizeObserver(() => {
+    if (!hintBarFullWidthApplied || hintBarFitQueued) return;
+    hintBarFitQueued = true;
+    requestAnimationFrame(() => {
+      hintBarFitQueued = false;
+      applyDisplayModeNow();
+    });
+  }).observe(hintBarEl);
+}
+
 /**
  * Applies the effective display mode: the window aspect lock, the display frame's simulated size
  * and resolution, the overlay layer bounds and the overlay layouts.
@@ -758,8 +823,10 @@ function applyDisplayModeNow() {
   // below — so both the native and simulated-resolution cases compute this
   // target in JS instead.
   const appEl = displayFrameEl.parentElement;
+  const setupShowing = setupScreen && !setupScreen.classList.contains('hidden');
+  const hintReserve = placeHintBar(appEl, setupShowing);
   const availW = appEl ? appEl.clientWidth : window.innerWidth;
-  const availH = appEl ? appEl.clientHeight : window.innerHeight;
+  const availH = Math.max(1, (appEl ? appEl.clientHeight : window.innerHeight) - hintReserve);
 
   // The Control Center is an administration workspace, not set-top-box
   // output. Keeping it inside a simulated 4:3/240-line frame produced large
@@ -768,7 +835,7 @@ function applyDisplayModeNow() {
   // modes faithful to the selected box aspect/resolution. The window aspect
   // lock remains the user's explicit window preference; only the content
   // frame is decoupled here.
-  const setupVisible = setupScreen && !setupScreen.classList.contains('hidden');
+  const setupVisible = setupShowing;
   displayFrameEl.classList.toggle('display-frame-control-center', Boolean(setupVisible));
   if (setupVisible) {
     root.setProperty('--display-frame-width', `${Math.max(1, availW)}px`);

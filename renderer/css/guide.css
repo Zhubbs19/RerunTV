@@ -1021,6 +1021,19 @@ html[data-mode="tv"] [data-hint-requires]:not(.hint-available) { display: none !
   transition-duration: var(--hint-bar-hide-duration);
 }
 
+/* "Hint bar spans the whole screen" (display/mode.js placeHintBar): the bar
+   moves out of #display-frame to the bottom edge of #app, edge to edge past
+   any pillarbox, and #app's padding-bottom keeps the picture above it. Hidden
+   with the TV screen, since it is no longer inside it. */
+.hint-bar.hint-bar-full-width {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 401;
+}
+body:has(#tv-screen.hidden) .hint-bar.hint-bar-full-width { display: none; }
+
 .hint-bar.motion-instant,
 .hint-bar.motion-instant.is-hidden {
   transition: none;
