@@ -374,7 +374,8 @@ the guide also scrolls backward into the past.
 - **Theme-scoped guide genre colors** — opt-in palettes for movie, news, sports, kids, and
   any custom taxonomy genre; selected programs keep the theme's own focus treatment
 - **Animated hint bar** — optional slide-up/slide-down transitions with independently
-  adjustable reveal and hide timing (and automatic reduced-motion handling)
+  adjustable reveal and hide timing (and automatic reduced-motion handling), and an option
+  to run it edge to edge under a 4:3 picture
 - **Auto-curation** — tag content by facets (era, mood, rating, etc.), then let day-part
   templates and a scheduler assemble channel lineups from the pool automatically
 - **AUTO display mode** — simulates an era-appropriate resolution/aspect ratio per file or
@@ -382,8 +383,9 @@ the guide also scrolls backward into the past.
 - **Power & auto-standby** with a CRT collapse/warm-up animation
 - **Shut down the PC from the box** (opt-in, SYSTEM › POWER) — SHUT DOWN PC in the TV menu
   and on the companion remote, always with a 20-second countdown and CANCEL
-- **Volume leveler** — evens out loud and quiet shows and commercials; CONSISTENT levels
-  everything to one common volume
+- **Volume leveler** — plays shows and commercials at one steady loudness: each file is
+  measured end to end and brought to a house level picked from your own shows; SMOOTH also
+  evens out loud scenes inside a show
 - **Synthesized sound effects** (channel click, volume tick, power thunk) — no audio files
 - **Automatic codec repair** — files Chromium can't decode are transcoded to H.264 once via
   ffmpeg; the original moves to `_originals_backup/`, never deleted

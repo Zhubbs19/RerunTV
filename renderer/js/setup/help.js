@@ -183,7 +183,7 @@ const HELP_GUIDE = [
   { group: 'SECTION 6 — HOUSEHOLD, LIBRARY & SYSTEM', title: '6.1 Volume Controls', body: [
     'The box has two separate volume levels — CONTENT (your shows) and COMMERCIAL/BUMPER — both set as a percentage you can adjust live with the +/- keys. Turn up the commercial volume if your ads always sound quiet, or down if they blast.',
     'NOTE: Any individual channel or block can set its own volume, which always overrides the two sliders above.',
-    'VOLUME LEVELER (PICTURE & SOUND › VOLUME) evens out loud and quiet files. ON evens them out; CONSISTENT brings every show and commercial to one slightly lower common volume, so a loud ad no longer jumps out and a quiet file is not stuck below the rest. Each file is measured once in the background.',
+    'VOLUME LEVELER (PICTURE & SOUND › SOUND) plays shows, movies and commercials at one steady loudness. Each file is measured end to end once in the background, and everything is turned down to a house level picked from your own shows (House level, blank for Auto), so turn the TV up a little once. ON evens out files; SMOOTH also evens out loud scenes inside a show. A file not measured yet starts at a typical ad’s or show’s level, never at full volume.',
     'VINTAGE CRT AUDIO FILTER & SFX softens the sound a bit and can add a faint hum and mechanical click sounds, for that old-TV-speaker feel.',
   ] },
   { group: 'SECTION 6 — HOUSEHOLD, LIBRARY & SYSTEM', title: '6.2 The Companion App (Phone Browser Page)', body: [

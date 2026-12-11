@@ -19,11 +19,12 @@ export default function SoundPage() {
 
       <section>
         <h2>The volume leveler</h2>
-        <p>Files from different sources are rarely mastered to the same loudness. The leveler measures each file once in the background and evens them out:</p>
+        <p>Files from different sources are rarely mastered to the same loudness, and commercials are mastered loudest of all. The leveler measures each file end to end once in the background and turns everything to one house level, picked from your own shows, so a loud ad no longer jumps out:</p>
         <ul>
-          <li><strong>On</strong> evens out loud and quiet files.</li>
-          <li><strong>Consistent</strong> brings every show and commercial to one slightly lower common volume, so a loud ad no longer jumps out and a quiet file isn't stuck below the rest.</li>
+          <li><strong>On</strong> evens out shows, movies and commercials, file to file.</li>
+          <li><strong>Smooth</strong> also evens out loud scenes inside a show, using each file's loudness curve.</li>
         </ul>
+        <p>The house level sits low enough that nothing has to be raised past what the player can do; turn the TV up a little once and it stays even. A file not measured yet starts at a typical ad's or show's level, never at full volume.</p>
       </section>
 
       <section>
