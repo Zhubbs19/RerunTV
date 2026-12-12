@@ -6,6 +6,10 @@ Each GitHub release lists the entries that are new since the release before it.
 
 ## 2026-12-11
 
+- Interface size now follows your screen’s real resolution, whatever Windows display scaling is set to: a 4K TV looks the same at 300% scaling as at 100%, where before it came out too big. AUTO still picks the size; LOOK › SIZES › Interface size sets it by hand and now goes up to 300%.
+- Picture in the guide (PICTURE & SOUND, and GUIDE PICTURE in the TV menu): the show in the guide’s and menus’ corner picture keeps its shape with thin black bars instead of being stretched to fill the box. Choose FILL to crop it to the box or STRETCH for the old look.
+- Fixed: on Classic ’05, HD ’15 and Cloud Guide ’16 the Quick Menu, Main Menu and other pages stopped short of the bottom of the screen, leaving an empty strip where the hint bar was. They now reach the bottom edge.
+- Classic ’05’s strip under the full guide is smaller, so the guide shows one more channel.
 - Fixed: a channel’s logo on the bar after tuning could hang over the edge of the bar. It now sits inside it on Classic ’05, HD ’15 and Cloud Guide ’16, right beside the channel number.
 - The hint bar can span the whole screen: with LOOK › CLOCK & HINT BAR › Hint bar spans the whole screen on, it runs edge to edge along the bottom, past the black bars of a 4:3 picture, and the picture moves up to sit above it. It is in the TV menu as HINT BAR FULL WIDTH.
 - The volume leveler is rebuilt so shows, movies and commercials really do play at one loudness. Before, it aimed louder than most shows and couldn’t raise them, so ads stayed well above the programs. Now it turns everything down to a house level picked from your own shows (PICTURE & SOUND › SOUND › House level, blank for Auto): turn the TV up a little once and it stays even. Each file is measured end to end, an ad not measured yet starts at an ad’s level instead of full volume, and the box’s own sounds follow. The new SMOOTH mode also evens out loud scenes inside a show. New boxes start with the leveler on; an old leveler loudness goes back to Auto.
