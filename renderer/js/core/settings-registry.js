@@ -4077,6 +4077,23 @@ export const SETTINGS = [
     synonyms: 'boot startup launch power on standby always on',
     tv: { section: 'power', label: 'WHEN RERUNTV STARTS' },
   },
+  // Read by main.js when it creates the TV window; otherwise the window comes
+  // back as it was left on that screen (screen-placement.js).
+  {
+    id: 'launch-fullscreen',
+    path: ['controls', 'launchFullScreen'],
+    label: 'Start full screen',
+    help: 'ALWAYS opens the TV full screen every time RerunTV starts. To start in TV mode as well, set Usage mode to TV under SYSTEM › THIS DEVICE.',
+    type: 'choice',
+    choices: [['remember', 'As I left it'], ['always', 'Always']],
+    default: 'remember',
+    fill: true,
+    home: 'audio/system',
+    bound: true,
+    level: 'basic',
+    synonyms: 'full screen fullscreen startup launch boot maximize kiosk tv mode',
+    tv: { section: 'power', label: 'START FULL SCREEN' },
+  },
   {
     id: 'sleep-fade-seconds',
     path: ['controls', 'sleepFadeSeconds'],

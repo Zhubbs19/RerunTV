@@ -224,7 +224,9 @@ function createWindow(overrides = {}) {
     if (!url.startsWith('app://bundle/')) event.preventDefault();
   });
   if (placement.isMaximized) mainWindow.maximize();
-  if (placement.isFullScreen && !KIOSK) mainWindow.setFullScreen(true);
+  // SYSTEM › Start full screen: Always overrides how the window was left.
+  const launchFullScreen = ((bootConfig.controls || {}).launchFullScreen) === 'always';
+  if ((placement.isFullScreen || launchFullScreen) && !KIOSK) mainWindow.setFullScreen(true);
   // The launch flag rides on the page URL, the same ?mode= a browser client
   // uses, so usage-mode.js has one place to read it from.
   mainWindow.loadURL(`app://bundle/renderer/index.html${LAUNCH_MODE ? `?mode=${LAUNCH_MODE}` : ''}`);
