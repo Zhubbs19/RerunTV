@@ -14,7 +14,7 @@ import { breakEndAt } from '../core/interstitials.js';
 import { cancelUpNextBar, resetActiveBreakState } from './breaks.js';
 import { resetCreditsSpeedup } from './broadcast-fx.js';
 import { cancelAllInterrupts, getThemePack, interruptEntries, overlayAudioEntries, runCoreHooks } from '../plugin/host.js';
-import { POWER_OFF_ANIM_MS, POWER_ON_ANIM_MS, S, viewNow, commitInPlace } from '../core/state.js';
+import { POWER_OFF_ANIM_MS, POWER_ON_ANIM_MS, S, viewNow, commitInPlace, onHistoryChange } from '../core/state.js';
 import { stopShuttle } from './timemachine.js';
 import { autoHideAfter, getDisplayTitle, settingNumber } from '../core/util.js';
 import { effectiveThemeId } from '../display/identity.js';
@@ -676,6 +676,23 @@ export function refreshPictureArea() {
 }
 
 /**
+ * The share of the picture Fill thin bars may crop (display.thinBarFillPct, 0-10 %, default 3).
+ * @returns {number} A fraction, 0 when the setting is off.
+ */
+function thinBarFillLimit() {
+  const pct = settingNumber(S.config.display && S.config.display.thinBarFillPct);
+  return Math.min(10, Math.max(0, pct === null ? 3 : pct)) / 100;
+}
+// The setting is a plain registry row (setup and the TV menu), so re-frame when it changes.
+let framedThinBarLimit = null;
+onHistoryChange(() => {
+  const limit = thinBarFillLimit();
+  if (limit === framedThinBarLimit) return;
+  framedThinBarLimit = limit;
+  refreshPictureArea();
+});
+
+/**
  * Frames the picture, then tells the logo bug where the picture ended up so a
  * bug anchored to the picture (DISPLAY › Logo bug) can follow it.
  * @param {number} videoWidth The video's intrinsic width (0 when not loaded).
@@ -731,6 +748,17 @@ function applyTvBezelInner(videoWidth, videoHeight, ch) {
     const screenAspect = containerW / containerH;
     const maxCrop = Math.min(0.6, Math.max(0.02, (Number.isFinite(display.autoFillMaxCropPct) ? display.autoFillMaxCropPct : 30) / 100));
     if (videoAspect > screenAspect && (1 - screenAspect / videoAspect) <= maxCrop) effective = 'fill';
+  }
+  // Thin bars (PICTURE & SOUND › Fill thin bars): a show only slightly off the
+  // screen's shape (a 1.85:1 film above a TV's hint bar) would leave a few
+  // pixels of black at two edges; when closing them crops no more than this
+  // share of the picture, fill instead. A channel's own aspect setting wins.
+  if (effective === 'contain' && !(ch && ch.aspectRatio)) {
+    const limit = thinBarFillLimit();
+    const videoAspect = contentW / contentH;
+    const screenAspect = containerW / containerH;
+    const crop = 1 - Math.min(videoAspect / screenAspect, screenAspect / videoAspect);
+    if (limit > 0 && crop > 0 && crop <= limit) effective = 'fill';
   }
   const ratio = CROP_RATIOS[effective];
 

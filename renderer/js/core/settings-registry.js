@@ -2034,6 +2034,24 @@ export const SETTINGS = [
     synonyms: 'widescreen letterbox black bars crop zoom scope cinemascope',
     tv: { section: 'picture', label: 'FILL WIDESCREEN', apply: 'pictureArea' },
   },
+  // A show only slightly off the screen's shape leaves a few pixels of black at
+  // two edges (a 1.85:1 film above a TV's hint bar); playback/power.js fills
+  // instead when that crops no more than this.
+  {
+    id: 'aspect-thin-bars',
+    path: ['display', 'thinBarFillPct'],
+    label: 'Fill thin bars',
+    help: 'A show almost the screen\'s shape fills it instead of leaving thin black bars, when that crops no more than this much of the picture. 0 keeps every bar.',
+    type: 'number',
+    range: { min: 0, max: 10, unit: '% of the picture' },
+    default: 3,
+    fill: true,
+    home: 'display/picture',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'thin black bars letterbox sliver gap edge crop fill zoom',
+    tv: { section: 'picture', label: 'FILL THIN BARS' },
+  },
   // How the live picture sits in the guide's and menus' corner box (cable-guide
   // picture-box.js): the box is 16:9 whatever the show, so it fits with bars by
   // default instead of stretching a 4:3 or a 2.35:1 show to the box.
@@ -4524,7 +4542,7 @@ const CARD_LISTS = {
   'display/picture': [
     ['crt', 'CRT effect', ['crt-enabled', 'crt-scanlines', 'crt-vignette', 'crt-grain', 'crt-flicker', 'crt-curvature', 'crt-whole-screen', 'crt-ignore-theme-bias']],
     ['motion', 'Motion', ['boot-power-anim', 'guide-anim', 'guide-anim-speed']],
-    ['shape', 'Picture mode & aspect', ['picture-mode', 'aspect-mode', 'aspect-bars', 'aspect-autofill', 'aspect-autofill-max', 'guide-picture-fit', 'movie-mode', 'bezel-inset']],
+    ['shape', 'Picture mode & aspect', ['picture-mode', 'aspect-mode', 'aspect-bars', 'aspect-autofill', 'aspect-autofill-max', 'aspect-thin-bars', 'guide-picture-fit', 'movie-mode', 'bezel-inset']],
     ['static', 'Channel static', ['static-enabled', 'static-intensity', 'static-duration']],
   ],
   'guidetm/guidegrid': [

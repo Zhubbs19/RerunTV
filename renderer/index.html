@@ -1312,6 +1312,11 @@
               <div class="setting-row-control"><input type="number" id="aspect-autofill-max" min="2" max="60" value="30"> <span class="setting-row-unit">% of the width</span></div>
               <p class="setting-row-help">Very wide films keep their bars rather than losing more than this. 16:9 is 0%, 2.35:1 is about 24%.</p>
             </div>
+            <div class="setting-row" data-setting="aspect-thin-bars" data-synonyms="thin black bars letterbox sliver gap edge crop fill zoom">
+              <label class="setting-row-label" for="aspect-thin-bars">Fill thin bars</label>
+              <div class="setting-row-control"><input type="number" id="aspect-thin-bars" min="0" max="10" value="3"> <span class="setting-row-unit">% of the picture</span></div>
+              <p class="setting-row-help">A show almost the screen's shape fills it instead of leaving thin black bars, when that crops no more than this much of the picture. 0 keeps every bar.</p>
+            </div>
             <div class="setting-row" data-setting="guide-picture-fit" data-synonyms="picture box guide preview corner video aspect fit crop stretch letterbox bars">
               <label class="setting-row-label" for="guide-picture-fit">Picture in the guide</label>
               <div class="setting-row-control"><select id="guide-picture-fit">
