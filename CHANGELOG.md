@@ -6,6 +6,7 @@ Each GitHub release lists the entries that are new since the release before it.
 
 ## 2026-12-11
 
+- Fill thin bars (PICTURE & SOUND, and the TV menu): a show almost the screen’s shape, like a widescreen film above the hint bar, now fills the screen instead of leaving a thin black band at the top and bottom, when that crops no more than 3% of the picture. Set it from 0 (keep every bar) to 10%.
 - Interface size now follows your screen’s real resolution, whatever Windows display scaling is set to: a 4K TV looks the same at 300% scaling as at 100%, where before it came out too big. AUTO still picks the size; LOOK › SIZES › Interface size sets it by hand and now goes up to 300%.
 - Picture in the guide (PICTURE & SOUND, and GUIDE PICTURE in the TV menu): the show in the guide’s and menus’ corner picture keeps its shape with thin black bars instead of being stretched to fill the box. Choose FILL to crop it to the box or STRETCH for the old look.
 - Fixed: on Classic ’05, HD ’15 and Cloud Guide ’16 the Quick Menu, Main Menu and other pages stopped short of the bottom of the screen, leaving an empty strip where the hint bar was. They now reach the bottom edge.
