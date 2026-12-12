@@ -113,8 +113,7 @@ html[data-ui="cable-guide"] :is(.btn, .hint-bar, .episode-status-bug, .confirm-d
 
 /* The remote hint bar under the screen, in the skin's face and colours. Its
    keys are live TV's, so it steps out of sight while a menu or page is up
-   (the guide hides it already, guide.css); visibility keeps the screen from
-   resizing under the page. */
+   (the guide hides it already, guide.css). */
 html[data-ui="cable-guide"] .hint-bar {
   background: var(--cg-page);
   border-top: 2px solid var(--cg-header-rule);
@@ -124,7 +123,11 @@ html[data-ui="cable-guide"] .hint-bar {
   font-weight: var(--cg-weight);
   letter-spacing: .04em;
 }
-html[data-ui="cable-guide"][data-ui-overlay] .hint-bar { visibility: hidden; }
+/* Gone, not just invisible: the menus and pages are drawn inside .crt, which
+   clips, so a kept-but-hidden bar left an empty strip under them. Collapsing it
+   lets .crt (and, full width, the frame above #app's reserve) reach the bottom
+   edge, as the boxes' menus did. */
+html[data-ui="cable-guide"][data-ui-overlay] .hint-bar { display: none; }
 /* Hidden (H), the rule above would leave its 2px top border as a strip under the picture. */
 html[data-ui="cable-guide"] .hint-bar.is-hidden { border-top-width: 0; }
 
@@ -329,6 +332,10 @@ html[data-ui="cable-guide"][data-picture-box="on"] #tv-screen .crt #player {
   right: auto !important;
   bottom: auto !important;
   aspect-ratio: auto;
+  /* The box is 16:9 whatever the show: PICTURE & SOUND › Picture in the guide
+     (--picture-box-fit, picture-box.js) says how the show sits in it. Over the
+     inline fill live playback sets for a box already shaped to the show. */
+  object-fit: var(--picture-box-fit, contain) !important;
   border: 0;
   border-radius: 0;
   box-shadow: var(--cg-lift);
@@ -3474,7 +3481,10 @@ html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid.full:not(.d
   align-items: center;
   justify-content: center;
   background: linear-gradient(180deg, #5485ae, #41699a);
-  font-size: calc(100cqw / var(--grid-units));
+  /* Smaller than the box's own: at full size the strip took a sixth of a TV
+     screen from the listings. .62 frees room for one more channel row on a
+     16:9 TV. Everything inside is in this em. */
+  font-size: calc(100cqw / var(--grid-units) * .62);
   text-shadow: none;
 }
 html[data-ui="cable-guide"][data-guide-layout="classic"] .guide-grid .cg-promo-panel {

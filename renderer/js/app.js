@@ -1592,7 +1592,7 @@ export function applyConfigDefaults(config) {
   // it's a real look change, not a bugfix.
   if (!config.crtIntensity.overlayScope) config.crtIntensity.overlayScope = 'video';
   if (!config.display) config.display = { clock24: false, guideSlots: 3 };
-  if (!['auto', '100', '125', '150', '175', '200'].includes(String(config.display.uiScale || 'auto'))) {
+  if (!['auto', '100', '125', '150', '175', '200', '250', '300'].includes(String(config.display.uiScale || 'auto'))) {
     config.display.uiScale = 'auto';
   }
   if (!config.display.uiScale) config.display.uiScale = 'auto';

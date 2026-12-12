@@ -59,3 +59,29 @@ test('a multiplier (setup in TV mode) stacks on the interface size, capped at 3x
   assert.equal(normalizeUiScaleMultiplier(5), 1);
   assert.equal(normalizeUiScaleMultiplier(undefined), 1);
 });
+
+test('sizes follow the screen\'s real pixels, not Windows display scaling', () => {
+  // A 4K TV at 300 % reports 1280x720 but looks like a 4K TV at 100 %: a 1920x1080 page.
+  assert.equal(resolveUiScale('auto', { width: 1280, height: 720 }, 3), 2 / 3);
+  assert.equal(1280 / resolveUiScale('auto', { width: 1280, height: 720 }, 3), 1920);
+  assert.equal(resolveUiScale('auto', { width: 3840, height: 2160 }, 1), 2);
+  // 1080p at 150 % gets the same page as 1080p at 100 % (1536 wide).
+  assert.equal(1280 / resolveUiScale('auto', { width: 1280, height: 720 }, 1.5), 1920 / resolveUiScale('auto', { width: 1920, height: 1080 }, 1));
+  // A manual size is in real pixels too, and the new large steps are accepted.
+  assert.equal(resolveUiScale('300', { width: 1280, height: 720 }, 3), 1);
+  assert.equal(normalizeUiScalePreference('250'), '250');
+  // No scale factor (or a bad one) is 100 %.
+  assert.equal(resolveUiScale('auto', { width: 1920, height: 1080 }), 1.25);
+  assert.equal(resolveUiScale('auto', { width: 1920, height: 1080 }, 0), 1.25);
+});
+
+test('the window zoom divides by the display\'s scale factor', () => {
+  let zoomFactor = 1;
+  const window = {
+    isDestroyed: () => false,
+    getContentBounds: () => ({ width: 1280, height: 720 }),
+    webContents: { getZoomFactor: () => zoomFactor, setZoomFactor: (value) => { zoomFactor = value; } },
+  };
+  assert.equal(applyWindowUiScale(window, 'auto', 1, 3), 2 / 3);
+  assert.equal(applyWindowUiScale(window, '100', 1, 3), 1 / 3);
+});

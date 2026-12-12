@@ -79,7 +79,9 @@ export function wholeRows(list, active = () => true) {
     const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
     const room = list.clientHeight - pad;
     if (room < row) return;
-    const height = Math.floor((room - row) / pitch) * pitch + row + pad;
+    // A row's pitch is fractional on a scaled screen (105.25 px on a 4K TV), so
+    // a row that fits to within a pixel would floor away: allow 2% of a row.
+    const height = Math.floor((room - row) / pitch + 0.02) * pitch + row + pad;
     if (height < list.clientHeight - 0.5) list.style.maxHeight = `${height}px`;
   };
   const later = () => { if (!frame) frame = requestAnimationFrame(fit); };

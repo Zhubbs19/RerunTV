@@ -2034,6 +2034,24 @@ export const SETTINGS = [
     synonyms: 'widescreen letterbox black bars crop zoom scope cinemascope',
     tv: { section: 'picture', label: 'FILL WIDESCREEN', apply: 'pictureArea' },
   },
+  // How the live picture sits in the guide's and menus' corner box (cable-guide
+  // picture-box.js): the box is 16:9 whatever the show, so it fits with bars by
+  // default instead of stretching a 4:3 or a 2.35:1 show to the box.
+  {
+    id: 'guide-picture-fit',
+    path: ['display', 'guidePictureFit'],
+    label: 'Picture in the guide',
+    help: 'How the show fits the small picture in the guide and menus. FIT keeps its shape with black bars, FILL crops it to fill the box, STRETCH fills the box out of shape.',
+    type: 'choice',
+    choices: [['contain', 'Fit (black bars)'], ['cover', 'Fill (crop)'], ['fill', 'Stretch']],
+    default: 'contain',
+    fill: true,
+    home: 'display/picture',
+    bound: true,
+    level: 'advanced',
+    synonyms: 'picture box guide preview corner video aspect fit crop stretch letterbox bars',
+    tv: { section: 'picture', label: 'GUIDE PICTURE' },
+  },
   {
     id: 'aspect-autofill-max',
     path: ['display', 'autoFillMaxCropPct'],
@@ -2948,13 +2966,13 @@ export const SETTINGS = [
     id: 'ui-scale',
     path: ['display', 'uiScale'],
     label: 'Interface size',
-    help: 'AUTO enlarges everything on high-resolution displays.',
+    help: 'Sized from the screen\'s real resolution, whatever Windows display scaling is set to. AUTO enlarges everything on high-resolution screens.',
     type: 'choice',
-    choices: [['auto', 'Auto (Recommended)'], ['100', '100%'], ['125', '125%'], ['150', '150%'], ['175', '175%'], ['200', '200%']],
+    choices: [['auto', 'Auto (Recommended)'], ['100', '100%'], ['125', '125%'], ['150', '150%'], ['175', '175%'], ['200', '200%'], ['250', '250%'], ['300', '300%']],
     default: 'auto',
     home: 'guide/sizes',
     level: 'advanced',
-    synonyms: 'zoom scale text size',
+    synonyms: 'zoom scale text size dpi windows display scaling 4k resolution',
   },
   // Setup is reachable from a remote in TV mode (docs/design/15), and its
   // desk-sized type can't be read across a room: while it is open in TV mode
@@ -4506,7 +4524,7 @@ const CARD_LISTS = {
   'display/picture': [
     ['crt', 'CRT effect', ['crt-enabled', 'crt-scanlines', 'crt-vignette', 'crt-grain', 'crt-flicker', 'crt-curvature', 'crt-whole-screen', 'crt-ignore-theme-bias']],
     ['motion', 'Motion', ['boot-power-anim', 'guide-anim', 'guide-anim-speed']],
-    ['shape', 'Picture mode & aspect', ['picture-mode', 'aspect-mode', 'aspect-bars', 'aspect-autofill', 'aspect-autofill-max', 'movie-mode', 'bezel-inset']],
+    ['shape', 'Picture mode & aspect', ['picture-mode', 'aspect-mode', 'aspect-bars', 'aspect-autofill', 'aspect-autofill-max', 'guide-picture-fit', 'movie-mode', 'bezel-inset']],
     ['static', 'Channel static', ['static-enabled', 'static-intensity', 'static-duration']],
   ],
   'guidetm/guidegrid': [

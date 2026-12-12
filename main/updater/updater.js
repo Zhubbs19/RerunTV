@@ -338,7 +338,7 @@ function progressPlacement(parent) {
       cursorDisplay: screen.getDisplayNearestPoint(screen.getCursorScreenPoint()),
     });
     const preference = normalizeUiScalePreference(((loadConfig() || {}).display || {}).uiScale);
-    return { scale: resolveUiScale(preference, placement.bounds), area: placement.display.workArea };
+    return { scale: resolveUiScale(preference, placement.bounds, placement.display.scaleFactor), area: placement.display.workArea };
   } catch (e) {
     const { screen } = require('electron');
     return { scale: 1, area: screen.getPrimaryDisplay().workArea };

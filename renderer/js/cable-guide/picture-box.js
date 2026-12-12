@@ -8,7 +8,7 @@
 // Pages call showPictureBox() when they open and hidePictureBox() when they
 // close; moving #player into the box is the page's job (step 2 onward).
 import { runCoreHooks } from '../plugin/host.js';
-import { S } from '../core/state.js';
+import { S, onHistoryChange } from '../core/state.js';
 import { GRID_UNITS, pictureBoxRect, sameRect } from './model.js';
 
 // The published picture box in `.crt` local pixels, or null while the picture is full screen.
@@ -38,6 +38,20 @@ export function dimmedBackdrop() {
     && !!(S.config && S.config.display && S.config.display.cloudBackdrop === 'dimmed');
 }
 
+const PICTURE_FITS = ['contain', 'cover', 'fill'];
+
+/**
+ * Writes PICTURE & SOUND › Picture in the guide (display.guidePictureFit) as --picture-box-fit,
+ * the object-fit cable-guide.css gives the picture while it sits in the box.
+ */
+export function applyPictureBoxFit() {
+  const value = S.config && S.config.display && S.config.display.guidePictureFit;
+  document.documentElement.style.setProperty('--picture-box-fit', PICTURE_FITS.includes(value) ? value : 'contain');
+}
+// A change from setup, the TV menu, undo or another window.
+onHistoryChange(applyPictureBoxFit);
+window.addEventListener('reruntv:config-replaced', applyPictureBoxFit);
+
 /**
  * Publishes a picture box as CSS variables and the 'picture-box-change' hook, if it changed. With
  * the dimmed backdrop a requested box becomes `html[data-cg-backdrop="dimmed"]` instead: the
@@ -55,6 +69,7 @@ function write(rect) {
   current = rect;
   const root = document.documentElement;
   if (rect) {
+    applyPictureBoxFit();
     root.dataset.pictureBox = 'on';
     for (const key of ['left', 'top', 'width', 'height']) root.style.setProperty(`--picture-box-${key}`, `${rect[key]}px`);
   } else {

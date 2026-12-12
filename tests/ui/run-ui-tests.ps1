@@ -49,7 +49,13 @@ param(
     # JSON merged into the THROWAWAY copy's channels.json before launch (one level deep:
     # an object value is merged into the section, anything else replaces it), for a check
     # that needs a setting read only at start-up, e.g. '{"network":{"mcpEnabled":true}}'.
-    [string]$ConfigJson = ''
+    [string]$ConfigJson = '',
+    # Open the window full screen on the display with this label (as Electron reports it,
+    # e.g. the TV's), instead of maximized on the default screen.
+    [string]$DisplayLabel = '',
+    # Launch in this usage mode (main.js --mode=), e.g. tv.
+    [ValidateSet('', 'tv', 'desktop')]
+    [string]$Mode = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -167,9 +173,19 @@ if ($UserDataSource) {
 # every run screenshots at the same size; x/y are included because
 # main/config/window-state.js's boundsOnScreen() rejects a saved state without
 # numeric coordinates and silently falls back to the small default.
-@{ isMaximized = $true; width = 1600; height = 1000; x = 40; y = 40 } |
-    ConvertTo-Json -Compress |
-    Set-Content -Path (Join-Path $userDataDir 'window-state.json') -Encoding utf8 -NoNewline
+# With -DisplayLabel the state names that screen instead (screen-placement.js
+# finds it by label when the id doesn't match) and opens full screen there, the
+# way the box is watched. Written without a byte-order mark: Windows
+# PowerShell's -Encoding utf8 adds one, JSON.parse rejects it, and the app
+# silently fell back to its default placement.
+if ($DisplayLabel) {
+    $screenRecord = @{ label = $DisplayLabel; bounds = @{ x = 0; y = 0; width = 1280; height = 720 }; isMaximized = $false; isFullScreen = $true }
+    $windowState = @{ isMaximized = $false; width = 1280; height = 720; x = 0; y = 0; screens = @{ '0' = $screenRecord }; last = @{ id = '0'; label = $DisplayLabel }; preferred = $null } |
+        ConvertTo-Json -Compress -Depth 5
+} else {
+    $windowState = @{ isMaximized = $true; width = 1600; height = 1000; x = 40; y = 40 } | ConvertTo-Json -Compress
+}
+[System.IO.File]::WriteAllText((Join-Path $userDataDir 'window-state.json'), $windowState, (New-Object System.Text.UTF8Encoding $false))
 
     if ($ConfigJson) {
         $env:RERUNTV_TEST_CONFIG_JSON = $ConfigJson
@@ -193,7 +209,7 @@ if ($UserDataSource) {
     $stderr = Join-Path $PSScriptRoot 'electron-stderr.log'
     # Screenshot capture stalls when Chromium's top-level window is hidden.
     # Keep the automated rendering surface visible for the duration of the run.
-    $electronProc = Start-Process -FilePath $electronCmd -ArgumentList @('.', "--remote-debugging-port=$port", '--allow-multiple-instances') `
+    $electronProc = Start-Process -FilePath $electronCmd -ArgumentList (@('.', "--remote-debugging-port=$port", '--allow-multiple-instances') + $(if ($Mode) { @("--mode=$Mode") } else { @() })) `
         -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru -WindowStyle Normal
 
     Write-Host "Waiting for the CDP endpoint to come up..." -ForegroundColor Cyan

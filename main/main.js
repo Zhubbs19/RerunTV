@@ -257,12 +257,16 @@ function createWindow(overrides = {}) {
     },
   });
 
+  // Auto follows the window's size, and every size follows the scale factor of
+  // the display it is on (main/ui/scale.js), so a resize or a move to another
+  // screen re-applies it.
   let uiScaleTimer = null;
-  mainWindow.on('resize', () => {
-    if (uiScalePreference !== 'auto') return;
+  const reapplyUiScale = () => {
     clearTimeout(uiScaleTimer);
     uiScaleTimer = setTimeout(() => applyWindowUiScale(mainWindow, uiScalePreference, uiScaleMultiplier), 100);
-  });
+  };
+  mainWindow.on('resize', reapplyUiScale);
+  mainWindow.on('move', reapplyUiScale);
 
   // Covers every way fullscreen can be entered/left — the F-key toggle
   // below (window:toggleFullscreen), OS-level window controls (macOS green

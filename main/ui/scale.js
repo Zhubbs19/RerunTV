@@ -1,8 +1,9 @@
-// App-wide interface scaling for high-resolution displays. BrowserWindow
-// bounds are expressed in device-independent pixels, so this naturally
-// respects Windows/macOS display scaling: a 4K TV at 100% still reports a
-// very large canvas and gets enlarged UI, while a 4K desktop already set to
-// 200% reports roughly a 1080p-sized canvas and does not get scaled twice.
+// App-wide interface scaling for high-resolution displays. Sizes are worked
+// out in the display's real pixels, not Windows/macOS display scaling: a 4K TV
+// looks the same at 100% and at 300% Windows scaling (Auto gives it a
+// 1920x1080 page either way), and a manual size means the same on every
+// screen. BrowserWindow bounds are device-independent pixels, so the bounds
+// are multiplied up by the display's scale factor and the zoom divided back.
 
 const UI_SCALE_FACTORS = Object.freeze({
   '100': 1,
@@ -10,6 +11,8 @@ const UI_SCALE_FACTORS = Object.freeze({
   '150': 1.5,
   '175': 1.75,
   '200': 2,
+  '250': 2.5,
+  '300': 3,
 });
 
 /**
@@ -31,13 +34,42 @@ function autoUiScaleForBounds({ width = 0, height = 0 } = {}) {
 }
 
 /**
- * Returns the scale for a preference, working it out from the bounds for `auto`.
+ * Coerces a display scale factor (Windows display scaling, 1 = 100%) to a positive number.
+ * @param {*} scaleFactor The scale factor.
+ * @returns {number} The scale factor, 1 when missing or invalid.
+ */
+function normalizeScaleFactor(scaleFactor) {
+  const value = Number(scaleFactor);
+  return Number.isFinite(value) && value > 0 ? value : 1;
+}
+
+/**
+ * Returns the zoom for a preference, in the display's real pixels: the step for the bounds times
+ * the scale factor (Auto) or the manual size, divided by the scale factor.
  * @param {string} preference `auto` or a percentage key such as `150`.
- * @param {object} bounds The content bounds.
+ * @param {object} bounds The content bounds in device-independent pixels.
+ * @param {number} [scaleFactor=1] The display's scale factor (Windows display scaling).
  * @returns {number} The zoom factor.
  */
-function resolveUiScale(preference, bounds) {
-  return UI_SCALE_FACTORS[String(preference)] || autoUiScaleForBounds(bounds);
+function resolveUiScale(preference, bounds, scaleFactor = 1) {
+  const sf = normalizeScaleFactor(scaleFactor);
+  const { width = 0, height = 0 } = bounds || {};
+  const physical = UI_SCALE_FACTORS[String(preference)] || autoUiScaleForBounds({ width: width * sf, height: height * sf });
+  return physical / sf;
+}
+
+/**
+ * The scale factor of the display a window's bounds sit on.
+ * @param {object} bounds The window's bounds.
+ * @returns {number} The scale factor, 1 when Electron's screen isn't available (tests).
+ */
+function displayScaleFactorFor(bounds) {
+  try {
+    const { screen } = require('electron');
+    return normalizeScaleFactor(screen.getDisplayMatching(bounds).scaleFactor);
+  } catch (e) {
+    return 1;
+  }
 }
 
 /**
@@ -54,7 +86,8 @@ function normalizeUiScalePreference(preference) {
 
 // The largest page zoom ever applied, whatever the preference and multiplier:
 // a 4K TV on Auto (2x) with setup's TV-mode size (1.5x) stays at 3x, which is
-// still a 1280-pixel-wide page.
+// still a 1280-pixel-wide page. (In device-independent pixels, so at 300%
+// Windows scaling the cap is never reached.)
 const MAX_ZOOM_FACTOR = 3;
 
 /**
@@ -92,13 +125,15 @@ function zoomWithMultiplier(base, multiplier, width) {
  * @param {?BrowserWindow} window The window.
  * @param {string} [preference='auto'] The scale preference.
  * @param {number} [multiplier=1] Extra zoom on top of it, 1-2 (setup's TV-mode size while it is open).
+ * @param {number} [scaleFactor] The display's scale factor; read from the display the window is on when omitted.
  * @returns {number} The zoom factor applied (1 for a missing window).
  */
-function applyWindowUiScale(window, preference = 'auto', multiplier = 1) {
+function applyWindowUiScale(window, preference = 'auto', multiplier = 1, scaleFactor) {
   if (!window || window.isDestroyed()) return 1;
   const normalized = normalizeUiScalePreference(preference);
   const bounds = window.getContentBounds();
-  const base = resolveUiScale(normalized, bounds);
+  const sf = scaleFactor === undefined ? displayScaleFactorFor(window.getBounds ? window.getBounds() : bounds) : scaleFactor;
+  const base = resolveUiScale(normalized, bounds, sf);
   const factor = zoomWithMultiplier(base, normalizeUiScaleMultiplier(multiplier), bounds.width);
   if (window.webContents.getZoomFactor() !== factor) window.webContents.setZoomFactor(factor);
   return factor;
@@ -108,6 +143,7 @@ module.exports = {
   UI_SCALE_FACTORS,
   applyWindowUiScale,
   autoUiScaleForBounds,
+  displayScaleFactorFor,
   normalizeUiScaleMultiplier,
   normalizeUiScalePreference,
   resolveUiScale,
